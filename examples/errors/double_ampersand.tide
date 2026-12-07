@@ -1,0 +1,4 @@
+let ready = true
+if ready && true {
+  print("go")
+}

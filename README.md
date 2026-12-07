@@ -1,0 +1,71 @@
+![Tide: Code that flows.](docs/images/tide-banner.png)
+
+Tide is a small, friendly programming language for learning to code and writing everyday scripts.
+Lists start at 1, `7 / 2` is `3.5`, `0.1 + 0.2 == 0.3` is `true`, and every error points at the problem and suggests a fix.
+
+```
+let name = "Tide"
+print("Hello, {name}!")
+
+for fruit, n in ["apple", "banana"] {
+  print("{n}. {fruit}")
+}
+```
+
+> **Status:** v0.0.1, an early first slice. See [docs/status.md](docs/status.md) for what works today.
+
+## Quickstart
+
+Needs Node.js 24 or newer. With [nvm](https://github.com/nvm-sh/nvm), `nvm use` switches to the version this project develops on (from `.nvmrc`).
+
+```sh
+npm install
+npm run build
+npm link                         # makes the `tide` command work anywhere
+tide run examples/hello.tide
+tide repl                        # try code line by line
+```
+
+While developing, skip the build with `npm run dev -- run examples/hello.tide`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Everything that must pass: type-check, formatting check, and tests with 100% coverage |
+| `npm run coverage` | Runs the tests and reports coverage (open `coverage/index.html` to see it line by line) |
+| `npm test` | Runs the unit tests and every example in `examples/` |
+| `npm run build` | Compiles TypeScript to `dist/` |
+| `npm run format` | Formats the TypeScript and JSON with Prettier |
+| `npm run inspect -- ast "print(1 + 2)"` | Shows the syntax tree for some code (or `tokens` for the lexer's tokens) |
+| `npm run examples:update` | Rewrites each `examples/*.out` from the current output (check the diff!) |
+
+## How it works
+
+Tide is a tree-walking interpreter written in TypeScript. A program goes through three stages:
+
+```
+source text → lexer → tokens → parser → syntax tree → interpreter → output
+```
+
+1. **Lexer** (`src/lexer.ts`) reads characters and produces tokens: `let`, `total`, `=`, `42`, a string, the end of a line. It also decides which line breaks end a statement.
+2. **Parser** (`src/parser.ts`) reads tokens and builds a syntax tree (node types in `src/ast.ts`), so `1 + 2 * 3` becomes "add 1 to (multiply 2 by 3)".
+3. **Interpreter** (`src/interpreter.ts`) walks the tree and runs it, using the values in `src/values.ts` and the operator rules in `src/operators.ts`. Problems at any stage become friendly messages via `src/errors.ts`.
+4. **Output** goes through a `Host` (`src/host.ts`), so the core never touches the terminal directly. `hosts/node.ts` is the terminal host and `cli/tide.ts` is the `tide` command; a browser host for the Tidepool playground comes later.
+
+## Stepping through the code
+
+`.vscode/launch.json` has debug configurations that run the TypeScript source directly, so breakpoints in `src/` work without building. Open the Run and Debug panel (Cmd+Shift+D), pick one and press F5:
+
+| Configuration | What it runs |
+| --- | --- |
+| Tide: run the open .tide file | `tide run` on whichever `.tide` file is open in the editor |
+| Tide: run an example | `tide run` on a path you type (default `examples/hello.tide`) |
+| Tide: REPL | `tide repl` in the terminal panel, so you can debug one line at a time |
+| Tests: run the open test file | vitest on the open file in `tests/` |
+
+Good first breakpoints: `run` in `src/index.ts`, `lexTokens` in `src/lexer.ts`, `parseStatement` in `src/parser.ts`, and `evaluate` in `src/interpreter.ts`.
+
+More detail: [docs/architecture.md](docs/architecture.md). The language itself: [docs/tide-language-spec.md](docs/tide-language-spec.md).
+
+## License
+
+MIT © 2026 Austin Klein

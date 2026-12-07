@@ -1,0 +1,59 @@
+{
+  "name": "@tidelang/tide",
+  "version": "0.0.1",
+  "description": "Tide: a small, friendly programming language. Code that flows.",
+  "keywords": [
+    "tide",
+    "programming-language",
+    "interpreter",
+    "education",
+    "beginner"
+  ],
+  "license": "MIT",
+  "author": "Austin Klein",
+  "homepage": "https://github.com/tidelang/tide#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tidelang/tide.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tidelang/tide/issues"
+  },
+  "type": "module",
+  "bin": {
+    "tide": "dist/cli/tide.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/cli/tide.js', 0o755)\"",
+    "dev": "tsx cli/tide.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run format:check && npm run coverage",
+    "inspect": "tsx scripts/inspect.ts",
+    "examples:update": "tsx tests/run.ts",
+    "prepublishOnly": "npm run check && npm run build",
+    "coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "decimal.js": "^10.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@vitest/coverage-v8": "^5.1.2",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

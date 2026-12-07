@@ -1,0 +1,8 @@
+Before the error
+Error on line 3, column 10 in divide_by_zero.tide
+Can't divide by zero.
+
+  3 | print(10 / zero)
+    |          ^
+
+Hint: Check that the number on the right isn't 0 first.

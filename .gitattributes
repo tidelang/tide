@@ -1,0 +1,4 @@
+# Keep line endings LF everywhere. Example .out files are compared byte for
+# byte, so a Windows checkout converting them to CRLF would fail the tests.
+* text=auto eol=lf
+*.png binary

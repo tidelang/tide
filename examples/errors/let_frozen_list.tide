@@ -1,0 +1,2 @@
+let frozen = [1, 2]
+frozen.add(3)

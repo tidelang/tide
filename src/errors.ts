@@ -1,0 +1,118 @@
+// Friendly errors.
+//
+// Every stage of Tide (lexer, parser, interpreter) reports problems by
+// throwing a TideError. A TideError knows *where* the problem is (a Span) and
+// can carry a hint. `formatError` turns it into the message the user sees:
+//
+//   Error on line 3, column 7 in unknown_name.tide
+//   Unknown name 'totl'.
+//
+//     3 | print(totl)
+//       |       ^^^^
+//
+//   Hint: Did you mean 'total'?
+//
+// Keeping the location separate from the text means the CLI, the REPL and
+// (later) Tidepool can all show the same error in their own way.
+
+/** A place in the source code. Lines and columns start at 1, like editors show them. */
+export interface Span {
+  line: number;
+  column: number;
+  /** How many characters to underline. Always at least 1 when shown. */
+  length: number;
+}
+
+export class TideError extends Error {
+  constructor(
+    message: string,
+    public readonly span: Span,
+    public readonly hint?: string,
+    /**
+     * True when the error only happened because the code ended too early,
+     * like an unclosed `{` or a line ending in `+`. The REPL uses this to ask
+     * for another line instead of showing an error.
+     */
+    public readonly incomplete = false,
+  ) {
+    super(message);
+    this.name = "TideError";
+  }
+}
+
+/** Builds the full, human-friendly message for an error. */
+export function formatError(error: TideError, source: string, fileName?: string): string {
+  const { line, column, length } = error.span;
+  const where = `Error on line ${line}, column ${column}` + (fileName ? ` in ${fileName}` : "");
+  const lines = [where, error.message];
+
+  const sourceLine = source.split(/\r?\n/)[line - 1];
+  if (sourceLine !== undefined) {
+    const gutter = String(line);
+    const pad = " ".repeat(gutter.length);
+    // Copy tabs from the source line so the ^ lines up even when the code
+    // is indented with tabs.
+    const before = sourceLine.slice(0, column - 1).replace(/[^\t]/g, " ");
+    // Never underline past the end of the line (a span can cover several lines).
+    const available = Math.max(1, sourceLine.length - (column - 1));
+    const carets = "^".repeat(Math.max(1, Math.min(length, available)));
+    lines.push("", `  ${gutter} | ${sourceLine}`, `  ${pad} | ${before}${carets}`);
+  }
+
+  if (error.hint) lines.push("", `Hint: ${error.hint}`);
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// "Did you mean …?" suggestions
+// ---------------------------------------------------------------------------
+
+/**
+ * Edit distance: the fewest single-character changes that turn `a` into
+ * `b`, where a change is inserting, deleting or replacing a character, or
+ * swapping two neighbouring characters. Counting a swap as one change
+ * (the "Damerau" part) matters because swapped letters are the most common
+ * typo: "lenght" -> "length" and "rnu" -> "run" are each 1.
+ */
+export function editDistance(a: string, b: string): number {
+  // Dynamic programming: d[i][j] is the distance between the first i
+  // characters of a and the first j characters of b.
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); // swapped neighbours
+      }
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/**
+ * Picks the candidate closest to `name`, or undefined if nothing is close
+ * enough to be a likely typo. Longer names are allowed more mistakes.
+ */
+export function closestName(name: string, candidates: Iterable<string>): string | undefined {
+  const limit = name.length <= 3 ? 1 : name.length <= 6 ? 2 : 3;
+  let best: string | undefined;
+  let bestDistance = Infinity;
+  for (const candidate of candidates) {
+    if (candidate === name) continue;
+    // A difference only in capitals ("True" vs "true") is the likeliest typo of all.
+    const distance = candidate.toLowerCase() === name.toLowerCase() ? 0.5 : editDistance(name, candidate);
+    if (distance <= limit && distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** "Did you mean 'x'?" or undefined, ready to use as a hint. */
+export function didYouMean(name: string, candidates: Iterable<string>): string | undefined {
+  const match = closestName(name, candidates);
+  return match === undefined ? undefined : `Did you mean '${match}'?`;
+}

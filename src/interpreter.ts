@@ -1,0 +1,587 @@
+// Stage 3: the interpreter walks the syntax tree and runs it.
+//
+// This is a *tree-walking* interpreter: `evaluate` looks at a node, works out
+// its children's values (recursively), and combines them. Statements are
+// run by `execute`. That's the whole idea; everything else is the details
+// of each kind of node.
+//
+// Why is everything `async`?
+// --------------------------
+// Some things a program does have to *wait*: `input()` waits for the user to
+// type, and (later) `fetch` waits for the network. In the browser, Tidepool
+// will run the interpreter in a Web Worker, where blocking to wait isn't
+// possible. Making every evaluate/execute step an async function means the
+// interpreter can pause in the middle of any expression with `await` and
+// pick up exactly where it left off when the answer arrives. JavaScript
+// keeps track of "where we were" for us, so no special machinery is needed.
+//
+// The cost is speed (every step goes through a Promise). That's fine for
+// learning and everyday scripts; a bytecode VM is on the roadmap if speed
+// ever matters. This is also where a Stop button and a runaway-loop guard
+// will hook in later: the loops below are the natural place to check a
+// "stop requested" flag and to occasionally yield to the event loop.
+
+import type * as ast from "./ast.js";
+import { TideError, didYouMean, type Span } from "./errors.js";
+import type { Host } from "./host.js";
+import { applyBinary } from "./operators.js";
+import {
+  NONE,
+  bool,
+  copyValue,
+  describeType,
+  display,
+  int,
+  repr,
+  str,
+  stringLength,
+  typeName,
+  TideDecimal,
+  decimal,
+  type ListValue,
+  type Value,
+} from "./values.js";
+
+/** A variable: its current value, and whether it was made with `var`. */
+interface Binding {
+  value: Value;
+  mutable: boolean;
+}
+
+/**
+ * A scope: the variables made in one block, plus a link to the enclosing
+ * scope. Looking a name up walks outward until it's found. Each `{ }` block
+ * and each loop iteration gets a fresh Environment, which is what gives Tide
+ * block scope and fresh loop variables.
+ */
+class Environment {
+  private readonly vars = new Map<string, Binding>();
+
+  constructor(readonly parent: Environment | null) {}
+
+  lookup(name: string): Binding | undefined {
+    return this.vars.get(name) ?? this.parent?.lookup(name);
+  }
+
+  hasOwn(name: string): boolean {
+    return this.vars.has(name);
+  }
+
+  declare(name: string, value: Value, mutable: boolean): void {
+    this.vars.set(name, { value, mutable });
+  }
+
+  /** Every visible name, for "Did you mean …?" suggestions. */
+  allNames(): string[] {
+    return [...this.vars.keys(), ...(this.parent?.allNames() ?? [])];
+  }
+}
+
+export interface InterpreterOptions {
+  /**
+   * Let `let x = …` replace an existing `x` in the top-level scope. The REPL
+   * turns this on so you can retype a line; programs keep the stricter rule.
+   */
+  allowRedeclare?: boolean;
+}
+
+type Builtin = (args: Value[], call: ast.CallExpr, host: Host) => Promise<Value>;
+
+/** Built-in functions. More arrive with the standard library. */
+const BUILTINS: Record<string, Builtin> = {
+  async print(args, call, host) {
+    if (args.length !== 1) {
+      throw new TideError(
+        args.length === 0 ? "print needs a value to show." : `print takes exactly one value, but got ${args.length}.`,
+        call.span,
+        args.length === 0
+          ? 'For example: print("Hello!")'
+          : 'Put several values in one string with interpolation: print("{a} and {b}")',
+      );
+    }
+    host.print(display(args[0]));
+    return NONE;
+  },
+
+  // Not on the v0.1 slice's list, but it's the reason the interpreter is
+  // async, so it's here to prove that pausing works.
+  async input(args, call, host) {
+    if (args.length !== 1 || args[0].kind !== "string") {
+      throw new TideError(
+        "input takes one String: the question to ask.",
+        call.span,
+        'For example: input("Your name? ")',
+      );
+    }
+    const answer = await host.input(args[0].value);
+    if (answer === null) {
+      // SPEC-GAP: input-at-end — reading past the end of the input is an
+      // error for now; with errors-as-values (v0.2) it can be handled.
+      throw new TideError("input() found no more input to read.", call.span);
+    }
+    return str(answer);
+  },
+};
+
+/** Values like `true` aren't variables, but are worth suggesting for typos like `True`. */
+const LITERAL_WORDS = ["true", "false", "none"];
+
+/** Words from other languages that mean "nothing". Tide has only `none`. */
+const NULL_WORDS = new Set(["null", "nil", "undefined", "None", "NULL", "Nothing"]);
+
+export class Interpreter {
+  private readonly globals = new Environment(null);
+
+  constructor(
+    private readonly host: Host,
+    private readonly options: InterpreterOptions = {},
+  ) {}
+
+  /**
+   * Runs a whole program in the global scope and returns the value of its
+   * last line (the REPL shows it). Calling `run` again keeps the variables
+   * from before, which is how the REPL remembers things between lines.
+   */
+  async run(program: ast.Program): Promise<Value> {
+    return this.executeAll(program.statements, this.globals);
+  }
+
+  // -------------------------------------------------------------------------
+  // Statements
+  // -------------------------------------------------------------------------
+
+  /** Runs statements in order. The value of the last one is the block's value. */
+  private async executeAll(statements: ast.Stmt[], env: Environment): Promise<Value> {
+    let last: Value = NONE;
+    for (const statement of statements) {
+      last = await this.execute(statement, env);
+    }
+    return last;
+  }
+
+  private async executeBlock(block: ast.Block, env: Environment): Promise<Value> {
+    return this.executeAll(block.statements, new Environment(env));
+  }
+
+  private async execute(stmt: ast.Stmt, env: Environment): Promise<Value> {
+    switch (stmt.kind) {
+      case "ExprStmt":
+        return this.evaluate(stmt.expr, env);
+
+      case "Let": {
+        const value = await this.evaluate(stmt.value, env);
+        const redeclareOk = this.options.allowRedeclare && env === this.globals;
+        if (env.hasOwn(stmt.name) && !redeclareOk) {
+          // SPEC-GAP: redeclare — making the same name twice in one block is
+          // an error (an inner block may reuse a name). The REPL allows it.
+          throw new TideError(
+            `'${stmt.name}' already exists in this block.`,
+            stmt.span,
+            `To change it, make it with var and then write ${stmt.name} = …`,
+          );
+        }
+        env.declare(stmt.name, copyValue(value), stmt.mutable);
+        return NONE;
+      }
+
+      case "Assign":
+        await this.assign(stmt, env);
+        return NONE;
+
+      case "While":
+        while (this.requireBool(await this.evaluate(stmt.condition, env), stmt.condition, "A while condition")) {
+          await this.executeBlock(stmt.body, env);
+        }
+        return NONE;
+
+      case "Repeat": {
+        const count = await this.evaluate(stmt.count, env);
+        if (count.kind !== "int" || count.value < 0n) {
+          throw new TideError(
+            `repeat needs a whole number that isn't negative, but this is ${showValue(count)}.`,
+            stmt.count.span,
+            "For example: repeat 3 { … }",
+          );
+        }
+        for (let i = 0n; i < count.value; i++) {
+          await this.executeBlock(stmt.body, env);
+        }
+        return NONE;
+      }
+
+      case "For":
+        await this.executeFor(stmt, env);
+        return NONE;
+    }
+  }
+
+  private async executeFor(stmt: ast.ForStmt, env: Environment): Promise<void> {
+    // Each iteration gets a brand-new scope holding the loop variables, so
+    // anything that remembers "this iteration's x" (closures, later) gets its
+    // own copy instead of sharing one variable.
+    const runIteration = async (item: Value, position: bigint) => {
+      const scope = new Environment(env);
+      // SPEC-GAP: loop-variables-frozen — loop variables can't be reassigned
+      // (they behave like let). Make a var inside the loop to change a copy.
+      scope.declare(stmt.item, copyValue(item), false);
+      if (stmt.position !== null) scope.declare(stmt.position, int(position), false);
+      await this.executeAll(stmt.body.statements, scope);
+    };
+
+    // A range is counted on the fly instead of building a list, so
+    // `for i in 1 to 1_000_000` doesn't make a million-item list first.
+    if (stmt.iterable.kind === "Range") {
+      const { from, to } = await this.rangeBounds(stmt.iterable, env);
+      let position = 1n;
+      for (let i = from; i <= to; i++) await runIteration(int(i), position++);
+      return;
+    }
+
+    const iterable = await this.evaluate(stmt.iterable, env);
+    if (iterable.kind !== "list") {
+      throw new TideError(
+        `A for loop can go through a List or a range, but this is ${describeType(iterable)}.`,
+        stmt.iterable.span,
+        "For example: for x in [1, 2, 3] { … } or for i in 1 to 10 { … }",
+      );
+    }
+    // Loop over a snapshot, so changing the list inside the loop can't
+    // confuse the loop itself.
+    const items = [...iterable.items];
+    for (let i = 0; i < items.length; i++) await runIteration(items[i], BigInt(i + 1));
+  }
+
+  /** The first and last whole numbers a range covers (`until` stops one early). */
+  private async rangeBounds(range: ast.RangeExpr, env: Environment): Promise<{ from: bigint; to: bigint }> {
+    const start = await this.evaluate(range.start, env);
+    const end = await this.evaluate(range.end, env);
+    for (const [value, node] of [
+      [start, range.start],
+      [end, range.end],
+    ] as const) {
+      if (value.kind !== "int") {
+        throw new TideError(`A range needs whole numbers (Int), but this is ${showValue(value)}.`, node.span);
+      }
+    }
+    const from = (start as { value: bigint }).value;
+    const last = (end as { value: bigint }).value;
+    return { from, to: range.inclusive ? last : last - 1n };
+  }
+
+  private async assign(stmt: ast.AssignStmt, env: Environment): Promise<void> {
+    const value = copyValue(await this.evaluate(stmt.value, env));
+    const target = stmt.target;
+
+    if (target.kind === "Name") {
+      if (!env.lookup(target.name)) {
+        // `x = 1` with no x yet: almost always a missing `var`.
+        const similar = didYouMean(target.name, env.allNames());
+        throw new TideError(
+          `Unknown name '${target.name}'.`,
+          target.span,
+          similar ?? `To make a new variable, write: var ${target.name} = …`,
+        );
+      }
+      const binding = this.lookupOrFail(target, env);
+      this.requireMutable(target.name, binding, target.span);
+      binding.value = value;
+      return;
+    }
+
+    // items[i] = value: change the list stored in the variable, in place.
+    // That's safe because every variable owns its own copy (see copyValue).
+    this.requireMutableRoot(target.target, env);
+    const container = await this.evaluate(target.target, env);
+    const list = this.requireList(container, target.target, "change an item of");
+    const position = this.listPosition(list, await this.evaluate(target.index, env), target.index);
+    list.items[position] = value;
+  }
+
+  // -------------------------------------------------------------------------
+  // Expressions
+  // -------------------------------------------------------------------------
+
+  private async evaluate(expr: ast.Expr, env: Environment): Promise<Value> {
+    switch (expr.kind) {
+      case "Int":
+        return int(expr.value);
+      case "Decimal":
+        return decimal(new TideDecimal(expr.text));
+      case "Bool":
+        return bool(expr.value);
+      case "None":
+        return NONE;
+
+      case "String": {
+        let text = "";
+        for (const part of expr.parts) {
+          text += typeof part === "string" ? part : display(await this.evaluate(part, env));
+        }
+        return str(text);
+      }
+
+      case "List": {
+        const items: Value[] = [];
+        for (const item of expr.items) items.push(copyValue(await this.evaluate(item, env)));
+        return { kind: "list", items };
+      }
+
+      case "Name":
+        return this.lookupOrFail(expr, env).value;
+
+      case "Unary":
+        return this.evaluateUnary(expr, env);
+
+      case "Binary":
+        return this.evaluateBinary(expr, env);
+
+      case "Range":
+        // SPEC-GAP: range-values — ranges only work in `for` loops for now;
+        // the spec doesn't yet say what a range is as a value.
+        throw new TideError(
+          "A range like 1 to 10 can only be used in a for loop for now.",
+          expr.span,
+          "For example: for i in 1 to 10 { … }",
+        );
+
+      case "Index": {
+        const target = await this.evaluate(expr.target, env);
+        const list = this.requireList(target, expr.target, "index");
+        const position = this.listPosition(list, await this.evaluate(expr.index, env), expr.index);
+        return list.items[position];
+      }
+
+      case "Member":
+        return this.evaluateMember(expr, await this.evaluate(expr.target, env));
+
+      case "Call":
+        return this.evaluateCall(expr, env);
+
+      case "If": {
+        const condition = await this.evaluate(expr.condition, env);
+        if (this.requireBool(condition, expr.condition, "An if condition")) {
+          return this.executeBlock(expr.then, env);
+        }
+        return expr.otherwise ? this.executeBlock(expr.otherwise, env) : NONE;
+      }
+    }
+  }
+
+  private async evaluateUnary(expr: ast.UnaryExpr, env: Environment): Promise<Value> {
+    const operand = await this.evaluate(expr.operand, env);
+    if (expr.op === "not") {
+      return bool(!this.requireBool(operand, expr.operand, "'not'"));
+    }
+    if (operand.kind === "int") return int(-operand.value);
+    if (operand.kind === "decimal") return decimal(operand.value.neg());
+    throw new TideError(`Can't make ${describeType(operand)} negative.`, expr.span);
+  }
+
+  private async evaluateBinary(expr: ast.BinaryExpr, env: Environment): Promise<Value> {
+    // `and` / `or` short-circuit: the right side only runs if it's needed,
+    // so `i <= items.length and items[i] > 0` never reads past the end.
+    if (expr.op === "and" || expr.op === "or") {
+      const left = this.requireBool(await this.evaluate(expr.left, env), expr.left, `The left side of '${expr.op}'`);
+      if (expr.op === "and" ? !left : left) return bool(left);
+      return bool(this.requireBool(await this.evaluate(expr.right, env), expr.right, `The right side of '${expr.op}'`));
+    }
+    const left = await this.evaluate(expr.left, env);
+    const right = await this.evaluate(expr.right, env);
+    return applyBinary(expr.op, left, right, expr.opSpan);
+  }
+
+  /** Facts about a value, read without parentheses: `items.length`, `name.is_empty`. */
+  private evaluateMember(expr: ast.MemberExpr, target: Value): Value {
+    const properties = PROPERTIES[target.kind];
+    const read = properties?.[expr.name];
+    if (read) return read(target);
+
+    const known = Object.keys(properties ?? {});
+    const typeLabel = typeName(target);
+    if (known.length === 0) {
+      throw new TideError(`${capitalize(describeType(target))} has no properties.`, expr.nameSpan);
+    }
+    throw new TideError(
+      `Unknown property '${expr.name}' on ${describeType(target)}.`,
+      expr.nameSpan,
+      didYouMean(expr.name, [...known, ...(METHODS[target.kind] ?? [])]) ??
+        `${typeLabel} values have: ${known.join(", ")}.`,
+    );
+  }
+
+  private async evaluateCall(call: ast.CallExpr, env: Environment): Promise<Value> {
+    const callee = call.callee;
+    const args: Value[] = [];
+    for (const arg of call.args) args.push(await this.evaluate(arg, env));
+
+    if (callee.kind === "Member") return this.callMethod(call, callee, args, env);
+
+    if (callee.kind === "Name") {
+      const builtin = BUILTINS[callee.name];
+      if (builtin) return builtin(args, call, this.host);
+      const variable = env.lookup(callee.name);
+      if (variable) {
+        throw new TideError(`'${callee.name}' is ${describeType(variable.value)}, not a function.`, callee.span);
+      }
+      throw new TideError(
+        `Unknown function '${callee.name}'.`,
+        callee.span,
+        didYouMean(callee.name, Object.keys(BUILTINS)) ?? "Functions you can call right now: print, input.",
+      );
+    }
+
+    throw new TideError("This can't be called like a function.", call.span);
+  }
+
+  /** Methods change or ask something of a value: `items.add(4)`. */
+  private async callMethod(
+    call: ast.CallExpr,
+    callee: ast.MemberExpr,
+    args: Value[],
+    env: Environment,
+  ): Promise<Value> {
+    const target = await this.evaluate(callee.target, env);
+
+    if (PROPERTIES[target.kind]?.[callee.name]) {
+      throw new TideError(
+        `'${callee.name}' is a property, not a method.`,
+        callee.nameSpan,
+        `Read it without parentheses: .${callee.name}`,
+      );
+    }
+
+    if (target.kind === "list" && callee.name === "add") {
+      if (args.length !== 1) {
+        throw new TideError(
+          `add takes exactly one value, but got ${args.length}.`,
+          call.span,
+          "For example: items.add(4)",
+        );
+      }
+      this.requireMutableRoot(callee.target, env);
+      target.items.push(copyValue(args[0]));
+      return NONE;
+    }
+
+    const methods = METHODS[target.kind] ?? [];
+    throw new TideError(
+      `Unknown method '${callee.name}' on ${describeType(target)}.`,
+      callee.nameSpan,
+      didYouMean(callee.name, methods) ??
+        (methods.length > 0 ? `${typeName(target)} methods: ${methods.join(", ")}.` : undefined),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Checks with friendly errors
+  // -------------------------------------------------------------------------
+
+  private lookupOrFail(expr: ast.NameExpr, env: Environment): Binding {
+    const binding = env.lookup(expr.name);
+    if (binding) return binding;
+
+    let hint: string | undefined;
+    if (NULL_WORDS.has(expr.name)) {
+      hint = 'Tide has no null. Use none for "nothing here".';
+    } else if (expr.name in BUILTINS) {
+      hint = `${expr.name} is a function. Call it with parentheses: ${expr.name}(…)`;
+    } else {
+      hint = didYouMean(expr.name, [...env.allNames(), ...LITERAL_WORDS, ...Object.keys(BUILTINS)]);
+    }
+    throw new TideError(`Unknown name '${expr.name}'.`, expr.span, hint);
+  }
+
+  /** No truthiness: conditions must be real Bools. */
+  private requireBool(value: Value, node: ast.Expr, what: string): boolean {
+    if (value.kind === "bool") return value.value;
+    throw new TideError(
+      `${what} must be true or false, but this is ${showValue(value)}.`,
+      node.span,
+      'Tide doesn\'t treat 0, "" or [] as false. Compare instead, like count > 0 or items.is_empty.',
+    );
+  }
+
+  private requireMutable(name: string, binding: Binding, span: Span): void {
+    if (!binding.mutable) {
+      throw new TideError(
+        `'${name}' was made with let, so it can't change.`,
+        span,
+        `If it needs to change, make it with var: var ${name} = …`,
+      );
+    }
+  }
+
+  /**
+   * Before changing a list in place (`items.add(4)`, `grid[1][2] = 0`), find
+   * the variable it lives in and check that it was made with `var`.
+   */
+  private requireMutableRoot(expr: ast.Expr, env: Environment): void {
+    let root = expr;
+    while (root.kind === "Index" || root.kind === "Member") root = root.target;
+    if (root.kind !== "Name") return; // a temporary value; changing it affects nothing
+    this.requireMutable(root.name, this.lookupOrFail(root, env), root.span);
+  }
+
+  private requireList(value: Value, node: ast.Expr, action: string): ListValue {
+    if (value.kind === "list") return value;
+    throw new TideError(`Can only ${action} a List, but this is ${describeType(value)}.`, node.span);
+  }
+
+  /**
+   * Turns a Tide position (1-based, negatives count from the end) into a
+   * JavaScript array index (0-based), or explains what's wrong.
+   */
+  private listPosition(list: ListValue, index: Value, node: ast.Expr): number {
+    if (index.kind !== "int") {
+      throw new TideError(`A list position must be a whole number (Int), but this is ${showValue(index)}.`, node.span);
+    }
+    const n = index.value;
+    if (n === 0n) {
+      throw new TideError(
+        "There is no item 0.",
+        node.span,
+        "Lists start at 1 in Tide: items[1] is the first item and items[-1] is the last.",
+      );
+    }
+    const length = BigInt(list.items.length);
+    const position = n > 0n ? n - 1n : length + n;
+    if (position < 0n || position >= length) {
+      const size = length === 1n ? "1 item" : `${length} items`;
+      throw new TideError(
+        `There is no item ${n}: the list has ${size}.`,
+        node.span,
+        length === 0n ? "The list is empty." : `Use a position from 1 to ${length}, or -1 to -${length} from the end.`,
+      );
+    }
+    return Number(position);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Properties and methods of each kind of value
+// ---------------------------------------------------------------------------
+
+const PROPERTIES: Partial<Record<Value["kind"], Record<string, (v: any) => Value>>> = {
+  list: {
+    length: (v: ListValue) => int(BigInt(v.items.length)),
+    is_empty: (v: ListValue) => bool(v.items.length === 0),
+  },
+  string: {
+    length: (v: { value: string }) => int(BigInt(stringLength(v.value))),
+    is_empty: (v: { value: string }) => bool(v.value.length === 0),
+  },
+};
+
+const METHODS: Partial<Record<Value["kind"], string[]>> = {
+  list: ["add"],
+};
+
+/** "an Int (5)", "a String ("hi")", "none": a value described for error messages. */
+function showValue(value: Value): string {
+  if (value.kind === "none" || value.kind === "list") return describeType(value);
+  return `${describeType(value)} (${repr(value)})`;
+}
+
+function capitalize(text: string): string {
+  return text[0].toUpperCase() + text.slice(1);
+}

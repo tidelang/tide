@@ -1,0 +1,8 @@
+dist/
+node_modules/
+package-lock.json
+# Expected outputs must stay byte-for-byte what Tide prints.
+examples/
+# Hand-written prose; table alignment churn isn't worth it.
+*.md
+coverage/

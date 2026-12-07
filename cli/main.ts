@@ -1,0 +1,160 @@
+// What the `tide` command does: reading arguments, running files, the REPL.
+//
+//   tide run hello.tide    run a program
+//   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
+//   tide repl              try code line by line
+//   tide --version
+//   tide --help
+//
+// Everything the command touches outside itself (output, files, the
+// keyboard) comes in through a `CliIO`, so the tests can run the whole CLI
+// in-process with fake input and check exactly what it prints. cli/tide.ts
+// is the real entry point and just calls `main` with the real terminal.
+
+import { readFile } from "node:fs/promises";
+import { didYouMean } from "../src/errors.js";
+import { Interpreter, VERSION, repr, run, type Host } from "../src/index.js";
+import { NodeHost } from "../hosts/node.js";
+
+/** A Host the CLI can also read REPL lines from, and close when done. */
+export interface CliHost extends Host {
+  readLine(prompt: string): Promise<string | null>;
+  close(): void;
+}
+
+export interface CliIO {
+  /** Prints a line to standard output. */
+  out(text: string): void;
+  /** Prints a line to standard error (error messages). */
+  err(text: string): void;
+  readFile(path: string): Promise<string>;
+  /** Makes the host that programs and the REPL talk to. */
+  createHost(): CliHost;
+}
+
+/** The real terminal and file system. */
+export function nodeIO(): CliIO {
+  return {
+    out: (text) => console.log(text),
+    err: (text) => console.error(text),
+    readFile: (path) => readFile(path, "utf8"),
+    createHost: () => new NodeHost(),
+  };
+}
+
+const HELP = `Tide ${VERSION} · Code that flows.
+
+Usage:
+  tide run <file.tide>   Run a program
+  tide <file.tide>       Run a program (same as tide run)
+  tide repl              Open an interactive prompt to try code line by line
+  tide --version         Show the installed version
+  tide --help            Show this help
+
+Coming later: tide test, tide fmt, tide explain`;
+
+const COMMANDS = ["run", "repl", "--version", "--help"];
+
+/** Runs the `tide` command and returns its exit code: 0 ok, 1 an error in the program or arguments, 2 a bug in Tide. */
+export async function main(args: string[], io: CliIO = nodeIO()): Promise<number> {
+  try {
+    return await dispatch(args, io);
+  } catch (error) {
+    // Tide's own errors (TideError) are handled where they happen, so
+    // anything that reaches here is a bug in Tide itself.
+    io.err("Internal error in Tide (this is a bug in Tide, not in your code):");
+    io.err(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    return 2;
+  }
+}
+
+async function dispatch(args: string[], io: CliIO): Promise<number> {
+  const [command, ...rest] = args;
+
+  if (command === undefined || command === "--help" || command === "-h" || command === "help") {
+    io.out(HELP);
+    return 0;
+  }
+  if (command === "--version" || command === "-v") {
+    io.out(`tide ${VERSION}`);
+    return 0;
+  }
+  if (command === "repl") return repl(io);
+  if (command === "run") {
+    if (rest[0] === undefined) {
+      io.err("Which file should Tide run?\nFor example: tide run hello.tide");
+      return 1;
+    }
+    return runFile(rest[0], io);
+  }
+  if (command.endsWith(".tide")) return runFile(command, io);
+
+  const suggestion = didYouMean(command, COMMANDS);
+  io.err(`Unknown command '${command}'.${suggestion ? " " + suggestion : ""}\nRun tide --help to see the commands.`);
+  return 1;
+}
+
+async function runFile(path: string, io: CliIO): Promise<number> {
+  let source: string;
+  try {
+    source = await io.readFile(path);
+  } catch {
+    io.err(`Can't open the file '${path}'. Check the name and that the file exists.`);
+    return 1;
+  }
+
+  const host = io.createHost();
+  try {
+    const result = await run(source, { host, fileName: path });
+    if (!result.ok) {
+      io.err(result.message);
+      return 1;
+    }
+    return 0;
+  } finally {
+    host.close();
+  }
+}
+
+/**
+ * Read a line, run it, show the result, repeat. One Interpreter is reused
+ * for every line, so variables made on one line exist on the next.
+ */
+async function repl(io: CliIO): Promise<number> {
+  const host = io.createHost();
+  const interpreter = new Interpreter(host, { allowRedeclare: true });
+  io.out(`Tide ${VERSION} · Code that flows.`);
+  io.out("Type some code and press Enter. Type exit or press Ctrl+D to leave.");
+
+  try {
+    let buffer = "";
+    while (true) {
+      const line = await host.readLine(buffer === "" ? "> " : ". ");
+      if (line === null) break;
+      if (buffer === "" && line.trim() === "exit") break;
+
+      // An empty line while continuing means "run what I have", so a mistake
+      // can't leave you stuck waiting for more input.
+      const forceRun = buffer !== "" && line.trim() === "";
+      buffer = buffer === "" ? line : buffer + "\n" + line;
+      if (buffer.trim() === "") {
+        buffer = "";
+        continue;
+      }
+
+      const result = await run(buffer, { host, interpreter });
+      if (!result.ok && result.error.incomplete && !forceRun) {
+        continue; // e.g. an unclosed { — keep reading lines
+      }
+      if (!result.ok) {
+        io.err(result.message);
+      } else if (result.value.kind !== "none") {
+        io.out(repr(result.value));
+      }
+      buffer = "";
+    }
+  } finally {
+    host.close();
+  }
+  return 0;
+}

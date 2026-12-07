@@ -1,0 +1,400 @@
+# Tide Language Spec
+
+Dec 1, 2026 · Austin Klein
+
+![Tide logo: a sea-glass wave curling under a sand-colored sun, beside the word tide and the tagline Code that flows.](images/tide-banner.png)
+
+## Overview
+
+Tide is a small, friendly programming language that removes the everyday headaches of JavaScript, Python and Java. It is written in TypeScript, so the same interpreter runs in the terminal and in a browser playground on the docs site.
+
+**Goals**
+
+- Learnable in an afternoon by anyone who knows one other language
+- Every rule fixes a real headache from another language
+- Error messages that point at the problem and suggest the fix
+- A live playground on the docs site from the first release
+
+**Principles**
+
+- **Explicit over magic:** no hidden type conversions, no truthiness, no hoisting
+- **Safe by default:** values can't change unless marked, and there is no null
+- **One obvious way:** one equality operator, one official formatter, one style
+
+## Who Tide is for
+
+Tide is a friendly language for learning to code and writing everyday scripts. Other directions, such as graphics, web apps and data work, come after both of these are solid.
+
+| Audience | What they need | Tide features that serve them |
+| --- | --- | --- |
+| New programmers: students, self-learners, teachers | No install, forgiving rules, errors that explain themselves | Tidepool, Tour of Tide, 1-based lists, no null, friendly errors, `tide explain` |
+| Everyday scripters | Quick programs for files, spreadsheets and web APIs | Local CLI and standalone download, `then` pipelines, easy async, exact decimals |
+
+**Standard library priorities**, in order, once the core language works:
+
+1. **Text and lists:** `split`, `join`, `trim`, `upper`, `lower`, `sort`, `filter`, `map`, `sum`. Both audiences need these first.
+2. **Random numbers and input:** enough for classic first programs like guess-the-number.
+3. **Files:** read and write text, list a folder, rename. Full access in the CLI; Tidepool gets a small pretend folder in the browser so lessons can use files too.
+4. **CSV and JSON:** read and write rows and records.
+5. **Dates and times.**
+6. **Web requests:** `fetch`, arriving with async in v0.2.
+
+**Later directions:** 2D graphics and creative coding in Tidepool, small web apps, data analysis, simple games.
+
+## Name and identity
+
+The name is **Tide**. One small experimental language already uses it: [Stanislas7/tide](https://github.com/Stanislas7/tide), a C project with a handful of commits that also uses `.tide` files. Nearby names are [TidalCycles](https://tidalcycles.org/), a music live-coding language, and [Tidal-Lang](https://github.com/Tidal-Lang), a hobby language written in Rust. Quill was ruled out because a near-identical [beginner language that compiles to JavaScript](https://github.com/tradebuddyhq/quill) already exists.
+
+| Item | Choice |
+| --- | --- |
+| File extension | `.tide` |
+| Commands | `tide run main.tide` · `tide repl` · `tide test` · `tide fmt` |
+| npm package | `@tidelang/tide`, in the `tidelang` npm organization (`tide-lang` was taken by another account in Nov 2026) |
+| Tagline | Code that flows. |
+| Playground name | Tidepool |
+| Logo | A sea-glass wave curling under a sand-colored sun on a night-sea tile (`images/tide-mark.svg`, `images/tide-banner.svg`); wordmark set in Outfit |
+
+## Syntax rules
+
+Tide has almost no keywords or symbols to memorize: words where other languages use symbols, no keyword to declare a function, and no parentheses around conditions. Each rule below removes one specific annoyance.
+
+| # | Rule | Example | Headache it fixes |
+| --- | --- | --- | --- |
+| 1 | Braces for blocks; a new line ends a statement; no parentheses around conditions | `if ready { go() }` | Python tabs-vs-spaces and paste breakage; C missing-semicolon errors |
+| 2 | `let` can't change, `var` can | `let max = 10` · `var count = 0` | Accidental overwrites; JavaScript's `var` / `let` / `const` confusion |
+| 3 | Functions need no keyword; the last line is returned | `add(a, b) = a + b` · `greet(name) { print("Hi, {name}!") }` | `function` / `def` / `fn` boilerplate and forgotten `return` |
+| 4 | Quick functions with an arrow | `x => x * 2` · `(a, b) => a + b` | JavaScript's many function syntaxes; Python's limited `lambda` |
+| 5 | Words for logic | `if ready and not done or forced` | `&&`, `\|\|` and `!` symbol soup |
+| 6 | One `==`, comparing by value | `[1, 2] == [1, 2]` is `true` | JavaScript `==` vs `===`; Java `==` vs `.equals()` |
+| 7 | Double quotes only; `{name}` interpolation; `\{` for a literal brace; `"""` for multi-line text with indentation trimmed | `"Hello, {name}!"` | Quote-style debates and clumsy `+` concatenation |
+| 8 | Lists start at 1; negative numbers count from the end | `items[1]` is the first · `items[-1]` is the last | Zero-based off-by-one mistakes |
+| 9 | Ranges you can read aloud | `1 to 10` includes 10 · `1 until 10` stops at 9 | Guessing whether the end is included |
+| 10 | Maps use square brackets with `:` | `let ages = ["Sam": 30, "Ana": 28]` · empty: `[:]` | JavaScript object-vs-Map confusion |
+| 11 | Four loops, all plain words | `for x in items` · `for x, n in items` (n from 1) · `while busy` · `repeat 3 { … }` | C-style `for (i = 0; i < n; i++)` noise |
+| 12 | Named arguments | `resize(img, width: 800, keep_ratio: true)` | Mystery calls like `resize(img, 800, true)` |
+| 13 | Underscores in long numbers | `1_000_000` | Miscounting zeros |
+| 14 | Trailing commas allowed everywhere | `[a, b, c,]` | Errors after reordering lines |
+| 15 | `#` for comments, `##` for doc comments | `## Adds two numbers` | Docs that drift from code; frees `//` for whole-number division |
+
+A function definition is a name, its parameters and then `=` or `{` on the same line. A call never has a block after it, so the parser can always tell the two apart.
+
+## How it works
+
+Tide's behavior favors loud, early errors over silent surprises: anything ambiguous is an error with a helpful message.
+
+| # | Rule | Example | Headache it fixes |
+| --- | --- | --- | --- |
+| 16 | No null: possibly-missing values are marked `?` and must be handled | `ages["Kim"] ?? 0` | Null-pointer crashes, the "billion-dollar mistake" |
+| 17 | No implicit conversions | `"5" + 1` is an error; write `int("5") + 1` | JavaScript's `"51"` surprises |
+| 18 | No truthiness: `if` needs a real yes/no | `if items.is_empty { … }` | `0`, `""` and `[]` silently counting as false |
+| 19 | `/` always divides exactly; `//` gives a whole number | `7 / 2` is `3.5` · `7 // 2` is `3` | C's and old Python's surprise `7 / 2 == 3` |
+| 20 | Integers never overflow; decimals are exact | `0.1 + 0.2 == 0.3` is `true` | Floating-point rounding and integer overflow |
+| 21 | Everything is an expression; a block's last line is its value | `let label = if score > 90 { "A" } else { "B" }` | Needing a separate ternary operator |
+| 22 | `match` instead of `switch` | `match day { "Sat", "Sun" => "weekend" … }` | Fall-through bugs and forgotten cases |
+| 23 | Errors are values handled where they happen | `let n = int(text) else err { … }` | Surprise exceptions thrown from three files away |
+| 24 | Block scope only, no hoisting, fresh loop variables | A closure in a loop sees that iteration's value | JavaScript hoisting and closure-in-a-loop bugs |
+| 25 | Types are plain shapes: no `new`, no constructor, `self` is just there | `type Point { x, y }` · `Point(x: 1, y: 2)` | Class, constructor and `this` boilerplate |
+| 26 | Facts about a value are read without parentheses | `items.length` · `items.first` · `name.is_empty` | Python `len(x)` vs `x.length` vs `x.size()` |
+| 27 | Errors that teach | `Unknown name 'lenght'. Did you mean 'length'?` | Cryptic messages with no line or hint |
+
+Methods live inside their type and can use `self` without listing it:
+
+```
+type Rect {
+  width, height
+  area() = self.width * self.height
+}
+```
+
+## Core semantics
+
+Tide is garbage-collected and strongly typed with gradual checking, and every value behaves like a copy. These choices shape the interpreter from its first line.
+
+| Decision | Rule | Why |
+| --- | --- | --- |
+| Memory | Garbage-collected by the JavaScript host; no manual memory management | Nothing to free, no leaks to chase |
+| Copies | Assigning or passing a value always behaves like a copy. `let` values are frozen; `var` values can change in place (`items.add(3)`) without touching anyone else's copy. Copy-on-write keeps it fast | No "I changed `b` and `a` changed too" bugs |
+| Pausable interpreter | Evaluation can pause and resume; Tidepool runs Tide in a Web Worker | `input()` works in the browser, a Stop button, a runaway-loop guard, and the base for async |
+| Numbers | `Int` uses `BigInt`; `Decimal` is exact to about 34 significant digits (decimal.js); `1 / 3` prints rounded | `0.1 + 0.2 == 0.3` with rules simple enough to explain |
+| Multi-line statements | A line continues if it ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.` | Long `then` chains read naturally |
+| Types match by name | An `Item` and a `Product` with the same fields are different types | Clearer errors |
+| Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion) stop with a friendly message at the line | Recoverable problems and real bugs never get mixed up |
+| Characters | `.length` counts characters as people see them (`Intl.Segmenter`) | `"👋🏽".length` is 1, not 4 |
+| Modules | One file is one module; every top-level name can be imported with `use`, except names starting with `_` | No export lists to maintain |
+
+```
+var a = [1, 2, 3]
+var b = a           # b is a copy
+b.add(4)
+print(a)            # [1, 2, 3]
+print(b)            # [1, 2, 3, 4]
+
+let frozen = [1, 2]
+frozen.add(3)       # error: frozen was made with let; use var to change it
+```
+
+## Async and concurrency (v0.2)
+
+Tide has no `async` or `await`: any function can wait, and two words, `start` and `together`, run things at the same time. Exact details get settled when v0.2 begins.
+
+```
+# No async, no await: waiting just happens
+let page = fetch("https://example.com")
+print(page.status)
+
+# Start work in the background, use it when ready
+let weather = start fetch(weather_url)
+let news = start fetch(news_url)
+print("Today: {weather.result.temp}")   # waits only if not done yet
+
+# Run every loop at the same time; results come back in order
+let pages = together for url in urls { fetch(url) }
+```
+
+- **No two kinds of functions:** in JavaScript, one `async` function forces `async` onto every caller. In Tide, waiting is invisible, like in Go.
+- **`start`** runs a call in the background and returns a task; `task.result` waits only if the task isn't finished.
+- **`together for`** runs every iteration at once and returns the results in their original order.
+- **Safe by default:** because values behave like copies, tasks can't change each other's data, so there are no locks to learn.
+- **Failed tasks** hand their error to `else err` when you read `.result`.
+- **Built on the pausable interpreter:** Tide switches between paused tasks itself, with no threads needed.
+
+Under the hood: integers use JavaScript `BigInt`, and decimals are stored as exact values rather than JavaScript's binary floats, so host quirks don't leak into Tide.
+
+## Fun extras
+
+These come after the core works; each is a small, satisfying feature to build.
+
+- **`then` pipelines (signature feature):** `text then trim then lower then split(" ")` passes each result to the next step, reading top to bottom instead of inside out. It replaces the `|>` symbol other languages use, in keeping with Tide's words-over-symbols rule and its tagline, Code that flows.
+- **`tide explain` (signature feature):** turns any line of Tide into plain English. See the next section.
+- **Built-in tests:** `test "adds numbers" { assert add(2, 3) == 5 }` blocks sit next to the code and run with `tide test`.
+- **Copy with changes:** `let moved = point with { x: 5 }` makes an updated copy without changing the original.
+- **One-word imports:** `use math` or `use "./helpers.tide"`. No paths to configure and no `import * from` variations.
+- **One formatter:** `tide fmt` settles style debates for good, like Go's `gofmt`. One naming style too: `snake_case` for names, `PascalCase` for types.
+
+## tide explain
+
+`tide explain` describes what code does in plain English, in the terminal and through an Explain button in Tidepool. It is built from the syntax tree, with no AI or internet needed, so it is instant and always matches what the code really does.
+
+```
+$ tide explain cart.tide:4
+total(items) = items then map(i => i.price * i.qty) then sum
+
+Defines a function named total that takes items.
+It multiplies each item's price by its qty,
+then adds those together and returns the sum.
+```
+
+- `tide explain file.tide` explains every line; `tide explain file.tide:4` explains one line.
+- Each kind of syntax-tree node gets one English template ("Defines a function named …", "Repeats … 3 times"), filled in from the tree.
+- Error messages end with a hint to run `tide explain` on the failing line.
+- Ships in v0.3, once the syntax is stable.
+
+## Syntax highlighting
+
+Tide ships two themes, Tide Light and Tide Dark, drawn from a calm ocean palette: sea glass, deep water, sand, kelp, coral and sea urchin. `then` is the only bold word, so every pipeline stands out while the rest of the code stays quiet.
+
+![Tide Light and Tide Dark themes showing the same code sample](images/tide-theme-preview.png)
+
+Three rules keep it elegant: one bold word (`then`), italics only for comments, and keywords merged into one color instead of four. Every color has at least 4.5:1 contrast against its background; the lowest are strings in Tide Light (4.76) and comments in Tide Dark (5.11).
+
+| Kind of word | Examples | Tide Light | Tide Dark | Style |
+| --- | --- | --- | --- | --- |
+| Pipelines | `then` | `#0B7A75` sea glass | `#5ED6C6` sea glass | Bold |
+| Keywords, declarations and logic words | `if` `else` `match` `for` `while` `repeat` `return` `let` `var` `type` `use` `test` `and` `or` `not` | `#3D5A80` deep water | `#93B4DE` deep water | Regular |
+| Function names where defined | `total` in `total(items) = …` | `#9A6212` sand | `#E3C07E` sand | Regular |
+| Strings | `"Coffee"` | `#4A7A43` kelp | `#A9CF94` kelp | Regular |
+| Interpolated variables | `{name}` inside a string | `#B5472F` coral | `#F0957F` coral | Regular |
+| Values | `none` `true` `false`, numbers | `#8A4C7A` sea urchin | `#D3A6CB` sea urchin | Regular |
+| Comments | `# note` | `#636D76` fog | `#7D8C98` fog | Italic |
+| Doc comments | `## Adds two numbers` | `#4F5A63` | `#98A6B1` | Italic |
+| Plain text | names, punctuation | `#24313A` | `#D5DDE3` | Regular |
+| Background | | `#FAF8F3` warm sand | `#0F1A21` night sea | |
+
+Each color ships in a light and a dark variant. One grammar file, `tide.tmLanguage.json` (the TextMate format), powers both the VS Code extension and the code blocks on the docs site. Tidepool's editor highlights with Tide's own lexer, so its colors always match what the language actually sees.
+
+## A quick tour
+
+This program uses most of the language at once and doubles as the first end-to-end test.
+
+```
+## A small shopping cart in Tide
+type Item { name, price, qty = 1 }
+
+total(items) = items then map(i => i.price * i.qty) then sum
+
+grade(score) {
+  match score {
+    90 to 100 => "A"
+    80 to 89  => "B"
+    _         => "Keep going!"
+  }
+}
+
+let cart = [
+  Item(name: "Coffee", price: 4.50),
+  Item(name: "Bagel", price: 2.25, qty: 2),
+]
+
+print("Total: {total(cart)}")          # Total: 9.00
+print("First: {cart[1].name}")         # First: Coffee
+
+for item, n in cart {
+  print("{n}. {item.name}")            # 1. Coffee  then  2. Bagel
+}
+
+print(7 / 2)                           # 3.5
+print(7 // 2)                          # 3
+
+let ages = ["Sam": 30, "Ana": 28]
+let kim = ages["Kim"] ?? 0             # missing key gives none
+if kim == 0 and not cart.is_empty {
+  print("No age for Kim yet")
+}
+
+repeat 3 {
+  print("Code that flows.")
+}
+
+let age = int(input("Age? ")) else err {
+  print("That's not a number: {err}")
+  return
+}
+
+test "totals add up" {
+  assert total(cart) == 9.00
+}
+```
+
+## Types: gradual, not all at once
+
+Tide uses gradual typing: annotations like `: Int` are allowed from day one but checked only while the program runs until a real type checker arrives. The syntax never changes; only how early mistakes are caught does.
+
+1. **v0.1:** annotations are optional; wrong types fail at runtime with a clear message.
+2. **v0.2:** `?` values and `match` are enforced at runtime, so a missed `none` fails loudly.
+3. **v0.3:** a type checker runs before the program and catches unhandled `none`, wrong argument types and missing `match` cases without running anything.
+
+## Roadmap
+
+v0.1 is the goal for the first few weekends: enough to write real programs and feel the difference. Each version ships when its done-line holds.
+
+![Tide roadmap: v0.1 Foundations, v0.2 Safety, v0.3 Types and tools](images/roadmap.png)
+
+| Version | Scope | Done when |
+| --- | --- | --- |
+| **v0.1 · Foundations** | Lexer, parser, interpreter · `let` / `var`, `if` / `else`, loops · functions and closures · interpolation and ranges · named arguments · no coercion, no truthiness · friendly errors and a REPL | FizzBuzz and loops run |
+| **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · exact decimals, big integers · record copies using `with` · built-in `test` blocks · async: `start` and `together` | The tour program runs |
+| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `then` pipelines · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` command | Errors caught before running |
+
+The docs site and Tidepool launch alongside v0.1, then grow with each release.
+
+## Implementation in TypeScript
+
+The whole language lives in one TypeScript package with no Node-only code, so the terminal CLI and the browser playground share every line.
+
+![Architecture: source text flows through the lexer, parser and interpreter to output; the CLI and Tidepool both import the same core](images/architecture.png)
+
+Source text → Lexer (makes tokens) → Parser (builds a syntax tree) → Interpreter (runs the tree) → Output. The CLI (Node.js, `tide run main.tide`) and Tidepool (browser) both import this same core.
+
+The v0.3 type checker slots in between the parser and the interpreter without changing either.
+
+```
+tide/
+  src/
+    lexer.ts         # text -> tokens
+    parser.ts        # tokens -> syntax tree (AST)
+    ast.ts           # the tree's node types
+    interpreter.ts   # walks the tree and runs it
+    values.ts        # Int (BigInt), Decimal, String, List, none
+    errors.ts        # friendly messages with line, column and hint
+  hosts/node.ts      # print, input, files and fetch for the CLI
+  hosts/browser.ts   # the same for Tidepool, with a pretend folder
+  cli/tide.ts        # tide run / repl / test / fmt / explain
+  examples/          # .tide programs + expected output
+  tests/run.ts       # runs every example and compares output
+  site/              # Starlight docs + Tidepool
+```
+
+**Build order**
+
+1. Lexer, tested on every example file
+2. Parser for expressions: numbers, strings, math, comparisons
+3. Interpreter for expressions plus `print`, the first "it runs" moment
+4. Statements: `let` / `var`, `if` / `else`, loops
+5. Functions and closures
+6. REPL and friendly error messages
+
+## Installing and running Tide
+
+Tide runs on your own computer from the first milestone. Everyone else installs it in three stages, from npm to a one-file download that needs nothing else.
+
+**On your machine while you build it**
+
+```
+git clone https://github.com/tidelang/tide
+cd tide
+npm install
+npm run build
+npm link              # makes the tide command work anywhere
+tide run hello.tide
+```
+
+`npm link` points at your project folder, so every rebuild shows up the next time you run `tide`.
+
+**For everyone else**
+
+| Stage | How people install | What they need first |
+| --- | --- | --- |
+| 1. npm | `npm install -g @tidelang/tide` | Node.js |
+| 2. Standalone download | A file per system on the `tidelang` GitHub Releases page, plus a one-line install script; built with `bun build --compile` for macOS, Windows and Linux | Nothing |
+| 3. Package managers | `brew install tide` on Mac; `scoop install tide` or `winget install tide` on Windows (names to confirm when publishing) | Homebrew, Scoop or winget |
+
+**Commands**
+
+| Command | What it does |
+| --- | --- |
+| `tide run hello.tide` | Runs a program |
+| `tide repl` | Opens an interactive prompt to try code line by line |
+| `tide test` | Runs every `test` block |
+| `tide fmt` | Formats code in the one official style |
+| `tide explain hello.tide:4` | Explains a line in plain English |
+| `tide --version` | Shows the installed version |
+
+**Script files:** a file whose first line is `#!/usr/bin/env tide` runs directly, like a shell script, once it's marked executable.
+
+**Host layer:** the core never calls Node or the browser directly. A small host layer supplies `print`, `input`, files and `fetch`: a Node host for the CLI and a browser host for Tidepool, which also provides the pretend folder. The two stay in sync because the language itself is shared.
+
+## Docs site and playground
+
+The docs site launches with v0.1 and leads with Tidepool, a live editor where visitors run Tide without installing anything. Build it with [Starlight](https://starlight.astro.build/) (Astro), which turns Markdown pages into a site with search, a sidebar and dark mode.
+
+| Page | What it holds |
+| --- | --- |
+| Home | Tagline, a 10-line example, and Tidepool front and center |
+| Tour of Tide | Short lessons, each with an editable example that runs in place |
+| Why Tide? | Side-by-side snippets: the JavaScript/Python headache, then the Tide version |
+| Language reference | Every rule from this spec, one page per topic |
+| Standard library | Built-in functions, generated from `##` doc comments |
+| Changelog | What each version added, newest first |
+
+**Tidepool:** a code editor (such as CodeMirror) plus the Tide interpreter bundled as JavaScript, running entirely in the browser, with an Explain button that runs tide explain on the selected code. Share links can encode the program in the page address so people can pass examples around.
+
+**Hosting:** GitHub Pages, Netlify or Vercel all host a static site like this on a free tier.
+
+## Decisions
+
+| Question | Decision |
+| --- | --- |
+| Implementation language | TypeScript, one package for the CLI, Tidepool and later a language server |
+| Package name | `@tidelang/tide` on npm |
+| GitHub home | The `tidelang` org |
+| License | MIT |
+| Division | `/` always exact (`7 / 2` is `3.5`); `//` for whole numbers |
+| List indexes | Start at 1; `-1` is the last item; index 0 is an error with a hint |
+| String quotes | Double quotes only |
+| Function keyword | None: `add(a, b) = a + b` or `greet(name) { … }` |
+| Printing | `print` takes exactly one value; variables go in with interpolation: `print("Total: {total}")` |
+| Literal brace in a string | `\{`, matching the other escapes `\n`, `\t` and `\"` |
+| Logic operators | Words: `and`, `or`, `not` |
+| Maps | `["key": value]`, empty `[:]`; a missing key gives `none` |
+| Copies | Assigning always behaves like a copy (see Core semantics) |
+| Async | No `async`/`await`; `start` and `together` in v0.2 |

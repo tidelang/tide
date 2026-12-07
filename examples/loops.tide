@@ -1,0 +1,38 @@
+# Four loops, all plain words.
+
+repeat 3 {
+  print("Code that flows.")
+}
+
+var count = 3
+while count > 0 {
+  print("{count}...")
+  count = count - 1
+}
+print("Liftoff!")
+
+for i in 1 to 3 {           # 1 to 3 includes 3
+  print("to: {i}")
+}
+
+for i in 1 until 3 {        # 1 until 3 stops at 2
+  print("until: {i}")
+}
+
+for word in ["sea", "glass"] {
+  print(word)
+}
+
+# FizzBuzz: the v0.1 done-line.
+for n in 1 to 15 {
+  let line = if n % 15 == 0 {
+    "FizzBuzz"
+  } else if n % 3 == 0 {
+    "Fizz"
+  } else if n % 5 == 0 {
+    "Buzz"
+  } else {
+    "{n}"
+  }
+  print(line)
+}

@@ -1,0 +1,7 @@
+Error on line 2, column 17 in no_conversion.tide
+Can't add a String and an Int.
+
+  2 | print("Items: " + count)
+    |                 ^
+
+Hint: Tide never converts types for you. To put a value inside text, use interpolation: "Total: {total}"

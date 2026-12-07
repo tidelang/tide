@@ -1,0 +1,7 @@
+Error on line 2, column 7 in unknown_name.tide
+Unknown name 'totl'.
+
+  2 | print(totl)
+    |       ^^^^
+
+Hint: Did you mean 'total'?

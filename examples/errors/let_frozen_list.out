@@ -1,0 +1,7 @@
+Error on line 2, column 1 in let_frozen_list.tide
+'frozen' was made with let, so it can't change.
+
+  2 | frozen.add(3)
+    | ^^^^^^
+
+Hint: If it needs to change, make it with var: var frozen = …

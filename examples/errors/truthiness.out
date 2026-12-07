@@ -1,0 +1,7 @@
+Error on line 2, column 4 in truthiness.tide
+An if condition must be true or false, but this is an Int (2).
+
+  2 | if items.length {
+    |    ^^^^^^^^^^^^
+
+Hint: Tide doesn't treat 0, "" or [] as false. Compare instead, like count > 0 or items.is_empty.

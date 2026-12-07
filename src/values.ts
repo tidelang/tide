@@ -1,0 +1,198 @@
+// Tide's runtime values.
+//
+// Each value is a small tagged object, `{ kind: "int", value: 7n }`, rather
+// than a raw JavaScript value. That keeps JavaScript's quirks out: a Tide
+// Int is always a BigInt (never a float), a Decimal is always exact, and
+// `none` can never be confused with `undefined`.
+
+import { Decimal } from "decimal.js";
+
+/**
+ * Exact decimals with about 34 significant digits, as the spec asks.
+ * Half-even ("banker's") rounding is the usual choice for money-like
+ * arithmetic because it doesn't drift upward over many operations.
+ */
+export const TideDecimal = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
+export type TideDecimal = Decimal;
+
+export type Value = IntValue | DecimalValue | StringValue | BoolValue | ListValue | NoneValue;
+
+export interface IntValue {
+  kind: "int";
+  value: bigint;
+}
+export interface DecimalValue {
+  kind: "decimal";
+  value: TideDecimal;
+}
+export interface StringValue {
+  kind: "string";
+  value: string;
+}
+export interface BoolValue {
+  kind: "bool";
+  value: boolean;
+}
+export interface ListValue {
+  kind: "list";
+  items: Value[];
+}
+export interface NoneValue {
+  kind: "none";
+}
+
+export const NONE: NoneValue = { kind: "none" };
+export const TRUE: BoolValue = { kind: "bool", value: true };
+export const FALSE: BoolValue = { kind: "bool", value: false };
+
+export const int = (value: bigint): IntValue => ({ kind: "int", value });
+export const decimal = (value: TideDecimal): DecimalValue => ({ kind: "decimal", value });
+export const str = (value: string): StringValue => ({ kind: "string", value });
+export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
+export const list = (items: Value[]): ListValue => ({ kind: "list", items });
+
+/** The name users see in error messages: Int, Decimal, String, Bool, List, none. */
+export function typeName(value: Value): string {
+  switch (value.kind) {
+    case "int":
+      return "Int";
+    case "decimal":
+      return "Decimal";
+    case "string":
+      return "String";
+    case "bool":
+      return "Bool";
+    case "list":
+      return "List";
+    case "none":
+      return "none";
+  }
+}
+
+/** "an Int", "a String", "none": for sentences like "Can't add a String and an Int." */
+export function describeType(value: Value): string {
+  const name = typeName(value);
+  if (name === "none") return "none";
+  return (/^[AEIOU]/.test(name) ? "an " : "a ") + name;
+}
+
+// ---------------------------------------------------------------------------
+// Turning values into text
+// ---------------------------------------------------------------------------
+
+/** How `print` and `{…}` interpolation show a value: strings appear as-is. */
+export function display(value: Value): string {
+  return value.kind === "string" ? value.value : repr(value);
+}
+
+/**
+ * How a value looks as Tide code. Strings get quotes, so `["a", "b"]` prints
+ * as a list of two strings rather than the ambiguous `[a, b]`. The REPL uses
+ * this to echo results.
+ *
+ * SPEC-GAP: list-display — the spec shows `print([1, 2, 3])` as `[1, 2, 3]` but
+ * not how strings inside a list appear. They are shown quoted.
+ */
+export function repr(value: Value): string {
+  switch (value.kind) {
+    case "int":
+      return value.value.toString();
+    case "decimal":
+      // toFixed() with no argument never switches to exponent notation
+      // (1e-7 prints as 0.0000001), which is friendlier for learners.
+      // SPEC-GAP: decimal-trailing-zeros — decimals don't remember trailing
+      // zeros, so 4.50 + 4.50 prints 9, not the 9.00 the spec's tour shows.
+      return value.value.toFixed();
+    case "string":
+      return '"' + value.value.replace(/[\\"{\n\t]/g, (c) => ESCAPES[c]) + '"';
+    case "bool":
+      return value.value ? "true" : "false";
+    case "list":
+      return "[" + value.items.map(repr).join(", ") + "]";
+    case "none":
+      return "none";
+  }
+}
+
+const ESCAPES: Record<string, string> = { "\\": "\\\\", '"': '\\"', "{": "\\{", "\n": "\\n", "\t": "\\t" };
+
+// ---------------------------------------------------------------------------
+// Equality and copying
+// ---------------------------------------------------------------------------
+
+/**
+ * `==` compares by value, all the way down: `[1, 2] == [1, 2]` is true.
+ *
+ * SPEC-GAP: mixed-equality — an Int and a Decimal compare by numeric value
+ * (`2 == 2.0` is true); values of other different types are simply not
+ * equal (`"5" == 5` is false) rather than an error.
+ */
+export function valuesEqual(a: Value, b: Value): boolean {
+  switch (a.kind) {
+    case "int":
+    case "decimal":
+      if (!isNumber(b)) return false;
+      if (a.kind === "int" && b.kind === "int") return a.value === b.value;
+      return toDecimal(a).equals(toDecimal(b));
+    case "string":
+      return b.kind === "string" && a.value === b.value;
+    case "bool":
+      return b.kind === "bool" && a.value === b.value;
+    case "list":
+      return (
+        b.kind === "list" &&
+        a.items.length === b.items.length &&
+        a.items.every((item, i) => valuesEqual(item, b.items[i]))
+      );
+    case "none":
+      return b.kind === "none";
+  }
+}
+
+/**
+ * Tide values behave like copies: after `var b = a`, changing `b` never
+ * changes `a`. The interpreter calls this whenever a value is *stored*
+ * (in a variable, a list item or a loop variable), so no two places ever
+ * share one list.
+ *
+ * Only lists can change in place, so only lists need copying; numbers,
+ * strings and bools are immutable and can be shared freely.
+ *
+ * Later: copy-on-write. Instead of copying here, a list would keep a count
+ * of how many places share it, and only get copied the moment one of them
+ * changes it. Most lists are never changed after being passed around, so
+ * that makes copies nearly free. Because every store goes through this one
+ * function (and every in-place change goes through `items.add` or
+ * `items[i] = …` in the interpreter), that's a local change.
+ */
+export function copyValue(value: Value): Value {
+  return value.kind === "list" ? list(value.items.map(copyValue)) : value;
+}
+
+// ---------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------
+
+export function isNumber(value: Value): value is IntValue | DecimalValue {
+  return value.kind === "int" || value.kind === "decimal";
+}
+
+export function toDecimal(value: IntValue | DecimalValue): TideDecimal {
+  return value.kind === "int" ? new TideDecimal(value.value.toString()) : value.value;
+}
+
+// ---------------------------------------------------------------------------
+// Strings
+// ---------------------------------------------------------------------------
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * Counts characters the way people see them: "👋🏽".length is 1, even though
+ * JavaScript stores it as 4 UTF-16 code units.
+ */
+export function stringLength(text: string): number {
+  let count = 0;
+  for (const _ of graphemes.segment(text)) count++;
+  return count;
+}

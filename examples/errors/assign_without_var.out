@@ -1,0 +1,7 @@
+Error on line 1, column 1 in assign_without_var.tide
+Unknown name 'count'.
+
+  1 | count = 1
+    | ^^^^^
+
+Hint: To make a new variable, write: var count = …

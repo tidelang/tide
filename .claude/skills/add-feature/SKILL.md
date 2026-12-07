@@ -1,0 +1,58 @@
+---
+name: add-feature
+description: Implement a Tide language feature, built-in or CLI command end to end (spec, lexer, parser, interpreter, examples, tests, docs). Use whenever the user asks to add or build something from the spec or roadmap, such as "add functions", "support maps" or "add a split built-in".
+argument-hint: <feature, e.g. "functions and closures">
+---
+
+# Add a feature to Tide
+
+Feature: $ARGUMENTS
+
+## 1. Understand it before coding
+
+- Read `docs/status.md` (what exists, what's next) and every spec section that mentions the feature: search `docs/tide-language-spec.md` for its keywords and check the syntax-rule tables, Core semantics, Decisions and Roadmap.
+- Read `docs/decisions.md` for related choices already made.
+- Write down the spec's rules for the feature, using the spec's own examples. Where the spec is silent, pick the simplest option and mark it `// SPEC-GAP: <key> — <why>`. If a gap would decide something big and user-visible (like what a range is as a value), ask the user first.
+- Keep the slice thin: the smallest version that works end to end. Record what's left in `docs/status.md`.
+
+## 2. Build it in pipeline order
+
+| Stage | File | Typical change |
+| --- | --- | --- |
+| Lexer | `src/lexer.ts` | Keyword in `KEYWORDS`, operator in `OPERATORS` (longest first), newline-continuation sets |
+| Tree | `src/ast.ts` | New node interface with a `span`, added to the `Expr` or `Stmt` union |
+| Parser | `src/parser.ts` | A parse function at the right precedence level; remove the keyword from `NOT_YET`; friendly errors for likely mistakes |
+| Runtime | `src/interpreter.ts`, `src/operators.ts`, `src/values.ts` | New `case` in `execute` / `evaluate` (TypeScript flags any missing case) |
+| I/O | `src/host.ts`, `hosts/node.ts`, `MemoryHost` in `tests/run.ts` | Only if the feature talks to the outside world; `src/` never imports Node |
+
+Keep the rules in CLAUDE.md: BigInt and decimal.js only (never JS `number` for Tide values), `copyValue` on every store, no truthiness, lists from 1, every error a `TideError` with a span and a hint. `evaluate`/`execute` are async: `await` every call. Comments explain *why*, for a reader learning how languages work.
+
+## 3. Prove it
+
+- `examples/<feature>.tide` with a hand-written `examples/<feature>.out`, using the feature the way a learner would. Add `examples/errors/<feature>_<mistake>.tide` + `.out` for the most likely mistakes.
+- Write `.out` files from what the spec says should print, then compare. If you use `npm run examples:update`, review every `.out` it changes.
+- Unit tests for every edge case and every error path you added, in the matching `tests/*.test.ts` file (the table in `docs/architecture.md` says which file covers what). CLI changes go in `tests/cli.test.ts`.
+- `npm run inspect -- ast "<snippet>"` to check the tree has the intended shape.
+- `npm run coverage` must stay at 100% of statements, branches, functions and lines. Open `coverage/index.html` to find what's missing. Never lower the thresholds; see "Testing" in CLAUDE.md for the rare unreachable-code case.
+- `npm run check` must pass.
+
+## 4. Update the docs (part of the feature)
+
+- `docs/status.md`: feature rows, roadmap position, "Suggested next steps".
+- `CHANGELOG.md` under **Unreleased**.
+- `docs/decisions.md`: a row per new SPEC-GAP (the tests enforce this).
+- `docs/architecture.md` if a file was added or a design choice changed; `README.md` if usage changed; `CLAUDE.md` if you hit a trap a future session should know.
+
+## 5. Done loop: repeat until a whole pass is clean
+
+Run the loop in "Definition of done" in CLAUDE.md: check → build and run for real → review → fix and repeat. For a feature, also check in the review:
+
+- Every spec rule you wrote down in step 1 has a test that would fail if that rule broke.
+- The examples read like something a learner would actually write, and the error examples cover the mistakes they'd actually make.
+- `docs/status.md` describes the feature as it now is, including what's left.
+
+Don't report until a pass is clean. After 5 passes that aren't clean, stop and report what's failing instead of loosening a test or threshold.
+
+## 6. Report
+
+What works (with a short snippet and its output), every SPEC-GAP decision, how many passes of the done loop it took and what they caught, and what's left. Never stage or commit; the owner does git. End with a suggested commit message in the format in `docs/commits.md` (usually `feat(<scope>): …`).

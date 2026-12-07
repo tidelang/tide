@@ -1,0 +1,6 @@
+{
+  // `npm run build`: compiles only the code that ships (src, hosts, cli) to dist/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false },
+  "include": ["src", "hosts", "cli"]
+}

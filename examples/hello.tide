@@ -1,0 +1,4 @@
+# The first Tide program.
+let name = "Tide"
+print("Hello, {name}!")
+print("Code that flows.")

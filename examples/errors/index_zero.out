@@ -1,0 +1,7 @@
+Error on line 2, column 13 in index_zero.tide
+There is no item 0.
+
+  2 | print(items[0])
+    |             ^
+
+Hint: Lists start at 1 in Tide: items[1] is the first item and items[-1] is the last.

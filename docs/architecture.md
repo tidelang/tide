@@ -1,0 +1,73 @@
+# How the Tide implementation fits together
+
+This describes the code as it is **now**. The language itself is defined in `tide-language-spec.md`; what's built so far is in `status.md`; choices the spec doesn't cover are in `decisions.md`.
+
+## The pipeline
+
+```
+source text ──► lexer ──► tokens ──► parser ──► syntax tree ──► interpreter ──► output (via Host)
+             src/lexer.ts         src/parser.ts   src/ast.ts   src/interpreter.ts
+```
+
+`run()` in `src/index.ts` does all of it in one call and turns any `TideError` into a friendly message.
+
+## File map
+
+`tests/docs.test.ts` checks that every `.ts` file in `src/`, `hosts/`, `cli/` and `scripts/` is listed here.
+
+| File | What it does |
+| --- | --- |
+| `src/index.ts` | Public API: `run(source, { host })` plus re-exports. Everything a host program needs |
+| `src/lexer.ts` | Text → tokens. Handles string interpolation, the newline/continuation rule, comments, and friendly errors for `&&`, `!`, `'`, `;` |
+| `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
+| `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
+| `src/interpreter.ts` | Walks the tree and runs it: scopes, statements, expressions, built-ins (`print`, `input`), properties (`.length`, `.is_empty`) and methods (`.add`) |
+| `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
+| `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none), display, equality, copying, grapheme-aware length |
+| `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint) and "Did you mean …?" |
+| `src/host.ts` | The `Host` interface: `print` and async `input`. The core's only door to the outside world |
+| `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
+| `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
+| `cli/main.ts` | The `tide` command's logic: `run`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
+| `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
+| `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
+
+## Tests and tooling
+
+Coverage is 100% of statements, branches, functions and lines, and `npm run check` fails if it drops (thresholds in `vitest.config.ts`). The only excluded files hold no runnable code (`src/ast.ts`, `src/host.ts`) or are the three-line entry point `cli/tide.ts`, which the real-process CLI tests run.
+
+| Test file | What it covers |
+| --- | --- |
+| `tests/examples.test.ts` | Runs every `examples/**/*.tide` and compares with its `.out`: whole programs, as a user sees them |
+| `tests/lexer.test.ts` | Tokens, newline continuation, strings and interpolation, lexer errors; lexes every example |
+| `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
+| `tests/interpreter.test.ts` | Scopes, `input()`, REPL behavior, runtime errors and hints |
+| `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
+| `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
+| `tests/node-host.test.ts` | The terminal host, through in-memory streams |
+| `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
+| `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
+| `tests/run.ts` | Shared helpers (`MemoryHost`, `runToText`); `npm run examples:update` rewrites the `.out` files |
+
+- **Type-checking:** `tsconfig.json` covers everything (including tests and scripts) with `noEmit`; `tsconfig.build.json` compiles only `src/`, `hosts/` and `cli/` to `dist/`.
+- **Formatting:** Prettier (`.prettierrc.json`, width 120) for TypeScript and JSON. Markdown and `examples/` are excluded (see `.prettierignore`). The lexer's token tables use `// prettier-ignore` to stay grouped.
+- **Node:** requires Node 24 or newer (`engines` in `package.json`); development uses Node 26, the active LTS (`.nvmrc`). `@types/node` tracks the minimum (24) so code can't use newer APIs by accident.
+- **CI:** `.github/workflows/ci.yml` runs `npm run check`, the build and a CLI smoke test on Linux and Windows with Node 24 and 26. It runs on pushes to `main` and on pull requests, with read-only permissions, and cancels superseded pull-request runs.
+- **Debugging:** `.vscode/launch.json` runs the CLI or vitest from source through `node --import tsx`, so breakpoints in `.ts` files work.
+- **Claude Code:** `.claude/settings.json` blocks git writes and runs `.claude/hooks/check-on-stop.sh` (which runs `npm run check`) whenever Claude finishes a turn; project skills live in `.claude/skills/`.
+
+## Key design choices
+
+**The core has no I/O.** `src/` never imports Node or browser APIs (a test enforces it). Output and input go through `Host`, so the same core will run in Tidepool with a browser host.
+
+**The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()` now; `fetch`, `start`/`together` later) and resume where it left off. This is what will let Tidepool run Tide in a Web Worker. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. A Stop button and runaway-loop guard belong in the loop cases of `execute`.
+
+**Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are decimal.js (34 significant digits, half-even rounding). This keeps JavaScript's number quirks out.
+
+**Copies happen on store.** `copyValue` (in `values.ts`) runs whenever a value is stored in a variable, a list item or a loop variable, so no two places share a list. In-place changes (`items.add`, `items[i] = …`) only touch the variable's own copy. Copy-on-write would replace this later without changing callers.
+
+**Errors carry a span and an optional hint.** Every stage throws `TideError`. `incomplete: true` marks errors caused only by the code ending early (unclosed `{`, a line ending in `+`); the REPL uses it to ask for another line.
+
+**Newlines are decided in the lexer.** The lexer holds a newline as "pending" and only emits it if the statement really ends (see `continuesAfter` / `continuesBefore`), so the parser only sees meaningful newlines.
+
+**Scopes.** Each block and each loop iteration gets a fresh `Environment`; lookups walk outward. `Binding.mutable` is how `let` vs `var` is enforced.

@@ -1,0 +1,7 @@
+Error on line 1, column 7 in unclosed_string.tide
+This string is never closed.
+
+  1 | print("Hello)
+    |       ^
+
+Hint: Add a " at the end. For text over several lines, use """.

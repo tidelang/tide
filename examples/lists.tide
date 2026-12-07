@@ -1,0 +1,21 @@
+# Lists start at 1, and negative positions count from the end.
+
+let fruits = ["apple", "banana", "cherry",]
+
+print(fruits[1])        # the first item
+print(fruits[-1])       # the last item
+print(fruits[2])
+print(fruits.length)
+print(fruits.is_empty)
+print(fruits)
+
+for fruit, n in fruits {
+  print("{n}. {fruit}")
+}
+
+var scores = [70, 85]
+scores.add(92)
+scores[1] = 75
+print(scores)
+print([1, 2] == [1, 2])
+print([1, [2, 3]][2][1])

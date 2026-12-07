@@ -1,0 +1,18 @@
+# Values behave like copies: changing b never changes a.
+
+var a = [1, 2, 3]
+var b = a           # b is a copy
+b.add(4)
+print(a)            # [1, 2, 3]
+print(b)            # [1, 2, 3, 4]
+
+var grid = [[1, 2], [3, 4]]
+var row = grid[1]   # row is a copy of the first row
+row[1] = 99
+print(grid)
+print(row)
+
+var outer = [a, a]  # each item is its own copy
+a.add(5)
+print(outer)
+print(a)

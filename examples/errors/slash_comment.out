@@ -1,0 +1,7 @@
+Error on line 1, column 1 in slash_comment.tide
+Unexpected //.
+
+  1 | // This looks like a comment from another language
+    | ^^
+
+Hint: Comments start with # in Tide; // means whole-number division.

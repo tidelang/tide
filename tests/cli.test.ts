@@ -1,0 +1,249 @@
+// The `tide` command. Most tests call `main()` in-process with fake I/O, so
+// they're fast and coverage can see them. The last group runs the real
+// command as a separate process, to check exit codes and the entry point.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { main, nodeIO, type CliIO } from "../cli/main.js";
+import { NodeHost } from "../hosts/node.js";
+import { VERSION } from "../src/version.js";
+
+/** Fake terminal and files: records output, answers REPL lines and input() from a list. */
+function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = {}) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const prompts: string[] = [];
+  const lines = [...(options.lines ?? [])];
+  let closed = 0;
+  const nextLine = async (prompt: string) => {
+    prompts.push(prompt);
+    return lines.shift() ?? null;
+  };
+  const io: CliIO = {
+    out: (text) => out.push(text),
+    err: (text) => err.push(text),
+    readFile: async (path) => {
+      const content = options.files?.[path];
+      if (content === undefined) throw new Error(`ENOENT: ${path}`);
+      return content;
+    },
+    createHost: () => ({
+      print: (text) => out.push(text),
+      input: nextLine,
+      readLine: nextLine,
+      close: () => closed++,
+    }),
+  };
+  return { io, out, err, prompts, closedCount: () => closed };
+}
+
+describe("tide command (in-process)", () => {
+  it("shows help with no arguments, --help, -h or help", async () => {
+    for (const args of [[], ["--help"], ["-h"], ["help"]]) {
+      const { io, out } = fakeIO();
+      expect(await main(args, io)).toBe(0);
+      expect(out.join("\n")).toContain("tide run <file.tide>");
+    }
+  });
+
+  it("shows the version with --version or -v", async () => {
+    for (const flag of ["--version", "-v"]) {
+      const { io, out } = fakeIO();
+      expect(await main([flag], io)).toBe(0);
+      expect(out).toEqual([`tide ${VERSION}`]);
+    }
+  });
+
+  it("runs a file with run, or by its name alone", async () => {
+    for (const args of [["run", "hi.tide"], ["hi.tide"]]) {
+      const fake = fakeIO({ files: { "hi.tide": 'print("hi")' } });
+      expect(await main(args, fake.io)).toBe(0);
+      expect(fake.out).toEqual(["hi"]);
+      expect(fake.err).toEqual([]);
+      expect(fake.closedCount()).toBe(1);
+    }
+  });
+
+  it("passes input() answers to the program", async () => {
+    const fake = fakeIO({ files: { "ask.tide": 'let n = input("Name? ")\nprint("Hi, {n}")' }, lines: ["Ana"] });
+    expect(await main(["run", "ask.tide"], fake.io)).toBe(0);
+    expect(fake.prompts).toEqual(["Name? "]);
+    expect(fake.out).toEqual(["Hi, Ana"]);
+  });
+
+  it("reports a Tide error on stderr with exit code 1, after the output so far", async () => {
+    const fake = fakeIO({ files: { "bad.tide": 'print("first")\nprint([1][0])' } });
+    expect(await main(["run", "bad.tide"], fake.io)).toBe(1);
+    expect(fake.out).toEqual(["first"]);
+    expect(fake.err.join("\n")).toContain("Error on line 2, column 11 in bad.tide\nThere is no item 0.");
+    expect(fake.closedCount()).toBe(1);
+  });
+
+  it("explains a missing file or a missing file name", async () => {
+    const missing = fakeIO();
+    expect(await main(["run", "nope.tide"], missing.io)).toBe(1);
+    expect(missing.err.join("\n")).toContain("Can't open the file 'nope.tide'");
+    const noName = fakeIO();
+    expect(await main(["run"], noName.io)).toBe(1);
+    expect(noName.err.join("\n")).toContain("Which file should Tide run?");
+  });
+
+  it("suggests the closest command for a typo", async () => {
+    const typo = fakeIO();
+    expect(await main(["rnu"], typo.io)).toBe(1);
+    expect(typo.err.join("\n")).toContain("Unknown command 'rnu'. Did you mean 'run'?");
+    const unrelated = fakeIO();
+    expect(await main(["banana"], unrelated.io)).toBe(1);
+    expect(unrelated.err.join("\n")).toBe("Unknown command 'banana'.\nRun tide --help to see the commands.");
+  });
+
+  it("reports a bug in Tide itself with exit code 2", async () => {
+    const fake = fakeIO({ files: { "x.tide": 'print("hi")' } });
+    const { io } = fake;
+    const brokenHost = io.createHost();
+    brokenHost.print = () => {
+      throw new Error("host broke");
+    };
+    expect(await main(["run", "x.tide"], { ...io, createHost: () => brokenHost })).toBe(2);
+    expect(fake.err[0]).toContain("Internal error in Tide");
+    expect(fake.err[1]).toContain("host broke");
+
+    const noStack = fakeIO({ files: { "x.tide": 'print("hi")' } });
+    const noStackHost = noStack.io.createHost();
+    noStackHost.print = () => {
+      const error = new Error("no stack here");
+      delete error.stack;
+      throw error;
+    };
+    expect(await main(["x.tide"], { ...noStack.io, createHost: () => noStackHost })).toBe(2);
+    expect(noStack.err[1]).toBe("no stack here");
+
+    const thrownString = fakeIO({ files: { "x.tide": 'print("hi")' } });
+    const stringHost = thrownString.io.createHost();
+    stringHost.print = () => {
+      throw "not an Error object";
+    };
+    expect(await main(["x.tide"], { ...thrownString.io, createHost: () => stringHost })).toBe(2);
+    expect(thrownString.err[1]).toBe("not an Error object");
+  });
+
+  describe("repl", () => {
+    async function repl(lines: string[]) {
+      const fake = fakeIO({ lines });
+      const code = await main(["repl"], fake.io);
+      return { ...fake, code };
+    }
+
+    it("keeps variables between lines and shows each result", async () => {
+      const { code, out, closedCount } = await repl(["var x = 2", "x * 21", 'print("hi")', "let x = 5", "x"]);
+      expect(code).toBe(0);
+      // The banner, then results. `var`, `let` and print() itself produce no extra line.
+      expect(out.slice(2)).toEqual(["42", "hi", "5"]);
+      expect(closedCount()).toBe(1);
+    });
+
+    it("shows strings as Tide code, so you can tell them apart from numbers", async () => {
+      const { out } = await repl(['"5"', "5"]);
+      expect(out.slice(2)).toEqual(['"5"', "5"]);
+    });
+
+    it("keeps reading lines until a block is finished", async () => {
+      const { out, prompts } = await repl(["if 2 > 1 {", '  "big"', "} else {", '  "small"', "}"]);
+      expect(out.slice(2)).toEqual(['"big"']);
+      expect(prompts.slice(0, 5)).toEqual(["> ", ". ", ". ", ". ", ". "]);
+    });
+
+    it("runs what it has when you press Enter on an empty continuation line", async () => {
+      const { out, err } = await repl(["if true {", "", "1 + 1"]);
+      expect(err.join("\n")).toContain("This { is never closed.");
+      expect(out.slice(2)).toEqual(["2"]);
+    });
+
+    it("shows errors and carries on", async () => {
+      const { out, err } = await repl(["print(lenght)", "1 + 1"]);
+      expect(err.join("\n")).toContain("Unknown name 'lenght'.");
+      expect(out.slice(2)).toEqual(["2"]);
+    });
+
+    it("ignores blank lines, and stops at exit or the end of input", async () => {
+      const atExit = await repl(["", "  ", "exit", "1 + 1"]);
+      expect(atExit.out.slice(2)).toEqual([]);
+      expect(atExit.code).toBe(0);
+      const atEnd = await repl(["1 + 1"]);
+      expect(atEnd.out.slice(2)).toEqual(["2"]);
+    });
+  });
+
+  it("uses the real terminal and files by default", async () => {
+    const io = nodeIO();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    io.out("to stdout");
+    io.err("to stderr");
+    expect(log).toHaveBeenCalledWith("to stdout");
+    expect(error).toHaveBeenCalledWith("to stderr");
+    log.mockRestore();
+    error.mockRestore();
+
+    expect(await io.readFile(fileURLToPath(new URL("../examples/hello.tide", import.meta.url)))).toContain("Hello");
+    const host = io.createHost();
+    expect(host).toBeInstanceOf(NodeHost);
+    host.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The real command, as a separate process
+// ---------------------------------------------------------------------------
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const scratch = mkdtempSync(join(tmpdir(), "tide-cli-test-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+/** Runs `tide <args>` from source, the way `npm run dev` does. */
+function tide(args: string[], stdin = "") {
+  const result = spawnSync(process.execPath, ["--import", "tsx", "cli/tide.ts", ...args], {
+    cwd: root,
+    input: stdin,
+    encoding: "utf8",
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+describe("tide command (real process)", { timeout: 30_000 }, () => {
+  it("runs a program and exits with 0", () => {
+    expect(tide(["run", "examples/hello.tide"])).toEqual({
+      code: 0,
+      stdout: "Hello, Tide!\nCode that flows.\n",
+      stderr: "",
+    });
+  });
+
+  it("exits with 1 and writes the error to stderr", () => {
+    const result = tide(["run", "examples/errors/index_zero.tide"]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("There is no item 0.");
+  });
+
+  it("reads input() answers piped into it", () => {
+    const file = join(scratch, "ask.tide");
+    writeFileSync(file, 'let a = input("A? ")\nlet b = input("B? ")\nprint("{a} and {b}")\n');
+    const result = tide(["run", file], "sea\nglass\n");
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe("A? B? sea and glass\n");
+  });
+
+  it("runs a REPL session piped into it", () => {
+    const result = tide(["repl"], "var x = 2\nx * 21\n");
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("> 42\n");
+  });
+
+  it("prints the version", () => {
+    expect(tide(["--version"]).stdout).toBe(`tide ${VERSION}\n`);
+  });
+});
