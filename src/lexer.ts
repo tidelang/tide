@@ -126,9 +126,9 @@ class Lexer {
           previous === undefined || // nothing before it: a blank line at the start
           (isOpOrKeyword(previous) && continuesAfter.has(previous.text)) ||
           (isOpOrKeyword(token) && continuesBefore.has(token.text)) ||
-          // SPEC-GAP: newlines-in-brackets — inside ( ) and [ ] new lines are
-          // ignored, so a long list can end with `]` on its own line even
-          // without a trailing comma. Inside { } blocks they still count.
+          // Inside ( ) and [ ] new lines are ignored, so a long list can end
+          // with `]` on its own line even without a trailing comma. Inside
+          // { } blocks they still count.
           insideParensOrList;
         if (!lineContinues) tokens.push(pendingNewline);
         pendingNewline = null;
@@ -280,7 +280,8 @@ class Lexer {
     const line = this.line;
     const column = this.column;
     const start = this.pos;
-    // SPEC-GAP: ascii-names — names use ASCII letters, digits and _ only.
+    // Names use ASCII letters, digits and _ only, so two names that look
+    // alike (Latin a, Cyrillic а) can never be different names.
     while (isNameStart(this.peek()) || isDigit(this.peek())) this.advance();
     const text = this.source.slice(start, this.pos);
     return this.makeToken(KEYWORDS.has(text) ? "keyword" : "name", text, line, column, text.length);
@@ -328,10 +329,10 @@ class Lexer {
   /**
    * A """…""" string over several lines.
    *
-   * SPEC-GAP: multiline-indent — the spec says indentation is trimmed but not
-   * exactly how. Here: text right after the opening """ on the same line is
-   * not allowed, a closing """ on its own line adds no final newline, and the
-   * smallest indentation of the non-blank lines is removed from every line.
+   * How indentation is trimmed (the spec's rule): text right after the
+   * opening """ on the same line is not allowed, a closing """ on its own
+   * line adds no final newline, and the smallest indentation of the
+   * non-blank lines is removed from every line.
    */
   private lexMultilineParts(): StringPart[] {
     const openLine = this.line;
@@ -405,7 +406,7 @@ class Lexer {
         '"': '"',
         "\\": "\\",
         "{": "{",
-        // SPEC-GAP: escape-close-brace — `\}` is accepted too, for symmetry with `\{`.
+        // `\}` is accepted too, for symmetry with `\{`, though `}` never needs it.
         "}": "}",
       };
       const next = this.peek(1);

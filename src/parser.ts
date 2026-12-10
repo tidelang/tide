@@ -313,8 +313,7 @@ class Parser {
       this.advance(); // the )
     }
     this.advance(); // the =>
-    // SPEC-GAP: arrow-block-body — the spec only shows `x => expression`;
-    // `x => { … }` is also allowed, for arrows that need several lines.
+    // `x => { … }` is allowed too, for arrows that need several lines.
     const body = this.inFunction(() => (this.checkOp("{") ? this.parseBlock("function") : this.expressionBody()));
     return { kind: "Arrow", params, body, span: join(spanOf(start), body.span) };
   }

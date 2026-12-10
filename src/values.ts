@@ -14,7 +14,8 @@ import type { Environment } from "./environment.js";
  * Half-even ("banker's") rounding is the usual choice for money-like
  * arithmetic because it doesn't drift upward over many operations.
  */
-export const TideDecimal = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
+export const DECIMAL_PRECISION = 34;
+export const TideDecimal = Decimal.clone({ precision: DECIMAL_PRECISION, rounding: Decimal.ROUND_HALF_EVEN });
 export type TideDecimal = Decimal;
 
 export type Value = IntValue | DecimalValue | StringValue | BoolValue | ListValue | NoneValue | FunctionValue;
@@ -23,9 +24,17 @@ export interface IntValue {
   kind: "int";
   value: bigint;
 }
+/**
+ * A Decimal remembers how many decimal places it was written or worked out
+ * with, so `4.50 + 4.50` prints `9.00`, as money should. decimal.js keeps
+ * only the number itself (it treats 9.00 and 9 as the same), so the places
+ * are stored beside it. `places` is a digit count used for display, not a
+ * Tide value, so a plain JavaScript number is fine for it.
+ */
 export interface DecimalValue {
   kind: "decimal";
   value: TideDecimal;
+  places: number;
 }
 export interface StringValue {
   kind: "string";
@@ -63,7 +72,23 @@ export const TRUE: BoolValue = { kind: "bool", value: true };
 export const FALSE: BoolValue = { kind: "bool", value: false };
 
 export const int = (value: bigint): IntValue => ({ kind: "int", value });
-export const decimal = (value: TideDecimal): DecimalValue => ({ kind: "decimal", value });
+/**
+ * Makes a Decimal that shows at least `places` decimal places. It never
+ * shows fewer places than the number needs (7 / 2 needs 1, for 3.5), and
+ * never pads with zeros beyond the 34 digits Decimals are exact to, which
+ * would claim precision the number doesn't have.
+ */
+export function decimal(value: TideDecimal, places: number): DecimalValue {
+  // `value.e` is the exponent: 1234.5 is 1.2345 × 10³, so e is 3. A number
+  // shown with p places has e + 1 + p significant digits.
+  const mostPlaces = DECIMAL_PRECISION - 1 - value.e;
+  return { kind: "decimal", value, places: Math.max(value.decimalPlaces(), Math.min(places, mostPlaces)) };
+}
+
+/** A Decimal written in code, like `4.50`: its places are the digits after the point. */
+export function decimalFromText(text: string): DecimalValue {
+  return decimal(new TideDecimal(text), text.length - text.indexOf(".") - 1);
+}
 export const str = (value: string): StringValue => ({ kind: "string", value });
 export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
 export const list = (items: Value[]): ListValue => ({ kind: "list", items });
@@ -108,20 +133,16 @@ export function display(value: Value): string {
  * How a value looks as Tide code. Strings get quotes, so `["a", "b"]` prints
  * as a list of two strings rather than the ambiguous `[a, b]`. The REPL uses
  * this to echo results.
- *
- * SPEC-GAP: list-display — the spec shows `print([1, 2, 3])` as `[1, 2, 3]` but
- * not how strings inside a list appear. They are shown quoted.
  */
 export function repr(value: Value): string {
   switch (value.kind) {
     case "int":
       return value.value.toString();
     case "decimal":
-      // toFixed() with no argument never switches to exponent notation
-      // (1e-7 prints as 0.0000001), which is friendlier for learners.
-      // SPEC-GAP: decimal-trailing-zeros — decimals don't remember trailing
-      // zeros, so 4.50 + 4.50 prints 9, not the 9.00 the spec's tour shows.
-      return value.value.toFixed();
+      // toFixed never switches to exponent notation (1e-7 prints as
+      // 0.0000001), which is friendlier for learners, and pads to the
+      // value's places, so 9 with 2 places prints as 9.00.
+      return value.value.toFixed(value.places);
     case "string":
       return '"' + value.value.replace(/[\\"{\n\t]/g, (c) => ESCAPES[c]) + '"';
     case "bool":
@@ -131,8 +152,8 @@ export function repr(value: Value): string {
     case "none":
       return "none";
     case "function":
-      // SPEC-GAP: function-display — a function shows its name and
-      // parameters, which is what a learner needs to remember how to call it.
+      // A function shows its name and parameters, which is what a learner
+      // needs to remember how to call it.
       return `<function${value.name === null ? "" : " " + value.name}(${value.params.join(", ")})>`;
   }
 }
@@ -146,7 +167,7 @@ const ESCAPES: Record<string, string> = { "\\": "\\\\", '"': '\\"', "{": "\\{", 
 /**
  * `==` compares by value, all the way down: `[1, 2] == [1, 2]` is true.
  *
- * SPEC-GAP: mixed-equality — an Int and a Decimal compare by numeric value
+ * An Int and a Decimal compare by numeric value
  * (`2 == 2.0` is true); values of other different types are simply not
  * equal (`"5" == 5` is false) rather than an error.
  */
@@ -170,7 +191,7 @@ export function valuesEqual(a: Value, b: Value): boolean {
     case "none":
       return b.kind === "none";
     case "function":
-      // SPEC-GAP: function-equality — two functions are equal only if they
+      // Two functions are equal only if they
       // are the very same function (`let f = add` then `f == add`). Comparing
       // what two functions *do* is impossible in general.
       return a === b;
@@ -209,6 +230,11 @@ export function isNumber(value: Value): value is IntValue | DecimalValue {
 
 export function toDecimal(value: IntValue | DecimalValue): TideDecimal {
   return value.kind === "int" ? new TideDecimal(value.value.toString()) : value.value;
+}
+
+/** How many decimal places a number shows: an Int has none. */
+export function placesOf(value: IntValue | DecimalValue): number {
+  return value.kind === "int" ? 0 : value.places;
 }
 
 // ---------------------------------------------------------------------------

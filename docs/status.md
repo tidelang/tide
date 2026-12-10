@@ -1,6 +1,6 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-07 (functions and closures).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-10 (spec gaps settled: decimal places, ranges as Lists).
 
 **Roadmap position:** working toward v0.1 · Foundations. Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). Still missing for v0.1: named arguments.
 
@@ -11,6 +11,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Full v0.1 token set (keywords, `and`/`or`/`not`, `1_000`, strings with `{…}` and `\{`, `"""`, `#` / `##`, newline continuation) | ✅ | `tests/lexer.test.ts` |
 | Values: Int (BigInt), Decimal (exact), String, Bool, List, `none` | ✅ | `examples/math.tide` |
 | Arithmetic `+ - * / // %`, `/` exact, `//` whole | ✅ | `examples/math.tide` |
+| Decimals keep their places (`4.50 + 4.50` is `9.00`, `9.00 / 2` is `4.50`) | ✅ | `examples/decimals.tide` |
 | Comparisons, `==` by value, `!=` | ✅ | `examples/lists.tide` |
 | `and` / `or` / `not` (short-circuit, Bool only) | ✅ | `tests/interpreter.test.ts` |
 | String interpolation, escapes, `"""` multi-line | ✅ | `tests/lexer.test.ts` |
@@ -19,6 +20,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `let` (frozen) / `var`, reassignment | ✅ | `examples/errors/let_frozen*.tide` |
 | `if` / `else` / `else if` as expressions; block value = last line | ✅ | `examples/loops.tide` |
 | `while`, `repeat N`, `for x in`, `for x, n in`, `1 to 10`, `1 until 10` | ✅ | `examples/loops.tide` |
+| Ranges as values are Lists (`1 to 5` is `[1, 2, 3, 4, 5]`), at most 1,000,000 numbers | ✅ | `examples/ranges.tide` |
 | Value semantics (copies on assignment) | ✅ simple deep copy; copy-on-write later | `examples/copies.tide` |
 | `print` (exactly one value), `input(prompt)` | ✅ | `examples/hello.tide`, `tests/interpreter.test.ts` |
 | No implicit conversions, no truthiness, index 0 error | ✅ | `examples/errors/` |
@@ -57,7 +59,14 @@ Where the implementation stands against the spec. Update this with every change 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
 - No Stop button / runaway-loop guard yet (planned hook: loop cases in `execute`).
 - Errors inside a function show where the error happened, but not the chain of calls that led there.
-- Decimals print without trailing zeros (`9`, not `9.00`); see `decimal-trailing-zeros` in `decisions.md`.
+
+## Waiting for v0.2
+
+Left open on purpose until errors-as-values (`else err`) exist. Settle each when v0.2 starts, then delete its `SPEC-GAP` and its row in `decisions.md`.
+
+1. **`top-level-return`:** `return` outside a function is a parse error today (`parseReturn` in `src/parser.ts`). The tour uses `return` at the top level inside `else err` to stop the program. Decide whether a top-level `return` stops the whole program, and whether that's allowed anywhere or only inside `else err`.
+2. **`input-at-end`:** `input()` after the input has ended stops the program with an error (`input` in `src/interpreter.ts`). Make it an expected failure that `let line = input("> ") else err { … }` can handle.
+3. **The tour as a test:** v0.2's done-line is "the tour program runs". When it does, add it as an example and check its expected output against the comments in the spec's tour (`Total: 9.00` already works with decimal places).
 
 ## Project infrastructure roadmap
 

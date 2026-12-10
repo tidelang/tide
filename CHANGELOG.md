@@ -4,6 +4,9 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- Decimals keep their decimal places: `4.50 + 4.50` prints `9.00`, `1.5 * 1.25` is `1.875`, `9.00 / 2` is `4.50`, and `2 * 1.5` is now `3.0` (it printed `3`). Places only change how a number looks: `9.00 == 9`.
+- Ranges work outside `for` loops as Lists: `let r = 1 to 5` is `[1, 2, 3, 4, 5]`. A range made into a List can have at most 1,000,000 numbers; `for` loops have no limit.
+- The spec now covers 22 choices that were open spec gaps (number rules, equality and ordering, printing, names, closures, what can't change). Two remain for v0.2: top-level `return` and `input()` at the end of input.
 - Functions: `add(a, b) = a + b` and `greet(name) { … }`, with the last line as the result and `return` to leave early. Recursion works up to 10,000 calls deep, then stops with a friendly error.
 - Arrows: `x => x * 2`, `(a, b) => a + b` and `() => { … }`. Functions are values: store them in variables and lists, pass them, return them, print them (`<function add(a, b)>`).
 - Closures: functions use and can change the variables around their definition, and each loop iteration's closures keep that iteration's value.

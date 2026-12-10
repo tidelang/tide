@@ -49,11 +49,62 @@ describe("arithmetic", () => {
   });
 
   it("mixes Int and Decimal into a Decimal", async () => {
-    await expectPrints({ "2 * 1.5": "3", "1 + 0.5": "1.5", "0.5 - 1": "-0.5", "3 // 1.5": "2" });
+    await expectPrints({ "2 * 1.5": "3.0", "1 + 0.5": "1.5", "0.5 - 1": "-0.5", "3 // 1.5": "2" });
+  });
+
+  it("keeps a Decimal's places as written", async () => {
+    await expectPrints({ "4.50": "4.50", "1.0": "1.0", "1_000.250": "1000.250", "0.00": "0.00" });
+  });
+
+  it("gives + - and % the larger number of places", async () => {
+    await expectPrints({
+      "4.50 + 4.50": "9.00",
+      "4.50 + 1": "5.50",
+      "1.25 - 0.25": "1.00",
+      "100.00 - 0.01": "99.99",
+      "7.50 % 2": "1.50",
+      "7.5 % 0.25": "0.00",
+    });
+  });
+
+  it("gives * the places of both sides added together", async () => {
+    await expectPrints({
+      "1.5 * 1.25": "1.875",
+      "4.50 * 2": "9.00",
+      "0.5 * 0.2": "0.10",
+      "4.50 * 1 + 2.25 * 2": "9.00",
+    });
+  });
+
+  it("gives an exact / the left side's places minus the right side's", async () => {
+    await expectPrints({
+      "9.00 / 2": "4.50",
+      "9.00 / 0.5": "18.0",
+      "9.0 / 0.25": "36",
+      "6 / 2": "3",
+      "7 / 2": "3.5",
+      "1.0 / 8": "0.125",
+    });
+  });
+
+  it("never pads past the 34 digits a Decimal is exact to", async () => {
+    // Both sides have 19 places, so 38 would be natural, but the product is
+    // rounded to 34 significant digits, which here is 35 places.
+    await expectPrints({
+      "0.1234567890123456789 * 0.1234567890123456789": "0.01524157875323883675019051998750191",
+      "12345678901234567890123456789.12 * 10000.00": "123456789012345678901234567891200.0",
+    });
   });
 
   it("negates numbers", async () => {
-    await expectPrints({ "-(3)": "-3", "--3": "3", "-1.5": "-1.5", "-(0.5 - 1)": "0.5" });
+    await expectPrints({
+      "-(3)": "-3",
+      "--3": "3",
+      "-1.5": "-1.5",
+      "-(0.5 - 1)": "0.5",
+      "-4.50": "-4.50",
+      "-0.00": "0.00",
+    });
   });
 
   it("joins two Strings or two Lists with +", async () => {

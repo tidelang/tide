@@ -1,0 +1,7 @@
+Error on line 1, column 15 in range_too_big.tide
+This range has 2,000,000 numbers, too many to make into a List (the most is 1,000,000).
+
+  1 | let squares = 1 to 2_000_000
+    |               ^^^^^^^^^^^^^^
+
+Hint: To go through a big range one number at a time, use it in a for loop: for i in 1 to …

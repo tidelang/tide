@@ -76,7 +76,27 @@ describe("interpreter", () => {
   it("explains unsupported features instead of failing strangely", async () => {
     expect(await output("match x { }")).toContain("'match' isn't supported yet");
     expect(await output('let ages = ["Sam": 30]')).toContain("Maps aren't supported yet");
-    expect(await output("let r = 1 to 3")).toContain("only be used in a for loop");
+  });
+
+  it("makes a range used as a value into a List", async () => {
+    expect(await output("print(1 to 3)")).toBe("[1, 2, 3]\n");
+    expect(await output("print(1 until 3)")).toBe("[1, 2]\n");
+    expect(await output("print(3 to 1)")).toBe("[]\n");
+    expect(await output("print(-2 to 0)")).toBe("[-2, -1, 0]\n");
+    expect(await output("print((1 to 3) == [1, 2, 3])")).toBe("true\n");
+    expect(await output("var r = 1 to 2\nr.add(9)\nprint(r)")).toBe("[1, 2, 9]\n");
+    expect(await output("let r = 1.5 to 3")).toContain(
+      "A range needs whole numbers (Int), but this is a Decimal (1.5)",
+    );
+  });
+
+  it("refuses to make a List from a range of more than a million numbers", async () => {
+    expect(await output("print((1 to 1_000_000).length)")).toBe("1000000\n");
+    expect(await output("print((0 until 1_000_000).length)")).toBe("1000000\n");
+    const tooBig = await output("let r = 1 to 1_000_001");
+    expect(tooBig).toContain("This range has 1,000,001 numbers, too many to make into a List (the most is 1,000,000).");
+    expect(tooBig).toContain("use it in a for loop");
+    expect(await output("var n = 0\nfor i in 1 to 1_000_001 { n = i }\nprint(n)")).toBe("1000001\n");
   });
 
   it("rejects chained comparisons and else on a new line", async () => {

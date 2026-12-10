@@ -33,23 +33,27 @@ import {
   describeType,
   display,
   int,
+  list,
   repr,
   str,
   stringLength,
   typeName,
-  TideDecimal,
   decimal,
+  decimalFromText,
   type FunctionValue,
   type ListValue,
   type Value,
 } from "./values.js";
 
 /**
- * SPEC-GAP: recursion-limit — the spec says too-deep recursion stops with a
- * friendly message but not how deep is too deep. Python stops at 1,000;
- * Tide allows more, so learners' recursive exercises have room.
+ * How many function calls can run one inside another before Tide stops
+ * with a friendly error. Python stops at 1,000; Tide allows more, so
+ * learners' recursive exercises have room.
  */
 export const MAX_CALL_DEPTH = 10_000;
+
+/** The most numbers a range can have when it's made into a List (about 90 MB). */
+export const MAX_RANGE_ITEMS = 1_000_000n;
 
 /**
  * How `return` leaves a function: it's thrown, which jumps straight out of
@@ -216,8 +220,9 @@ export class Interpreter {
     // own copy instead of sharing one variable.
     const runIteration = async (item: Value, position: bigint) => {
       const scope = new Environment(env);
-      // SPEC-GAP: loop-variables-frozen — loop variables can't be reassigned
-      // (they behave like let). Make a var inside the loop to change a copy.
+      // Loop variables can't be reassigned (they behave like let): changing
+      // one would never change the list, so an error beats a silent no-op.
+      // Make a var inside the loop to change a copy.
       scope.declare(stmt.item, copyValue(item), "loop variable");
       if (stmt.position !== null) scope.declare(stmt.position, int(position), "loop variable");
       await this.executeAll(stmt.body.statements, scope);
@@ -268,8 +273,9 @@ export class Interpreter {
     const existing = env.own(name);
     const redeclareOk = this.options.allowRedeclare && env === this.globals;
     if (existing && !redeclareOk) {
-      // SPEC-GAP: redeclare — making the same name twice in one block is
-      // an error (an inner block may reuse a name). The REPL allows it.
+      // Making the same name twice in one block is an error (usually a typo
+      // or a missing var); an inner block may reuse a name. The REPL allows
+      // it so retyping a line stays pleasant.
       throw new TideError(`'${name}' already exists in this block.`, span, REDECLARE_HINTS[existing.kind](name));
     }
     env.declare(name, value, kind);
@@ -313,7 +319,7 @@ export class Interpreter {
       case "Int":
         return int(expr.value);
       case "Decimal":
-        return decimal(new TideDecimal(expr.text));
+        return decimalFromText(expr.text);
       case "Bool":
         return bool(expr.value);
       case "None":
@@ -342,14 +348,23 @@ export class Interpreter {
       case "Binary":
         return this.evaluateBinary(expr, env);
 
-      case "Range":
-        // SPEC-GAP: range-values — ranges only work in `for` loops for now;
-        // the spec doesn't yet say what a range is as a value.
-        throw new TideError(
-          "A range like 1 to 10 can only be used in a for loop for now.",
-          expr.span,
-          "For example: for i in 1 to 10 { … }",
-        );
+      case "Range": {
+        // A range used as a value is just a List: `1 to 5` is [1, 2, 3, 4, 5].
+        // (A for loop counts through a range without building it; see
+        // executeFor.) A typo like `1 to 1_000_000_000` would freeze while
+        // building a billion items, so huge ranges stop with an error.
+        const { from, to } = await this.rangeBounds(expr, env);
+        if (to - from + 1n > MAX_RANGE_ITEMS) {
+          throw new TideError(
+            `This range has ${(to - from + 1n).toLocaleString("en-US")} numbers, too many to make into a List (the most is ${MAX_RANGE_ITEMS.toLocaleString("en-US")}).`,
+            expr.span,
+            "To go through a big range one number at a time, use it in a for loop: for i in 1 to …",
+          );
+        }
+        const items: Value[] = [];
+        for (let i = from; i <= to; i++) items.push(int(i));
+        return list(items);
+      }
 
       case "Index": {
         const target = await this.evaluate(expr.target, env);
@@ -385,7 +400,7 @@ export class Interpreter {
       return bool(!this.requireBool(operand, expr.operand, "'not'"));
     }
     if (operand.kind === "int") return int(-operand.value);
-    if (operand.kind === "decimal") return decimal(operand.value.neg());
+    if (operand.kind === "decimal") return decimal(operand.value.neg(), operand.places);
     throw new TideError(`Can't make ${describeType(operand)} negative.`, expr.span);
   }
 
@@ -496,10 +511,10 @@ export class Interpreter {
     // The call's own scope sits inside the scope where the function was
     // *made* (its closure), not where it's being called from. That's the
     // heart of closures: the body sees the variables around its definition.
-    // SPEC-GAP: closures-share-variables — a function holds on to those
-    // variables themselves, not copies: it sees later changes and can change
-    // outer vars (`score = score + 1`), like Swift and JavaScript. The owner
-    // chose this so counters and game state work as learners expect.
+    // A function holds on to those variables themselves, not copies: it
+    // sees later changes and can change outer vars (`score = score + 1`),
+    // like Swift and JavaScript, so counters and game state work as
+    // learners expect. It's the one place Tide shares instead of copying.
     // Arguments are copies, like every other stored value, and parameters
     // can't be reassigned (see "parameter" in requireMutable).
     const scope = new Environment(fn.closure);
@@ -602,9 +617,9 @@ export class Interpreter {
           `If it needs to change, make it with var: var ${name} = …`,
         );
       case "parameter":
-        // SPEC-GAP: parameters-frozen — parameters behave like let. They're
-        // copies, so changing one could never change the caller's value;
-        // an error says so instead of letting the change silently vanish.
+        // Parameters behave like let. They're copies, so changing one could
+        // never change the caller's value; an error says so instead of
+        // letting the change silently vanish.
         throw new TideError(
           `'${name}' is a parameter, so it can't change.`,
           span,

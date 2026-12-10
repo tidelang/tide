@@ -78,6 +78,16 @@ Tide has almost no keywords or symbols to memorize: words where other languages 
 
 A function definition is a name, its parameters and then `=` or `{` on the same line. A call never has a block after it, so the parser can always tell the two apart.
 
+**Details of the syntax rules**
+
+- **Names** use ASCII letters, digits and `_`, so two names that look alike (Latin `a`, Cyrillic `а`) can never be different names. Strings can hold any text.
+- **New lines inside `( )` and `[ ]`** never end a statement, so a long list or call can wrap and end with `]` or `)` on its own line, with or without a trailing comma. Inside `{ }` they end statements as usual.
+- **Arrows** can have a block body when they need several lines: `x => { … }`, `() => { … }`. As with any block, the last line is the value.
+- **`!=`** means "not equal". It's the one symbol Tide keeps for logic, because `not a == b` reads poorly.
+- **`+`** adds numbers and also joins two Strings (`"sea" + "glass"`) or two Lists (`[1] + [2, 3]`). Mixing types is still an error.
+- **Ranges** used anywhere except a `for` loop are Lists: `1 to 5` is `[1, 2, 3, 4, 5]`, `5 to 1` is `[]`. A range made into a List can have at most 1,000,000 numbers, so a typo like `1 to 1_000_000_000` stops with an error instead of freezing. A `for` loop counts through a range without building it, so it has no limit.
+- **Multi-line text:** nothing may follow an opening `"""` on its line; the text starts on the next line. A closing `"""` on its own line adds no final new line, and the smallest indentation of the non-blank lines is removed from every line. `\}` is accepted as well as `\{`, though a `}` never needs escaping.
+
 ## How it works
 
 Tide's behavior favors loud, early errors over silent surprises: anything ambiguous is an error with a helpful message.
@@ -114,11 +124,17 @@ Tide is garbage-collected and strongly typed with gradual checking, and every va
 | --- | --- | --- |
 | Memory | Garbage-collected by the JavaScript host; no manual memory management | Nothing to free, no leaks to chase |
 | Copies | Assigning or passing a value always behaves like a copy. `let` values are frozen; `var` values can change in place (`items.add(3)`) without touching anyone else's copy. Copy-on-write keeps it fast | No "I changed `b` and `a` changed too" bugs |
+| Closures | A function shares the variables around its definition instead of copying them: it sees later changes and can change outer `var`s, even after the block that made them has finished. A copy of a function shares them too. This is the one place Tide shares instead of copying | `add_points()` and `make_counter()` work as learners expect, as in Swift and JavaScript |
+| What can't change | Only `var` names can be reassigned. Parameters and `for` loop variables behave like `let`: they are copies, so changing one could never reach the caller or the list, and an error says so | A change that silently vanishes is worse than an error |
+| Names in a block | Making the same name twice in one block is an error; an inner block may reuse a name. The REPL lets you retype a line | Usually a typo or a missing `var` |
 | Pausable interpreter | Evaluation can pause and resume; Tidepool runs Tide in a Web Worker | `input()` works in the browser, a Stop button, a runaway-loop guard, and the base for async |
-| Numbers | `Int` uses `BigInt`; `Decimal` is exact to about 34 significant digits (decimal.js); `1 / 3` prints rounded | `0.1 + 0.2 == 0.3` with rules simple enough to explain |
+| Numbers | `Int` uses `BigInt`; `Decimal` is exact to about 34 significant digits (decimal.js); `1 / 3` prints rounded. An `Int` and a `Decimal` can be mixed and give a `Decimal` (`2 * 1.5` is `3.0`): both are numbers, so this isn't a hidden conversion | `0.1 + 0.2 == 0.3` with rules simple enough to explain |
+| Decimal places | A `Decimal` keeps the places it was written with (`4.50` prints `4.50`). `+`, `-` and `%` keep the larger number of places (`4.50 + 4.50` is `9.00`); `*` adds them (`1.5 * 1.25` is `1.875`, `4.50 * 2` is `9.00`); an exact `/` keeps the left side's places minus the right side's (`9.00 / 2` is `4.50`, `7 / 2` is `3.5`), and one that never ends uses all 34 digits. An `Int` has 0 places. Places change only how a number looks: `9.00 == 9` | Money and measurements print the way people write them, as in Python's `decimal` |
+| Whole-number division | `//` rounds down, toward minus infinity (`-7 // 2` is `-4`), and always gives an `Int`, even from Decimals (`7.5 // 2` is `3`). `%` is the matching remainder, with the sign of the right side (`-7 % 3` is `2`), so `(a // b) * b + a % b == a` | One consistent rule, as in Python |
+| Equality and order | `==` compares numbers by value (`2 == 2.0` is `true`); values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works. Two functions are equal only if they are the same function. `<` and `>` work on two numbers or two Strings; Strings compare in Unicode code order, so capitals come first (`"Zoe" < "adam"`) | Predictable, and no surprise errors from `==` |
 | Multi-line statements | A line continues if it ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.` | Long `then` chains read naturally |
 | Types match by name | An `Item` and a `Product` with the same fields are different types | Clearer errors |
-| Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion) stop with a friendly message at the line | Recoverable problems and real bugs never get mixed up |
+| Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion: more than 10,000 calls inside each other) stop with a friendly message at the line | Recoverable problems and real bugs never get mixed up |
 | Characters | `.length` counts characters as people see them (`Intl.Segmenter`) | `"👋🏽".length` is 1, not 4 |
 | Modules | One file is one module; every top-level name can be imported with `use`, except names starting with `_` | No export lists to maintain |
 
@@ -393,6 +409,8 @@ The docs site launches with v0.1 and leads with Tidepool, a live editor where vi
 | String quotes | Double quotes only |
 | Function keyword | None: `add(a, b) = a + b` or `greet(name) { … }` |
 | Printing | `print` takes exactly one value; variables go in with interpolation: `print("Total: {total}")` |
+| Printing lists | Strings inside a list are quoted: `["a", "b"]`, so `["1", 1]` and `[1, 1]` look different, and the output is valid Tide |
+| Printing functions | `<function add(a, b)>`; an arrow prints as `<function(x)>`. The name and parameters are what's needed to call it |
 | Literal brace in a string | `\{`, matching the other escapes `\n`, `\t` and `\"` |
 | Logic operators | Words: `and`, `or`, `not` |
 | Maps | `["key": value]`, empty `[:]`; a missing key gives `none` |

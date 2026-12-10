@@ -1,0 +1,18 @@
+# A range counts from one number to another.
+# "to" includes the end; "until" stops just before it.
+
+for i in 1 to 3 {
+  print("Lap {i}")
+}
+
+# Used anywhere else, a range is just a List of those numbers.
+let numbers = 1 to 5
+print(numbers)
+print(1 until 5)
+print(numbers.length)
+
+# It's a List like any other: copy it and add to it.
+var countdown = 1 to 3
+countdown.add(4)
+print(countdown)
+print(numbers == [1, 2, 3, 4, 5])

@@ -63,7 +63,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()` now; `fetch`, `start`/`together` later) and resume where it left off. This is what will let Tidepool run Tide in a Web Worker. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. A Stop button and runaway-loop guard belong in the loop cases of `execute`.
 
-**Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are decimal.js (34 significant digits, half-even rounding). This keeps JavaScript's number quirks out.
+**Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are decimal.js (34 significant digits, half-even rounding). This keeps JavaScript's number quirks out. decimal.js treats `9.00` and `9` as the same number, so a Decimal also stores its `places` (how many decimal places it shows); the rules for each operator are in `src/operators.ts`, and `decimal()` in `src/values.ts` keeps places within the 34 exact digits. `places` is a display digit count, not a Tide value, so it's a plain JS `number`.
 
 **Copies happen on store.** `copyValue` (in `values.ts`) runs whenever a value is stored in a variable, a list item or a loop variable, so no two places share a list. In-place changes (`items.add`, `items[i] = …`) only touch the variable's own copy. Copy-on-write would replace this later without changing callers.
 
