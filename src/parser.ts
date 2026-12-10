@@ -5,7 +5,7 @@
 // precedence level and calls the next-tighter level for its operands, from
 // loosest to tightest:
 //
-//   or → and → not → comparison (== < …) → range (to, until)
+//   arrow (x => …) → or → and → not → comparison (== < …) → range (to, until)
 //      → + - → * / // % → unary - → postfix (calls, [index], .name) → primary
 //
 // So in `a + b * c`, parseAdditive asks parseMultiplicative for its right
@@ -28,7 +28,6 @@ export function parse(tokens: Token[]): ast.Program {
 /** Keywords the parser recognizes but that aren't built yet. */
 const NOT_YET: Record<string, string> = {
   match: "match is planned for v0.2.",
-  return: "return comes with functions, later in v0.1.",
   type: "Types are planned for v0.2.",
   use: "Imports with use are planned for later.",
   test: "Built-in tests are planned for v0.2.",
@@ -40,6 +39,8 @@ const COMPARISONS = new Set(["==", "!=", "<", "<=", ">", ">="]);
 class Parser {
   private readonly tokens: Token[];
   private pos = 0;
+  /** How many function bodies we're inside, so `return` outside one is caught early. */
+  private functionDepth = 0;
 
   constructor(tokens: Token[]) {
     // Doc comments matter to future tools (generated docs, `tide explain`),
@@ -78,6 +79,7 @@ class Parser {
     if (this.checkKeyword("while")) return this.parseWhile();
     if (this.checkKeyword("repeat")) return this.parseRepeat();
     if (this.checkKeyword("for")) return this.parseFor();
+    if (this.checkKeyword("return")) return this.parseReturn();
 
     if (this.checkKeyword("else")) {
       throw this.error(token, "else has to be on the same line as the } that closes the if.", "Write: } else {");
@@ -85,17 +87,33 @@ class Parser {
     if (token.kind === "keyword" && token.text in NOT_YET) {
       throw this.error(token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
     }
+    // Some languages put { on its own line. In Tide a new line ends the
+    // statement before it, so the { would be cut off from its function.
+    if (this.checkOp("{")) {
+      throw this.error(
+        token,
+        "A { block can't start on a line of its own.",
+        "Put the { at the end of the line before it, like: greet(name) {",
+      );
+    }
 
     // Anything else starts with an expression. If an `=` follows, it was
     // the left side of an assignment.
     const expr = this.parseExpression();
 
+    // A function definition starts out looking exactly like a call:
+    // `add(a, b)`. Only the `=` or `{` after it shows it's a definition, so
+    // the parser reads a call first and then reinterprets it. (The spec
+    // guarantees a call never has a block after it, which keeps this safe.)
     if (expr.kind === "Call" && (this.checkOp("=") || this.checkOp("{"))) {
-      throw this.error(
-        this.current(),
-        "Defining functions isn't supported yet.",
-        "Functions like add(a, b) = a + b are coming later in v0.1.",
-      );
+      if (expr.callee.kind === "Name") return this.parseFunction(expr.callee, expr.args);
+      if (this.checkOp("{")) {
+        throw this.error(
+          this.current(),
+          "A call can't have a block after it.",
+          "To define a function, start with its name: greet(name) { … }",
+        );
+      }
     }
 
     if (this.checkOp("=")) {
@@ -169,6 +187,50 @@ class Parser {
     return { kind: "For", item: item.text, position, iterable, body, span: join(spanOf(keyword), body.span) };
   }
 
+  /** `add(a, b) = a + b` or `greet(name) { … }`, after the `add(a, b)` part was read as a call. */
+  private parseFunction(name: ast.NameExpr, args: ast.Expr[]): ast.FunctionStmt {
+    const usesBlock = this.checkOp("{");
+    const params: string[] = [];
+    for (const arg of args) {
+      if (arg.kind !== "Name") {
+        const shape = usesBlock ? `${name.name}(x) { … }` : `${name.name}(x) = …`;
+        throw new TideError(
+          "A function's parameters must be names.",
+          arg.span,
+          (usesBlock ? "A call can't have a block after it." : "To compare two values, use ==.") +
+            ` To define a function, list names: ${shape}`,
+        );
+      }
+      this.addParam(params, arg.name, arg.span);
+    }
+    const body = this.inFunction(() => {
+      if (usesBlock) return this.parseBlock("function");
+      this.advance(); // the =
+      return this.expressionBody();
+    });
+    return { kind: "Function", name: name.name, params, body, span: join(name.span, body.span) };
+  }
+
+  private parseReturn(): ast.ReturnStmt {
+    const keyword = this.advance();
+    if (this.functionDepth === 0) {
+      // SPEC-GAP: top-level-return — the spec's tour uses `return` outside a
+      // function to stop the program inside `else err`; that arrives with
+      // errors-as-values in v0.2. Until then it's only allowed in functions.
+      throw this.error(
+        keyword,
+        "return only works inside a function.",
+        "It leaves a function early, like: sign(n) { if n < 0 { return -1 } … }",
+      );
+    }
+    // A bare `return` (nothing after it on the line) gives back none.
+    if (this.check("newline") || this.checkOp("}") || this.check("eof")) {
+      return { kind: "Return", value: null, span: spanOf(keyword) };
+    }
+    const value = this.parseExpression();
+    return { kind: "Return", value, span: join(spanOf(keyword), value.span) };
+  }
+
   /** `{ statements }`. `owner` names what the block belongs to, for error messages. */
   private parseBlock(owner: string): ast.Block {
     if (!this.checkOp("{")) {
@@ -206,7 +268,82 @@ class Parser {
   // -------------------------------------------------------------------------
 
   private parseExpression(): ast.Expr {
+    // Arrows are the loosest of all: in `x => x + 1` the body is all of `x + 1`.
+    if (this.isArrowStart()) return this.parseArrow();
     return this.parseOr();
+  }
+
+  /**
+   * Does an arrow function start here? `x =>` is easy to spot, but
+   * `(a, b) => …` starts just like a value in brackets, `(a + b)`. The only
+   * difference is the `=>` after the `)`, so look ahead for it without
+   * moving. (New lines inside brackets never reach the parser, so the
+   * matching `)` is always followed directly by whatever comes next.)
+   */
+  private isArrowStart(): boolean {
+    if (this.check("name")) return this.isOpAt(this.pos + 1, "=>");
+    if (!this.checkOp("(")) return false;
+    let depth = 0;
+    for (let i = this.pos; i < this.tokens.length; i++) {
+      const token = this.tokens[i];
+      if (token.kind !== "op") continue;
+      if (token.text === "(") depth++;
+      if (token.text === ")" && --depth === 0) return this.isOpAt(i + 1, "=>");
+    }
+    return false; // an unclosed (: let the normal error for it happen
+  }
+
+  /** `x => x * 2`, `(a, b) => a + b` or `() => { … }`. */
+  private parseArrow(): ast.ArrowExpr {
+    const start = this.current();
+    const params: string[] = [];
+    if (start.kind === "name") {
+      params.push(this.advance().text);
+    } else {
+      this.advance(); // the (
+      while (!this.checkOp(")")) {
+        const name = this.expectName("a parameter name", "(a, b) => a + b");
+        this.addParam(params, name.text, spanOf(name));
+        if (this.checkOp(",")) {
+          this.advance();
+        } else if (!this.checkOp(")")) {
+          throw this.error(this.current(), "Expected a comma or ) after this parameter.");
+        }
+      }
+      this.advance(); // the )
+    }
+    this.advance(); // the =>
+    // SPEC-GAP: arrow-block-body — the spec only shows `x => expression`;
+    // `x => { … }` is also allowed, for arrows that need several lines.
+    const body = this.inFunction(() => (this.checkOp("{") ? this.parseBlock("function") : this.expressionBody()));
+    return { kind: "Arrow", params, body, span: join(spanOf(start), body.span) };
+  }
+
+  /** The body `= a + b` or `=> a + b`: one expression, stored as a one-line block. */
+  private expressionBody(): ast.Block {
+    const expr = this.parseExpression();
+    return { statements: [{ kind: "ExprStmt", expr, span: expr.span }], span: expr.span };
+  }
+
+  /** Parses a function body, keeping count so `return` knows it's inside one. */
+  private inFunction(parseBody: () => ast.Block): ast.Block {
+    this.functionDepth++;
+    try {
+      return parseBody();
+    } finally {
+      this.functionDepth--;
+    }
+  }
+
+  private addParam(params: string[], name: string, span: Span): void {
+    if (params.includes(name)) {
+      throw new TideError(
+        `'${name}' is already a parameter of this function.`,
+        span,
+        "Give each parameter its own name.",
+      );
+    }
+    params.push(name);
   }
 
   private parseOr(): ast.Expr {
@@ -421,6 +558,13 @@ class Parser {
           'Maps like ["Sam": 30] are coming in a later version.',
         );
       }
+      if (this.checkOp(":")) {
+        throw this.error(
+          this.current(),
+          "Named arguments and type annotations aren't supported yet.",
+          "Pass values in order for now: resize(img, 800) rather than resize(img, width: 800).",
+        );
+      }
       if (this.checkOp(",")) {
         this.advance();
       } else if (!this.checkOp(close)) {
@@ -467,6 +611,11 @@ class Parser {
   private checkKeyword(text: string): boolean {
     const token = this.current();
     return token.kind === "keyword" && token.text === text;
+  }
+
+  private isOpAt(index: number, text: string): boolean {
+    const token = this.tokens[index];
+    return token.kind === "op" && token.text === text;
   }
 
   private isComparison(): boolean {

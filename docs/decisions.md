@@ -23,9 +23,18 @@ When the spec (`docs/tide-language-spec.md`) is silent, the code picks the simpl
 | `loop-variables-frozen` | `src/interpreter.ts` | `for` loop variables behave like `let` | Changing them would do nothing useful; make a `var` copy instead |
 | `range-values` | `src/interpreter.ts` | `1 to 10` only works in a `for` loop for now; elsewhere it's an error with a hint | The spec doesn't say what a range is as a value (a List? its own type?) |
 | `input-at-end` | `src/interpreter.ts` | `input()` after the input has ended is an error | Becomes a handleable error with `else err` in v0.2 |
+| `closures-share-variables` | `src/interpreter.ts` | A function holds on to the variables around its definition, not copies: it sees later changes and can change outer `var`s. Copying a function (`let b = a`) shares those variables | Owner's choice (2026-12-07), like Swift and JavaScript, so `add_point()` and `make_counter()` work as learners expect. Belongs in the spec's Core semantics |
+| `parameters-frozen` | `src/interpreter.ts` | Parameters behave like `let`; changing one is an error suggesting a `var` copy or returning the new value | Parameters are copies, so a change could never reach the caller; an error beats a change that silently vanishes |
+| `recursion-limit` | `src/interpreter.ts` | More than 10,000 function calls inside each other stops with a friendly error | The spec says too-deep recursion stops but not how deep; Python's 1,000 is tight for learners' recursive exercises |
+| `top-level-return` | `src/parser.ts` | `return` outside a function is a parse error | The tour uses `return` at the top level inside `else err` to stop the program; settle that with errors-as-values in v0.2 |
+| `arrow-block-body` | `src/parser.ts` | An arrow's body can be a block: `x => { … }` | The spec only shows `x => expression`; closures that keep state (`make_counter`) need several lines |
+| `function-display` | `src/values.ts` | A function prints as `<function add(a, b)>`; an arrow as `<function(x)>` | Shows what a learner needs to call it |
+| `function-equality` | `src/values.ts` | Two functions are `==` only if they are the same function (`let f = add` then `f == add`) | Comparing what two functions do is impossible in general |
 
 ## Other choices worth knowing (inside the spec, but not obvious)
 
 - `else` must be on the same line as the `}` before it. This follows directly from "a new line ends a statement" and gets a friendly error.
-- Keywords reserved now but not built yet: `match`, `return`, `type`, `use`, `test`, `then`. Using one gives "isn't supported yet". `start`, `together` and `with` are *not* reserved until v0.2 settles them.
+- Keywords reserved now but not built yet: `match`, `type`, `use`, `test`, `then`. Using one gives "isn't supported yet". `start`, `together` and `with` are *not* reserved until v0.2 settles them.
+- A program's own names come before built-ins: `input(q) = …` replaces `input`, and `let print = 5` makes `print(…)` an error that says the built-in is hidden. The standard library will add common names like `sum`, which learners also use for variables.
+- Built-ins like `print` aren't values yet (`let p = print` is an error); only functions made in Tide can be stored and passed.
 - Comparisons can't be chained (`a < b < c` is an error with a hint), since languages disagree on what it means.

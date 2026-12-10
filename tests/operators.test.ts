@@ -140,6 +140,23 @@ describe("comparisons", () => {
       "[] == []": "true",
     });
   });
+
+  it("treats two functions as equal only if they are the same function", async () => {
+    const source = [
+      "add(a, b) = a + b",
+      "let same = add",
+      "print(add == same)",
+      "print((x => x) == (x => x))",
+      "print(add == 1)",
+      "print([add] == [same])",
+    ].join("\n");
+    expect(await output(source)).toBe("true\nfalse\nfalse\ntrue\n");
+  });
+
+  it("refuses arithmetic and ordering on functions", async () => {
+    expect(await output("f() = 1\nprint(f + 1)")).toContain("Can't add a Function and an Int.");
+    expect(await output("f() = 1\nprint(f < f)")).toContain("Can't compare a Function and a Function with <.");
+  });
 });
 
 describe("how values print", () => {
@@ -157,6 +174,11 @@ describe("how values print", () => {
     expect(await output('print(["say \\"hi\\"", "a\\{b}", "back\\\\slash", "tab\\there", "new\\nline"])')).toBe(
       '["say \\"hi\\"", "a\\{b}", "back\\\\slash", "tab\\there", "new\\nline"]\n',
     );
+  });
+
+  it("shows a function's name and parameters", async () => {
+    const source = 'greet(name) = name\nprint(greet)\nprint("{() => 1}")\nprint([(a, b) => a])';
+    expect(await output(source)).toBe("<function greet(name)>\n<function()>\n[<function(a, b)>]\n");
   });
 
   it("shows Strings as-is when printed directly or interpolated", async () => {

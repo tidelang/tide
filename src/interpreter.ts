@@ -22,6 +22,7 @@
 // "stop requested" flag and to occasionally yield to the event loop.
 
 import type * as ast from "./ast.js";
+import { Environment, type Binding, type BindingKind } from "./environment.js";
 import { TideError, didYouMean, type Span } from "./errors.js";
 import type { Host } from "./host.js";
 import { applyBinary } from "./operators.js";
@@ -38,43 +39,26 @@ import {
   typeName,
   TideDecimal,
   decimal,
+  type FunctionValue,
   type ListValue,
   type Value,
 } from "./values.js";
 
-/** A variable: its current value, and whether it was made with `var`. */
-interface Binding {
-  value: Value;
-  mutable: boolean;
-}
+/**
+ * SPEC-GAP: recursion-limit — the spec says too-deep recursion stops with a
+ * friendly message but not how deep is too deep. Python stops at 1,000;
+ * Tide allows more, so learners' recursive exercises have room.
+ */
+export const MAX_CALL_DEPTH = 10_000;
 
 /**
- * A scope: the variables made in one block, plus a link to the enclosing
- * scope. Looking a name up walks outward until it's found. Each `{ }` block
- * and each loop iteration gets a fresh Environment, which is what gives Tide
- * block scope and fresh loop variables.
+ * How `return` leaves a function: it's thrown, which jumps straight out of
+ * any loops and blocks in between, and caught by the call it belongs to
+ * (`callFunction`). It isn't an error, so it doesn't extend TideError. The
+ * parser only allows `return` inside a function, so it never escapes one.
  */
-class Environment {
-  private readonly vars = new Map<string, Binding>();
-
-  constructor(readonly parent: Environment | null) {}
-
-  lookup(name: string): Binding | undefined {
-    return this.vars.get(name) ?? this.parent?.lookup(name);
-  }
-
-  hasOwn(name: string): boolean {
-    return this.vars.has(name);
-  }
-
-  declare(name: string, value: Value, mutable: boolean): void {
-    this.vars.set(name, { value, mutable });
-  }
-
-  /** Every visible name, for "Did you mean …?" suggestions. */
-  allNames(): string[] {
-    return [...this.vars.keys(), ...(this.parent?.allNames() ?? [])];
-  }
+class ReturnSignal {
+  constructor(readonly value: Value) {}
 }
 
 export interface InterpreterOptions {
@@ -131,6 +115,8 @@ const NULL_WORDS = new Set(["null", "nil", "undefined", "None", "NULL", "Nothing
 
 export class Interpreter {
   private readonly globals = new Environment(null);
+  /** How many function calls are running right now, one inside another. */
+  private callDepth = 0;
 
   constructor(
     private readonly host: Host,
@@ -170,19 +156,28 @@ export class Interpreter {
 
       case "Let": {
         const value = await this.evaluate(stmt.value, env);
-        const redeclareOk = this.options.allowRedeclare && env === this.globals;
-        if (env.hasOwn(stmt.name) && !redeclareOk) {
-          // SPEC-GAP: redeclare — making the same name twice in one block is
-          // an error (an inner block may reuse a name). The REPL allows it.
-          throw new TideError(
-            `'${stmt.name}' already exists in this block.`,
-            stmt.span,
-            `To change it, make it with var and then write ${stmt.name} = …`,
-          );
-        }
-        env.declare(stmt.name, copyValue(value), stmt.mutable);
+        this.declare(env, stmt.name, copyValue(value), stmt.mutable ? "var" : "let", stmt.span);
         return NONE;
       }
+
+      case "Function": {
+        // Defining a function makes a value and stores it under its name,
+        // like `let`. The value remembers `env`, the scope it was made in;
+        // because the name is stored in that same scope, the body can find
+        // its own name and call itself (recursion).
+        const fn: FunctionValue = {
+          kind: "function",
+          name: stmt.name,
+          params: stmt.params,
+          body: stmt.body,
+          closure: env,
+        };
+        this.declare(env, stmt.name, fn, "function", stmt.span);
+        return NONE;
+      }
+
+      case "Return":
+        throw new ReturnSignal(stmt.value ? await this.evaluate(stmt.value, env) : NONE);
 
       case "Assign":
         await this.assign(stmt, env);
@@ -223,8 +218,8 @@ export class Interpreter {
       const scope = new Environment(env);
       // SPEC-GAP: loop-variables-frozen — loop variables can't be reassigned
       // (they behave like let). Make a var inside the loop to change a copy.
-      scope.declare(stmt.item, copyValue(item), false);
-      if (stmt.position !== null) scope.declare(stmt.position, int(position), false);
+      scope.declare(stmt.item, copyValue(item), "loop variable");
+      if (stmt.position !== null) scope.declare(stmt.position, int(position), "loop variable");
       await this.executeAll(stmt.body.statements, scope);
     };
 
@@ -266,6 +261,18 @@ export class Interpreter {
     const from = (start as { value: bigint }).value;
     const last = (end as { value: bigint }).value;
     return { from, to: range.inclusive ? last : last - 1n };
+  }
+
+  /** Makes a new name in this scope, unless it already exists here. */
+  private declare(env: Environment, name: string, value: Value, kind: BindingKind, span: Span): void {
+    const existing = env.own(name);
+    const redeclareOk = this.options.allowRedeclare && env === this.globals;
+    if (existing && !redeclareOk) {
+      // SPEC-GAP: redeclare — making the same name twice in one block is
+      // an error (an inner block may reuse a name). The REPL allows it.
+      throw new TideError(`'${name}' already exists in this block.`, span, REDECLARE_HINTS[existing.kind](name));
+    }
+    env.declare(name, value, kind);
   }
 
   private async assign(stmt: ast.AssignStmt, env: Environment): Promise<void> {
@@ -364,6 +371,11 @@ export class Interpreter {
         }
         return expr.otherwise ? this.executeBlock(expr.otherwise, env) : NONE;
       }
+
+      case "Arrow":
+        // An arrow is a function value made on the spot. Like a named
+        // function, it remembers the scope it was made in.
+        return { kind: "function", name: null, params: expr.params, body: expr.body, closure: env };
     }
   }
 
@@ -411,26 +423,100 @@ export class Interpreter {
 
   private async evaluateCall(call: ast.CallExpr, env: Environment): Promise<Value> {
     const callee = call.callee;
+    if (callee.kind === "Member") {
+      const args: Value[] = [];
+      for (const arg of call.args) args.push(await this.evaluate(arg, env));
+      return this.callMethod(call, callee, args, env);
+    }
+
+    // Work out what's being called, then its arguments, left to right.
+    //
+    // This `await` also keeps deep recursion safe. Each `await` pauses and
+    // hands control back to JavaScript, which resumes later with an empty
+    // call stack, so a Tide function calling itself 10,000 times doesn't
+    // pile up 10,000 nested JavaScript calls (which could overflow
+    // JavaScript's own stack before Tide's friendlier limit is reached).
+    const fn = await this.resolveCallee(callee, env);
     const args: Value[] = [];
     for (const arg of call.args) args.push(await this.evaluate(arg, env));
+    if (typeof fn === "function") return fn(args, call, this.host);
+    return this.callFunction(fn, args, call);
+  }
 
-    if (callee.kind === "Member") return this.callMethod(call, callee, args, env);
+  /** The function a call refers to: one made in Tide, or a built-in like `print`. */
+  private async resolveCallee(callee: ast.Expr, env: Environment): Promise<FunctionValue | Builtin> {
+    if (callee.kind !== "Name") {
+      // `make_counter()()`, `actions[1](x)`, `(x => x * 2)(4)`
+      const value = await this.evaluate(callee, env);
+      if (value.kind === "function") return value;
+      throw new TideError(`${capitalize(describeType(value))} can't be called like a function.`, callee.span);
+    }
 
-    if (callee.kind === "Name") {
-      const builtin = BUILTINS[callee.name];
-      if (builtin) return builtin(args, call, this.host);
-      const variable = env.lookup(callee.name);
-      if (variable) {
-        throw new TideError(`'${callee.name}' is ${describeType(variable.value)}, not a function.`, callee.span);
-      }
+    // Names made in Tide come first, so a program may use a built-in's name
+    // for its own things (`let sum = 0` will matter once `sum` is built in).
+    const binding = env.lookup(callee.name);
+    if (binding?.value.kind === "function") return binding.value;
+    if (binding) {
       throw new TideError(
-        `Unknown function '${callee.name}'.`,
+        `'${callee.name}' is ${describeType(binding.value)}, not a function.`,
         callee.span,
-        didYouMean(callee.name, Object.keys(BUILTINS)) ?? "Functions you can call right now: print, input.",
+        callee.name in BUILTINS
+          ? `This '${callee.name}' hides the built-in ${callee.name}. Give it a different name.`
+          : undefined,
+      );
+    }
+    const builtin = BUILTINS[callee.name];
+    if (builtin) return builtin;
+    throw new TideError(
+      `Unknown function '${callee.name}'.`,
+      callee.span,
+      didYouMean(callee.name, [...env.allNames(), ...Object.keys(BUILTINS)]) ??
+        "Tide reads from top to bottom: define a function, like greet(name) { … }, above the line that calls it.",
+    );
+  }
+
+  /** Runs a function made in Tide (named or arrow) with argument values already worked out. */
+  private async callFunction(fn: FunctionValue, args: Value[], call: ast.CallExpr): Promise<Value> {
+    if (args.length !== fn.params.length) {
+      const who = call.callee.kind === "Name" ? `'${call.callee.name}'` : fn.name ? `'${fn.name}'` : "This function";
+      throw new TideError(
+        `${who} takes ${countValues(fn.params.length)}, but got ${args.length}.`,
+        call.span,
+        `It needs: ${fn.name ?? ""}(${fn.params.join(", ")})`,
+      );
+    }
+    if (this.callDepth >= MAX_CALL_DEPTH) {
+      throw new TideError(
+        `Too many function calls inside each other (more than ${MAX_CALL_DEPTH.toLocaleString("en-US")}).`,
+        call.span,
+        "A function that calls itself needs a case where it stops, like: if n == 0 { return 1 }",
       );
     }
 
-    throw new TideError("This can't be called like a function.", call.span);
+    // The call's own scope sits inside the scope where the function was
+    // *made* (its closure), not where it's being called from. That's the
+    // heart of closures: the body sees the variables around its definition.
+    // SPEC-GAP: closures-share-variables — a function holds on to those
+    // variables themselves, not copies: it sees later changes and can change
+    // outer vars (`score = score + 1`), like Swift and JavaScript. The owner
+    // chose this so counters and game state work as learners expect.
+    // Arguments are copies, like every other stored value, and parameters
+    // can't be reassigned (see "parameter" in requireMutable).
+    const scope = new Environment(fn.closure);
+    fn.params.forEach((param, i) => scope.declare(param, copyValue(args[i]), "parameter"));
+
+    this.callDepth++;
+    try {
+      const result = await this.executeAll(fn.body.statements, scope);
+      // The result is copied too: `get_items().add(4)` must not reach into
+      // a list the function holds on to.
+      return copyValue(result);
+    } catch (signal) {
+      if (signal instanceof ReturnSignal) return copyValue(signal.value);
+      throw signal;
+    } finally {
+      this.callDepth--;
+    }
   }
 
   /** Methods change or ask something of a value: `items.add(4)`. */
@@ -497,17 +583,37 @@ export class Interpreter {
     throw new TideError(
       `${what} must be true or false, but this is ${showValue(value)}.`,
       node.span,
-      'Tide doesn\'t treat 0, "" or [] as false. Compare instead, like count > 0 or items.is_empty.',
+      value.kind === "function"
+        ? `To use the answer a function gives, call it with brackets: ${node.kind === "Name" ? node.name : "f"}()`
+        : 'Tide doesn\'t treat 0, "" or [] as false. Compare instead, like count > 0 or items.is_empty.',
     );
   }
 
+  /** Only `var`s can change. The message says why this name can't. */
   private requireMutable(name: string, binding: Binding, span: Span): void {
-    if (!binding.mutable) {
-      throw new TideError(
-        `'${name}' was made with let, so it can't change.`,
-        span,
-        `If it needs to change, make it with var: var ${name} = …`,
-      );
+    const copyHint = `To change a copy, make one with a new name: var my_${name} = ${name}`;
+    switch (binding.kind) {
+      case "var":
+        return;
+      case "let":
+        throw new TideError(
+          `'${name}' was made with let, so it can't change.`,
+          span,
+          `If it needs to change, make it with var: var ${name} = …`,
+        );
+      case "parameter":
+        // SPEC-GAP: parameters-frozen — parameters behave like let. They're
+        // copies, so changing one could never change the caller's value;
+        // an error says so instead of letting the change silently vanish.
+        throw new TideError(
+          `'${name}' is a parameter, so it can't change.`,
+          span,
+          `${copyHint}. To change the caller's value, return the new value instead.`,
+        );
+      case "loop variable":
+        throw new TideError(`'${name}' is a loop variable, so it can't change.`, span, copyHint);
+      case "function":
+        throw new TideError(`'${name}' is a function, so it can't change.`, span, "Give the new value its own name.");
     }
   }
 
@@ -576,9 +682,23 @@ const METHODS: Partial<Record<Value["kind"], string[]>> = {
   list: ["add"],
 };
 
+/** What to suggest when a name already exists in a block, by how it was made. */
+const REDECLARE_HINTS: Record<BindingKind, (name: string) => string> = {
+  let: (name) => `To change it, make it with var and then write ${name} = …`,
+  var: (name) => `To change it, leave out var: ${name} = …`,
+  parameter: (name) => `It's a parameter. Give the new one its own name, like: var my_${name} = ${name}`,
+  "loop variable": (name) => `It's the loop variable. Give the new one its own name, like: var my_${name} = ${name}`,
+  function: () => "It's a function. Give one of them a different name.",
+};
+
+/** "no values", "1 value", "3 values" */
+function countValues(n: number): string {
+  return n === 0 ? "no values" : n === 1 ? "1 value" : `${n} values`;
+}
+
 /** "an Int (5)", "a String ("hi")", "none": a value described for error messages. */
 function showValue(value: Value): string {
-  if (value.kind === "none" || value.kind === "list") return describeType(value);
+  if (value.kind === "none" || value.kind === "list" || value.kind === "function") return describeType(value);
   return `${describeType(value)} (${repr(value)})`;
 }
 

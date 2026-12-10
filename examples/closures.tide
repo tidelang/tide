@@ -1,0 +1,41 @@
+# A closure is a function that remembers the variables around it.
+
+# A function can read and change the variables made outside it.
+var score = 0
+add_points(points) {
+  score = score + points
+}
+add_points(10)
+add_points(5)
+print("Score: {score}")
+
+# A function made inside another keeps that call's variables alive.
+make_counter() {
+  var count = 0
+  () => {
+    count = count + 1
+    count
+  }
+}
+let next = make_counter()
+next()
+next()
+print("Counter: {next()}")
+
+# Each counter has its own count.
+let other = make_counter()
+print("Other: {other()}")
+
+# Arrows can remember values too.
+make_multiplier(factor) = x => x * factor
+let triple = make_multiplier(3)
+print(triple(7))
+
+# Each loop iteration has its own i, so each closure keeps its own value.
+var shout = []
+for i in 1 to 3 {
+  shout.add(() => "Number {i}!")
+}
+for say in shout {
+  print(say())
+}

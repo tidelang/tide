@@ -1,0 +1,64 @@
+# Functions need no keyword: a name, its parameters, then = or {.
+
+# One-line functions use =. Their value is the expression.
+add(a, b) = a + b
+square(n) = n * n
+
+print(add(2, 3))
+print(square(12))
+
+# Longer functions use { }. The last line is the value they give back.
+greet(name) {
+  let message = "Hi, {name}!"
+  message
+}
+print(greet("Sam"))
+
+# A function that only does something gives back none.
+cheer(times) {
+  repeat times {
+    print("Go!")
+  }
+}
+cheer(2)
+
+# return leaves early.
+describe(n) {
+  if n < 0 {
+    return "negative"
+  }
+  if n == 0 {
+    return "zero"
+  }
+  "positive"
+}
+print(describe(-5))
+print(describe(0))
+print(describe(7))
+
+# A function can call itself.
+factorial(n) = if n <= 1 { 1 } else { n * factorial(n - 1) }
+print(factorial(20))
+
+# Quick functions with an arrow.
+let double = x => x * 2
+let area = (width, height) => width * height
+print(double(21))
+print(area(3, 4))
+
+# Functions are values: store them, pass them, print them.
+twice(f, x) = f(f(x))
+print(twice(double, 5))
+print(twice(n => n + 10, 1))
+print(add)
+
+# Arguments are copies: changing one inside never changes yours.
+with_extra(items) {
+  var copy = items
+  copy.add("extra")
+  copy
+}
+let mine = ["a", "b"]
+let theirs = with_extra(mine)
+print(mine)
+print(theirs)

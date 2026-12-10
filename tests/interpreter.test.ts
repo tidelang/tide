@@ -2,6 +2,7 @@
 // example file: the REPL's needs, input(), and edge cases.
 import { describe, expect, it } from "vitest";
 import { Interpreter, repr, run } from "../src/index.js";
+import { MAX_CALL_DEPTH } from "../src/interpreter.js";
 import { MemoryHost, runToText } from "./run.js";
 
 async function output(source: string): Promise<string> {
@@ -73,7 +74,6 @@ describe("interpreter", () => {
   });
 
   it("explains unsupported features instead of failing strangely", async () => {
-    expect(await output("add(a, b) = a + b")).toContain("Defining functions isn't supported yet");
     expect(await output("match x { }")).toContain("'match' isn't supported yet");
     expect(await output('let ages = ["Sam": 30]')).toContain("Maps aren't supported yet");
     expect(await output("let r = 1 to 3")).toContain("only be used in a for loop");
@@ -121,11 +121,13 @@ describe("interpreter", () => {
   });
 
   it("checks calls and methods", async () => {
-    expect(await output("let x = 1\nx(2)")).toContain("'x' is an Int, not a function.");
+    const notFunction = await output("let x = 1\nx(2)");
+    expect(notFunction).toContain("'x' is an Int, not a function.");
+    expect(notFunction).not.toContain("Hint");
     const unknown = await output("zzz()");
     expect(unknown).toContain("Unknown function 'zzz'.");
-    expect(unknown).toContain("Functions you can call right now: print, input.");
-    expect(await output("(1)(2)")).toContain("This can't be called like a function.");
+    expect(unknown).toContain("define a function, like greet(name) { … }, above the line that calls it.");
+    expect(await output("(1)(2)")).toContain("An Int can't be called like a function.");
     expect(await output("var xs = [1]\nxs.add()")).toContain("add takes exactly one value, but got 0.");
     expect(await output("var xs = [1]\nxs.ad(2)")).toContain("Did you mean 'add'?");
     expect(await output("var xs = [1]\nxs.push(2)")).toContain("List methods: add.");
@@ -162,5 +164,160 @@ describe("interpreter", () => {
     expect(await output("let p = print")).toContain("print is a function. Call it with parentheses");
     expect(await output("print(null)")).toContain("Tide has no null");
     expect(await output("print(qqqqqq)")).not.toContain("Hint");
+  });
+});
+
+describe("functions and closures", () => {
+  it("gives back the last line, or none when there's nothing to give", async () => {
+    expect(await output("f() {\n  let x = 1\n}\nprint(f())")).toBe("none\n");
+    expect(await output("f() { }\nprint(f())")).toBe("none\n");
+    expect(await output("f() {\n  return\n  1\n}\nprint(f())")).toBe("none\n");
+  });
+
+  it("returns early from inside loops, and only from the innermost function", async () => {
+    const source = [
+      "first_big(items) {",
+      "  for x in items {",
+      "    if x > 10 { return x }",
+      "  }",
+      "  none",
+      "}",
+      "print(first_big([3, 30, 300]))",
+      "print(first_big([1]))",
+      "outer() {",
+      "  let inner = () => { return 1 }",
+      "  inner() + 1",
+      "}",
+      "print(outer())",
+    ].join("\n");
+    expect(await output(source)).toBe("30\nnone\n2\n");
+  });
+
+  it("lets functions call each other once both exist", async () => {
+    const source = [
+      "is_even(n) = if n == 0 { true } else { is_odd(n - 1) }",
+      "is_odd(n) = if n == 0 { false } else { is_even(n - 1) }",
+      "print(is_even(10))",
+    ].join("\n");
+    expect(await output(source)).toBe("true\n");
+  });
+
+  it("allows recursion exactly up to the limit", async () => {
+    const deep = "deep(n) = if n == 1 { 1 } else { 1 + deep(n - 1) }\n";
+    expect(await output(deep + `print(deep(${MAX_CALL_DEPTH}))`)).toBe(`${MAX_CALL_DEPTH}\n`);
+    expect(await output(deep + `print(deep(${MAX_CALL_DEPTH + 1}))`)).toContain(
+      "Too many function calls inside each other (more than 10,000).",
+    );
+  });
+
+  it("stops runaway recursion even with no arguments to work out", async () => {
+    expect(await output("f() = f()\nf()")).toContain("Too many function calls");
+  });
+
+  it("forgets the call depth after an error, so the REPL keeps working", async () => {
+    const host = new MemoryHost();
+    const interpreter = new Interpreter(host);
+    await run("forever(n) = forever(n + 1)\nshort(n) = if n == 0 { 0 } else { short(n - 1) }", { host, interpreter });
+    expect((await run("forever(1)", { host, interpreter })).ok).toBe(false);
+    const result = await run(`short(${MAX_CALL_DEPTH - 1})`, { host, interpreter });
+    expect(result.ok && repr(result.value)).toBe("0");
+  });
+
+  it("checks how many values a call passes", async () => {
+    expect(await output("f() = 1\nf(1)")).toContain("'f' takes no values, but got 1.");
+    expect(await output("f(a) = a\nf()")).toContain("'f' takes 1 value, but got 0.");
+    const hint = await output("add(a, b) = a + b\nlet sum = add\nsum(1)");
+    expect(hint).toContain("'sum' takes 2 values, but got 1.");
+    expect(hint).toContain("Hint: It needs: add(a, b)");
+    expect(await output("add(a, b) = a + b\nlet fs = [add]\nfs[1](1)")).toContain("'add' takes 2 values");
+    const arrow = await output("(x => x)(1, 2)");
+    expect(arrow).toContain("This function takes 1 value, but got 2.");
+    expect(arrow).toContain("Hint: It needs: (x)");
+  });
+
+  it("calls whatever an expression gives, if it's a function", async () => {
+    expect(await output("make() = x => x + 1\nprint(make()(1))")).toBe("2\n");
+    expect(await output("print([n => n * 3][1](2))")).toBe("6\n");
+  });
+
+  it("lets a program's own names hide built-ins", async () => {
+    expect(await output('input(question) = "pretend"\nprint(input("Name? "))')).toBe("pretend\n");
+    expect(await output("let print = 5\nprint(1)")).toContain(
+      "This 'print' hides the built-in print. Give it a different name.",
+    );
+  });
+
+  it("suggests functions the program made", async () => {
+    expect(await output("greet(n) = n\ngret(1)")).toContain("Did you mean 'greet'?");
+  });
+
+  it("lets functions change outer vars, and see later changes", async () => {
+    const source = [
+      "var level = 1",
+      "show() = level",
+      "level_up() { level = level + 1 }",
+      "level_up()",
+      "print(show())",
+      "level = 10",
+      "print(show())",
+    ].join("\n");
+    expect(await output(source)).toBe("2\n10\n");
+  });
+
+  it("shares a closure's variables between copies of the same function", async () => {
+    const source = [
+      "make_counter() {",
+      "  var count = 0",
+      "  () => {",
+      "    count = count + 1",
+      "    count",
+      "  }",
+      "}",
+      "let a = make_counter()",
+      "let b = a",
+      "a()",
+      "print(b())",
+    ].join("\n");
+    expect(await output(source)).toBe("2\n");
+  });
+
+  it("copies arguments and results, so nothing is shared by accident", async () => {
+    // Without copying the result, `get().add(…)` would reach into `items`.
+    const results = ["var items = [1]", "get() = items", "back() { return items }", "get().add(2)", "back().add(3)"];
+    expect(await output([...results, "print(items)"].join("\n"))).toBe("[1]\n");
+    const args = ["grow(xs) {", "  var mine = xs", "  mine.add(0)", "  mine", "}", "var start = [1]", "grow(start)"];
+    expect(await output([...args, "print(start)"].join("\n"))).toBe("[1]\n");
+  });
+
+  it("explains what can't change, by how it was made", async () => {
+    expect(await output("f(n) { n = 2 }\nf(1)")).toContain("'n' is a parameter, so it can't change.");
+    const loop = await output("for x in [1] { x = 2 }");
+    expect(loop).toContain("'x' is a loop variable, so it can't change.");
+    expect(loop).toContain("var my_x = x");
+    const fn = await output("f() = 1\nf = 2");
+    expect(fn).toContain("'f' is a function, so it can't change.");
+    expect(fn).toContain("Give the new value its own name.");
+  });
+
+  it("explains a name made twice, by how it was made first", async () => {
+    expect(await output("var x = 1\nvar x = 2")).toContain("To change it, leave out var: x = …");
+    expect(await output("f(n) { var n = n }\nf(1)")).toContain("It's a parameter.");
+    expect(await output("for i in 1 to 2 { let i = 0 }")).toContain("It's the loop variable.");
+    expect(await output("f() = 1\nf() = 2")).toContain("It's a function. Give one of them a different name.");
+    expect(await output("let f = 1\nf() = 2")).toContain("'f' already exists in this block.");
+  });
+
+  it("lets the REPL redefine a function", async () => {
+    const host = new MemoryHost();
+    const interpreter = new Interpreter(host, { allowRedeclare: true });
+    await run("f() = 1", { host, interpreter });
+    await run("f() = 2", { host, interpreter });
+    const result = await run("f()", { host, interpreter });
+    expect(result.ok && repr(result.value)).toBe("2");
+  });
+
+  it("hints at calling a function used as a condition", async () => {
+    expect(await output("ready() = true\nwhile ready { }")).toContain("call it with brackets: ready()");
+    expect(await output("if [() => true][1] { }")).toContain("call it with brackets: f()");
   });
 });

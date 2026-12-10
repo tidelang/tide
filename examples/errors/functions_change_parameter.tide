@@ -1,0 +1,6 @@
+# Trying to change the caller's list from inside a function.
+add_item(items, item) {
+  items.add(item)
+}
+var groceries = ["milk"]
+add_item(groceries, "eggs")

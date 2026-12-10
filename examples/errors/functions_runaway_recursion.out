@@ -1,0 +1,7 @@
+Error on line 2, column 17 in functions_runaway_recursion.tide
+Too many function calls inside each other (more than 10,000).
+
+  2 | sum_to(n) = n + sum_to(n - 1)
+    |                 ^^^^^^^^^^^^^
+
+Hint: A function that calls itself needs a case where it stops, like: if n == 0 { return 1 }

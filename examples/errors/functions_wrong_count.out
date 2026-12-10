@@ -1,0 +1,7 @@
+Error on line 2, column 7 in functions_wrong_count.tide
+'area' takes 2 values, but got 1.
+
+  2 | print(area(5))
+    |       ^^^^^^^
+
+Hint: It needs: area(width, height)

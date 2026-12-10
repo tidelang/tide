@@ -1,0 +1,7 @@
+Error on line 3, column 3 in functions_change_parameter.tide
+'items' is a parameter, so it can't change.
+
+  3 |   items.add(item)
+    |   ^^^^^
+
+Hint: To change a copy, make one with a new name: var my_items = items. To change the caller's value, return the new value instead.

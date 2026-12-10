@@ -6,6 +6,8 @@
 // `none` can never be confused with `undefined`.
 
 import { Decimal } from "decimal.js";
+import type { Block } from "./ast.js";
+import type { Environment } from "./environment.js";
 
 /**
  * Exact decimals with about 34 significant digits, as the spec asks.
@@ -15,7 +17,7 @@ import { Decimal } from "decimal.js";
 export const TideDecimal = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 export type TideDecimal = Decimal;
 
-export type Value = IntValue | DecimalValue | StringValue | BoolValue | ListValue | NoneValue;
+export type Value = IntValue | DecimalValue | StringValue | BoolValue | ListValue | NoneValue | FunctionValue;
 
 export interface IntValue {
   kind: "int";
@@ -39,6 +41,21 @@ export interface ListValue {
 }
 export interface NoneValue {
   kind: "none";
+}
+
+/**
+ * A function is a value like any other: it can be stored, passed and
+ * returned. It remembers the scope it was made in (`closure`), so its body
+ * can use the variables around its definition, even after the block that
+ * made them has finished. Named functions and arrows are the same kind of
+ * value; arrows just have no name.
+ */
+export interface FunctionValue {
+  kind: "function";
+  name: string | null;
+  params: string[];
+  body: Block;
+  closure: Environment;
 }
 
 export const NONE: NoneValue = { kind: "none" };
@@ -66,6 +83,8 @@ export function typeName(value: Value): string {
       return "List";
     case "none":
       return "none";
+    case "function":
+      return "Function";
   }
 }
 
@@ -111,6 +130,10 @@ export function repr(value: Value): string {
       return "[" + value.items.map(repr).join(", ") + "]";
     case "none":
       return "none";
+    case "function":
+      // SPEC-GAP: function-display — a function shows its name and
+      // parameters, which is what a learner needs to remember how to call it.
+      return `<function${value.name === null ? "" : " " + value.name}(${value.params.join(", ")})>`;
   }
 }
 
@@ -146,6 +169,11 @@ export function valuesEqual(a: Value, b: Value): boolean {
       );
     case "none":
       return b.kind === "none";
+    case "function":
+      // SPEC-GAP: function-equality — two functions are equal only if they
+      // are the very same function (`let f = add` then `f == add`). Comparing
+      // what two functions *do* is impossible in general.
+      return a === b;
   }
 }
 
@@ -156,7 +184,9 @@ export function valuesEqual(a: Value, b: Value): boolean {
  * share one list.
  *
  * Only lists can change in place, so only lists need copying; numbers,
- * strings and bools are immutable and can be shared freely.
+ * strings and bools are immutable and can be shared freely. So are
+ * functions: copying one shares the variables it remembers, on purpose,
+ * so `make_counter()`'s counter keeps counting wherever it's stored.
  *
  * Later: copy-on-write. Instead of copying here, a list would keep a count
  * of how many places share it, and only get copied the moment one of them

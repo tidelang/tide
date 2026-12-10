@@ -1,0 +1,5 @@
+let today = "Sat"
+is_weekend() = today == "Sat" or today == "Sun"
+if is_weekend {
+  print("Sleep in!")
+}

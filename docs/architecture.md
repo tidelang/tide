@@ -21,9 +21,10 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/lexer.ts` | Text → tokens. Handles string interpolation, the newline/continuation rule, comments, and friendly errors for `&&`, `!`, `'`, `;` |
 | `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
-| `src/interpreter.ts` | Walks the tree and runs it: scopes, statements, expressions, built-ins (`print`, `input`), properties (`.length`, `.is_empty`) and methods (`.add`) |
+| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, built-ins (`print`, `input`), properties (`.length`, `.is_empty`) and methods (`.add`) |
+| `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
-| `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none), display, equality, copying, grapheme-aware length |
+| `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length |
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint) and "Did you mean …?" |
 | `src/host.ts` | The `Host` interface: `print` and async `input`. The core's only door to the outside world |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
@@ -70,4 +71,8 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **Newlines are decided in the lexer.** The lexer holds a newline as "pending" and only emits it if the statement really ends (see `continuesAfter` / `continuesBefore`), so the parser only sees meaningful newlines.
 
-**Scopes.** Each block and each loop iteration gets a fresh `Environment`; lookups walk outward. `Binding.mutable` is how `let` vs `var` is enforced.
+**Scopes.** Each block, each loop iteration and each function call gets a fresh `Environment`; lookups walk outward. `Binding.kind` records how a name was made; only `var` can change, and the kind picks the error message.
+
+**Functions are closures.** A function value holds the `Environment` it was made in, and each call's scope is a child of that one, not of the caller's. So a function sees (and can change) the variables around its definition, even after the block that made them has finished. The parser reads `add(a, b)` as a call first and turns it into a definition when `=` or `{` follows. Arrows are found by looking ahead for `=>` after a name or a matching `)`.
+
+**`return` is thrown.** A `ReturnSignal` (not a `TideError`) jumps out of any loops and blocks and is caught by the call it belongs to. The parser rejects `return` outside a function, so it never escapes one. Each call `await`s while working out what it calls, before running the body, which lets JavaScript's stack unwind, so deep recursion only hits Tide's own limit (`MAX_CALL_DEPTH`).

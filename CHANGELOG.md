@@ -4,6 +4,12 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- Functions: `add(a, b) = a + b` and `greet(name) { … }`, with the last line as the result and `return` to leave early. Recursion works up to 10,000 calls deep, then stops with a friendly error.
+- Arrows: `x => x * 2`, `(a, b) => a + b` and `() => { … }`. Functions are values: store them in variables and lists, pass them, return them, print them (`<function add(a, b)>`).
+- Closures: functions use and can change the variables around their definition, and each loop iteration's closures keep that iteration's value.
+- Arguments and results are copies, and parameters can't be reassigned (the error suggests a `var` copy or returning the new value).
+- A program's own names come before built-ins, so `input(q) = …` replaces `input`.
+- Friendlier errors: wrong number of arguments (with the parameter list), calling a function before its definition, a `{` on its own line, `return` outside a function, a function used as a condition without `()`, and "can't change" messages that say whether a name is a parameter, loop variable or function. A named argument (`f(x: 1)`) says it isn't supported yet.
 - Requires Node 24 or newer; development uses Node 26 (`.nvmrc`). The npm package is `@tidelang/tide` (`tide-lang` was taken); the command is `tide`.
 - The CLI's logic lives in `cli/main.ts` behind a `CliIO` interface so it can be tested in-process; `NodeHost` takes its streams as arguments.
 - Assigning to a name that doesn't exist (`count = 1`) hints `var count = …`.

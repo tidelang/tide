@@ -1,0 +1,4 @@
+greet(name)
+{
+  print("Hi, {name}!")
+}

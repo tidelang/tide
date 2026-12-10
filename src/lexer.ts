@@ -48,7 +48,7 @@ export interface Token {
 /**
  * Words with special meaning. These are the keywords from the spec's syntax
  * highlighting table plus `in`, `to` and `until`, which the loops and ranges
- * need. Some (`match`, `return`, `type`, `use`, `test`, `then`) are reserved
+ * need. Some (`match`, `type`, `use`, `test`, `then`) are reserved
  * now so they can't be used as names, even though the parser doesn't support
  * them yet. `start`, `together` and `with` are left out until v0.2 settles them.
  */

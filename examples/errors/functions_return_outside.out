@@ -1,0 +1,7 @@
+Error on line 4, column 3 in functions_return_outside.tide
+return only works inside a function.
+
+  4 |   return
+    |   ^^^^^^
+
+Hint: It leaves a function early, like: sign(n) { if n < 0 { return -1 } … }

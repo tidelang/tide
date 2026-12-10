@@ -35,7 +35,8 @@ export type Expr =
   | IndexExpr
   | MemberExpr
   | CallExpr
-  | IfExpr;
+  | IfExpr
+  | ArrowExpr;
 
 export interface IntLiteral {
   kind: "Int";
@@ -146,11 +147,42 @@ export interface IfExpr {
   span: Span;
 }
 
+/**
+ * A quick function with no name: `x => x * 2`, `(a, b) => a + b`,
+ * `() => { … }`. A body written as a single expression is stored as a block
+ * holding that one expression, so every function body is a Block.
+ */
+export interface ArrowExpr {
+  kind: "Arrow";
+  params: string[];
+  body: Block;
+  span: Span;
+}
+
 // ---------------------------------------------------------------------------
 // Statements: things that do something
 // ---------------------------------------------------------------------------
 
-export type Stmt = LetStmt | AssignStmt | ExprStmt | WhileStmt | RepeatStmt | ForStmt;
+export type Stmt = LetStmt | AssignStmt | ExprStmt | WhileStmt | RepeatStmt | ForStmt | FunctionStmt | ReturnStmt;
+
+/**
+ * `add(a, b) = a + b` or `greet(name) { … }`: Tide has no function keyword.
+ * Like ArrowExpr, an `= expression` body is stored as a one-line block.
+ */
+export interface FunctionStmt {
+  kind: "Function";
+  name: string;
+  params: string[];
+  body: Block;
+  span: Span;
+}
+
+/** `return` or `return value`: leave the function now. Only allowed inside a function. */
+export interface ReturnStmt {
+  kind: "Return";
+  value: Expr | null;
+  span: Span;
+}
 
 /** `let x = 1` (frozen) or `var x = 1` (can change). */
 export interface LetStmt {

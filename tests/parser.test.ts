@@ -60,6 +60,70 @@ describe("parser", () => {
     });
   });
 
+  it("parses both kinds of function definition", () => {
+    const [short, long] = parseSource("add(a, b) = a + b\ngreet(name) {\n  print(name)\n  name\n}").statements;
+    expect(short).toMatchObject({
+      kind: "Function",
+      name: "add",
+      params: ["a", "b"],
+      body: { statements: [{ kind: "ExprStmt", expr: { kind: "Binary", op: "+" } }] },
+    });
+    expect(long).toMatchObject({ kind: "Function", name: "greet", params: ["name"] });
+    expect(long.kind === "Function" && long.body.statements).toHaveLength(2);
+    // A definition with no parameters, and one whose body continues on the next line.
+    expect(parseSource("now() =\n  1").statements[0]).toMatchObject({ kind: "Function", params: [] });
+  });
+
+  it("parses arrows in every form", () => {
+    const values = parseSource(
+      ["let a = x => x * 2", "let b = (x, y,) => x", "let c = () => { 1 }", "let d = x => y => x + y"].join("\n"),
+    ).statements.map((s) => s.kind === "Let" && s.value);
+    expect(values[0]).toMatchObject({ kind: "Arrow", params: ["x"], body: { statements: [{ expr: { op: "*" } }] } });
+    expect(values[1]).toMatchObject({ kind: "Arrow", params: ["x", "y"] });
+    expect(values[2]).toMatchObject({ kind: "Arrow", params: [], body: { statements: [{ expr: { kind: "Int" } }] } });
+    expect(values[3]).toMatchObject({ kind: "Arrow", body: { statements: [{ expr: { kind: "Arrow" } }] } });
+  });
+
+  it("tells arrows apart from values in brackets", () => {
+    const [called, grouped] = parseSource("(x => x)(5)\n((a) + b) * 2").statements;
+    expect(called.kind === "ExprStmt" && called.expr).toMatchObject({ kind: "Call", callee: { kind: "Arrow" } });
+    expect(grouped.kind === "ExprStmt" && grouped.expr).toMatchObject({ kind: "Binary", op: "*" });
+  });
+
+  it("parses return with and without a value", () => {
+    const [fn] = parseSource("f(n) {\n  if n { return }\n  return n + 1\n}").statements;
+    const body = fn.kind === "Function" ? fn.body.statements : [];
+    expect(body[0]).toMatchObject({ expr: { then: { statements: [{ kind: "Return", value: null }] } } });
+    expect(body[1]).toMatchObject({ kind: "Return", value: { kind: "Binary" } });
+    expect(parseSource("f() {\n  return\n}").statements[0]).toMatchObject({
+      body: { statements: [{ kind: "Return", value: null }] },
+    });
+    // return at the very end of the code: the block is unfinished, so the REPL asks for more.
+    expect(parseError("f() { return").incomplete).toBe(true);
+  });
+
+  it("explains mistakes in functions", () => {
+    const value = parseError("square(5) = 25");
+    expect(value.message).toBe("A function's parameters must be names.");
+    expect(value.hint).toBe("To compare two values, use ==. To define a function, list names: square(x) = …");
+    expect(parseError('print("hi") { }').hint).toBe(
+      "A call can't have a block after it. To define a function, list names: print(x) { … }",
+    );
+    expect(parseError("items.add(1) { }").message).toBe("A call can't have a block after it.");
+    expect(parseError("greet(name)\n{\n}").message).toBe("A { block can't start on a line of its own.");
+    expect(parseError("items.get(1) = 2").message).toContain("Only a name or a list item can be changed");
+    expect(parseError("f(a, a) = a").message).toBe("'a' is already a parameter of this function.");
+    expect(parseError("let f = (a, a) => a").message).toBe("'a' is already a parameter of this function.");
+    expect(parseError("let f = (a 1) => a").message).toBe("Expected a comma or ) after this parameter.");
+    expect(parseError("let f = (1) => 1").message).toBe("Expected a parameter name.");
+    expect(parseError("let x = return 1").message).toBe("Expected a value here, but found 'return'.");
+    const outside = parseError("if true { return }");
+    expect(outside.message).toBe("return only works inside a function.");
+    expect(outside.incomplete).toBe(false);
+    // Leaving a function body ends "inside a function", even after an arrow.
+    expect(parseError("f() = x => x\nreturn").message).toBe("return only works inside a function.");
+  });
+
   it("explains mistakes in let and var", () => {
     expect(parseError("let 5 = 1").message).toBe("Expected a name.");
     expect(parseError("let if = 1").message).toContain("is a keyword");
@@ -94,7 +158,10 @@ describe("parser", () => {
     expect(parseError("let y = then").message).toBe("'then' isn't supported yet.");
     expect(parseError("[:]").message).toBe("Maps aren't supported yet.");
     expect(parseError('["a": 1]').message).toBe("Maps aren't supported yet.");
-    expect(parseError("greet(name) { }").message).toBe("Defining functions isn't supported yet.");
+    expect(parseError("resize(img, width: 800)").message).toBe(
+      "Named arguments and type annotations aren't supported yet.",
+    );
+    expect(parseError("f(a: Int) = a").message).toContain("type annotations aren't supported yet");
   });
 
   it("checks the expression inside {…} in a string", () => {
@@ -126,6 +193,11 @@ describe("parser", () => {
     it("reports a block that is never closed", () => {
       const tokens = [tok("keyword", "if"), tok("keyword", "true"), tok("op", "{"), tok("eof", "")];
       expect(() => parse(tokens)).toThrow("This block is never closed.");
+    });
+
+    it("doesn't mistake an unclosed ( for the start of an arrow", () => {
+      const tokens = [tok("op", "("), tok("name", "a"), tok("eof", "")];
+      expect(() => parse(tokens)).toThrow("Expected ) to close the (.");
     });
 
     it("treats a string token without parts as empty text", () => {

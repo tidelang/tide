@@ -1,8 +1,8 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-06 (v0.0.1, first slice).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-07 (functions and closures).
 
-**Roadmap position:** working toward v0.1 · Foundations. Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). Still missing for v0.1: functions and closures, named arguments.
+**Roadmap position:** working toward v0.1 · Foundations. Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). Still missing for v0.1: named arguments.
 
 ## Language
 
@@ -23,8 +23,12 @@ Where the implementation stands against the spec. Update this with every change 
 | `print` (exactly one value), `input(prompt)` | ✅ | `examples/hello.tide`, `tests/interpreter.test.ts` |
 | No implicit conversions, no truthiness, index 0 error | ✅ | `examples/errors/` |
 | Friendly errors: line, column, source line, `^`, hint, "Did you mean …?" | ✅ | `examples/errors/` |
-| Functions (`add(a, b) = …`, `greet(name) { … }`), closures, arrows `x => …` | ❌ next | parser gives "isn't supported yet" |
-| Named arguments | ❌ | |
+| Functions `add(a, b) = …` and `greet(name) { … }`, last line returned, `return`, recursion (limit 10,000 deep) | ✅ | `examples/functions.tide` |
+| Arrows `x => …`, `(a, b) => …`, `() => { … }`; functions as values (stored, passed, returned, printed) | ✅ | `examples/functions.tide` |
+| Closures: functions read and change outer `var`s; fresh loop variables per iteration | ✅ | `examples/closures.tide` |
+| Arguments and results are copies; parameters can't be reassigned | ✅ | `examples/errors/functions_change_parameter.tide` |
+| Built-ins as values (`let p = print`, `map(print)`) | ❌ | only functions made in Tide can be passed |
+| Named arguments, default values (`f(a, b = 2)`) | ❌ next | `:` in a call gives "isn't supported yet" |
 | Maps `["k": v]`, `[:]` | ❌ | parser gives "isn't supported yet" |
 | `?` optionals, `??`, `else err` | ❌ v0.2 | `??` and `?` are lexed only |
 | `match` | ❌ v0.2 | keyword reserved |
@@ -52,6 +56,7 @@ Where the implementation stands against the spec. Update this with every change 
 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
 - No Stop button / runaway-loop guard yet (planned hook: loop cases in `execute`).
+- Errors inside a function show where the error happened, but not the chain of calls that led there.
 - Decimals print without trailing zeros (`9`, not `9.00`); see `decimal-trailing-zeros` in `decisions.md`.
 
 ## Project infrastructure roadmap
@@ -65,8 +70,8 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **Functions and closures** (`add(a, b) = a + b`, `greet(name) { … }`, `return`, arrows), including copies when passing arguments. This completes the v0.1 core.
-2. **Named arguments.**
-3. **Text and list basics** from the stdlib priorities: `int()`, `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum` (and `map` / `filter` once arrows exist).
+1. **Named arguments** (`resize(img, width: 800)`), probably with default values. This completes v0.1.
+2. **Text and list basics** from the stdlib priorities: `int()`, `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`. `map` / `filter` take arrows; decide then whether built-ins become values too.
+3. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
 4. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
 5. **Browser host + a minimal Tidepool page**, to prove the async design in a Web Worker.
