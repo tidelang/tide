@@ -4,6 +4,8 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+## 0.1.0
+
 - Code containing hidden Unicode direction characters (used in "Trojan Source" attacks) is refused with a friendly error.
 - The npm package is smaller: no source maps, and every build starts from an empty `dist/`.
 - Security guardrails: CI actions pinned to commits, install scripts turned off (`.npmrc`), registry signatures checked in CI, Dependabot with a 7-day cooldown, `SECURITY.md`, and `tests/security.test.ts` to keep them in place. See `docs/security.md`.

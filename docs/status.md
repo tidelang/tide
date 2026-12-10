@@ -1,8 +1,8 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-10 (named arguments, type annotations and `int()`: v0.1 complete).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-10 (v0.1.0 released).
 
-**Roadmap position:** v0.1 · Foundations is complete and ready to release as the `tide` command on npm. Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site and Tidepool come after v0.1.
+**Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is ready to publish as the `tide` command on npm (`docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site and Tidepool come after v0.1.
 
 ## Language
 
@@ -82,8 +82,7 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **Release v0.1.0** with `/release 0.1.0`, then publish to npm by following `docs/releasing.md`.
-2. **Text and list basics** from the stdlib priorities: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`, and `decimal()` to go with `int()`. `map` / `filter` take arrows; decide then whether built-ins become values too. Built-ins take one value today (`Builtin.param`); `split(text, by)` will need a list of parameters.
-3. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
-4. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
-5. **Browser host, Tidepool and the docs site**, proving the async design in a Web Worker with a Stop button.
+1. **Text and list basics** from the stdlib priorities: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`, and `decimal()` to go with `int()`. `map` / `filter` take arrows; decide then whether built-ins become values too. Built-ins take one value today (`Builtin.param`); `split(text, by)` will need a list of parameters.
+2. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
+3. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
+4. **Browser host, Tidepool and the docs site**, proving the async design in a Web Worker with a Stop button.
