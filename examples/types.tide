@@ -1,0 +1,17 @@
+# Types are optional. Writing one, like `: Int`, makes Tide check it.
+
+let name: String = "Sam"
+var score: Int = 0
+score = score + 10
+print("{name} has {score} points")
+
+# Parameters can have types too.
+total_price(price: Decimal, qty: Int) = price * qty
+print(total_price(4.50, 3))
+
+# A Decimal accepts a whole number as well.
+print(total_price(5, 2))
+
+# Arrows can have them as well.
+let shout = (word: String) => "{word}!"
+print(shout("hello"))

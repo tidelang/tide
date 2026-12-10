@@ -65,10 +65,14 @@ describe("parser", () => {
     expect(short).toMatchObject({
       kind: "Function",
       name: "add",
-      params: ["a", "b"],
+      params: [{ name: "a" }, { name: "b" }],
       body: { statements: [{ kind: "ExprStmt", expr: { kind: "Binary", op: "+" } }] },
     });
-    expect(long).toMatchObject({ kind: "Function", name: "greet", params: ["name"] });
+    expect(long).toMatchObject({
+      kind: "Function",
+      name: "greet",
+      params: [{ name: "name", type: null, default: null }],
+    });
     expect(long.kind === "Function" && long.body.statements).toHaveLength(2);
     // A definition with no parameters, and one whose body continues on the next line.
     expect(parseSource("now() =\n  1").statements[0]).toMatchObject({ kind: "Function", params: [] });
@@ -78,8 +82,12 @@ describe("parser", () => {
     const values = parseSource(
       ["let a = x => x * 2", "let b = (x, y,) => x", "let c = () => { 1 }", "let d = x => y => x + y"].join("\n"),
     ).statements.map((s) => s.kind === "Let" && s.value);
-    expect(values[0]).toMatchObject({ kind: "Arrow", params: ["x"], body: { statements: [{ expr: { op: "*" } }] } });
-    expect(values[1]).toMatchObject({ kind: "Arrow", params: ["x", "y"] });
+    expect(values[0]).toMatchObject({
+      kind: "Arrow",
+      params: [{ name: "x" }],
+      body: { statements: [{ expr: { op: "*" } }] },
+    });
+    expect(values[1]).toMatchObject({ kind: "Arrow", params: [{ name: "x" }, { name: "y" }] });
     expect(values[2]).toMatchObject({ kind: "Arrow", params: [], body: { statements: [{ expr: { kind: "Int" } }] } });
     expect(values[3]).toMatchObject({ kind: "Arrow", body: { statements: [{ expr: { kind: "Arrow" } }] } });
   });
@@ -127,7 +135,6 @@ describe("parser", () => {
   it("explains mistakes in let and var", () => {
     expect(parseError("let 5 = 1").message).toBe("Expected a name.");
     expect(parseError("let if = 1").message).toContain("is a keyword");
-    expect(parseError("let x: Int = 1").message).toContain("Type annotations aren't supported yet");
     expect(parseError("var x").message).toBe("Expected = after 'x'.");
     expect(parseError("var x").hint).toContain("var x = …");
   });
@@ -158,10 +165,107 @@ describe("parser", () => {
     expect(parseError("let y = then").message).toBe("'then' isn't supported yet.");
     expect(parseError("[:]").message).toBe("Maps aren't supported yet.");
     expect(parseError('["a": 1]').message).toBe("Maps aren't supported yet.");
-    expect(parseError("resize(img, width: 800)").message).toBe(
-      "Named arguments and type annotations aren't supported yet.",
+  });
+
+  it("parses named values in calls, after the values given in order", () => {
+    const call = (parseSource("resize(img, width: 800, keep: true,)").statements[0] as { expr: unknown }).expr;
+    expect(call).toMatchObject({
+      kind: "Call",
+      args: [{ kind: "Name", name: "img" }],
+      named: [
+        { name: "width", value: { kind: "Int", value: 800n } },
+        { name: "keep", value: { kind: "Bool" } },
+      ],
+    });
+    expect(parseError("f(a: 1, 2)").message).toBe("Values given in order must come before named ones.");
+    expect(parseError("f(a: 1, a: 2)").message).toBe("'a' is given twice.");
+    const equals = parseError("f(width = 2)");
+    expect(equals.message).toBe("Named values in a call use a colon.");
+    expect(equals.hint).toBe("Write: width: …");
+    expect(parseError("f(1 + 1 = 2)").message).toBe("Expected a comma or ) after this argument.");
+    expect(parseError("f(1: 2)").message).toBe("Only a name can come before : in a call.");
+  });
+
+  it("parses parameters with types and default values", () => {
+    const fn = parseSource("resize(img: String, width: Int = 800, keep = true) = img").statements[0];
+    expect(fn).toMatchObject({
+      kind: "Function",
+      params: [
+        { name: "img", type: { name: "String" }, default: null },
+        { name: "width", type: { name: "Int" }, default: { kind: "Int", value: 800n } },
+        { name: "keep", type: null, default: { kind: "Bool", value: true } },
+      ],
+    });
+    const arrow = parseSource("let f = (x: Decimal, y = 2) => x").statements[0];
+    expect(arrow).toMatchObject({
+      value: {
+        kind: "Arrow",
+        params: [
+          { name: "x", type: { name: "Decimal" } },
+          { name: "y", default: { value: 2n } },
+        ],
+      },
+    });
+    // A definition is spotted by the = or { after its ), however long the parameters are.
+    expect(parseSource("f(a, b = g(1, (2))) { a }").statements[0]).toMatchObject({ kind: "Function" });
+    expect(parseSource("f(a) == 1").statements[0]).toMatchObject({ kind: "ExprStmt" });
+    expect(parseError("f(a = 1, b) = a").message).toBe(
+      "'b' needs a default value, because a parameter before it has one.",
     );
-    expect(parseError("f(a: Int) = a").message).toContain("type annotations aren't supported yet");
+    expect(parseError("f(a, if) = a").message).toBe("'if' is a keyword, so it can't be used as a name.");
+    expect(parseError("f(a b) = a").message).toBe("Expected a comma or ) after this parameter.");
+    expect(parseError("f(a").incomplete).toBe(true);
+  });
+
+  it("parses type annotations on let and var, and explains unknown types", () => {
+    expect(parseSource("var count: Int = 0").statements[0]).toMatchObject({
+      kind: "Let",
+      mutable: true,
+      type: { name: "Int", span: { line: 1, column: 12 } },
+    });
+    expect(parseSource("let x = 1").statements[0]).toMatchObject({ type: null });
+    for (const type of ["Int", "Decimal", "String", "Bool", "List", "Function"]) {
+      expect(parseSource(`let x: ${type} = 1`).statements[0]).toMatchObject({ type: { name: type } });
+    }
+    expect(parseError("let x: int = 1").hint).toBe("Tide calls it Int.");
+    expect(parseError("let x: float = 1").hint).toBe("Tide calls it Decimal.");
+    expect(parseError("let x: Strng = 1").hint).toBe("Did you mean 'String'?");
+    const unknown = parseError("let x: Zebra = 1");
+    expect(unknown.message).toBe("Unknown type 'Zebra'.");
+    expect(unknown.hint).toBe("Types you can use: Int, Decimal, String, Bool, List, Function.");
+    expect(parseError("let x: = 1").message).toBe("Expected a type after the colon.");
+    expect(parseError("let x: Int? = 1").message).toBe("Optional types like Int? are planned for v0.2.");
+    expect(parseError("let x: List[Int] = []").message).toBe("Types for the items in a list aren't supported yet.");
+  });
+
+  it("stops code that nests too deeply, with a friendly error", () => {
+    const nested = (open: string, inner: string, close: string, n: number) => open.repeat(n) + inner + close.repeat(n);
+    // Up to the limit is fine: the statement and print( use two levels.
+    expect(() => parseSource(`print(${nested("(", "1", ")", 198)})`)).not.toThrow();
+    const tooDeep = parseError(`print(${nested("(", "1", ")", 199)})`);
+    expect(tooDeep.message).toBe(
+      "This code is nested too deeply (more than 200 levels of brackets, blocks, - or not).",
+    );
+    expect(tooDeep.hint).toBe("Split it into steps, giving each part a name: let part = …");
+    expect(tooDeep.incomplete).toBe(false);
+    expect(parseError(nested("[", "1", "]", 250)).message).toContain("nested too deeply");
+    expect(parseError("-".repeat(250) + "1").message).toContain("nested too deeply");
+    expect(parseError("not ".repeat(250) + "true").message).toContain("nested too deeply");
+    expect(parseError(nested("if true { ", "1", " }", 150)).message).toContain("nested too deeply");
+    // The code inside a string's {…} is parsed separately but still counts.
+    expect(parseError(`"{${nested("(", "1", ")", 250)}}"`).message).toContain("nested too deeply");
+  });
+
+  it("stops an expression with too many operators in a row", () => {
+    const tooLong = "This expression is too long (more than 200 operators in a row).";
+    expect(() => parseSource("1" + " + 1".repeat(200))).not.toThrow();
+    expect(parseError("1" + " + 1".repeat(201)).message).toBe(tooLong);
+    expect(parseError("1" + " * 1".repeat(201)).message).toBe(tooLong);
+    expect(parseError("true" + " and true".repeat(201)).message).toBe(tooLong);
+    expect(parseError("true" + " or true".repeat(201)).message).toBe(tooLong);
+    expect(parseError("f" + "()".repeat(201)).message).toBe(tooLong);
+    expect(parseError("x" + ".a".repeat(201)).message).toBe(tooLong);
+    expect(parseError("x" + "[1]".repeat(201)).message).toBe(tooLong);
   });
 
   it("checks the expression inside {…} in a string", () => {

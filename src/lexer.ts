@@ -83,6 +83,24 @@ const continuesBefore = new Set(["then", "and", "or", "."]);
 
 const OPENERS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 
+/**
+ * How deep code can nest: brackets, blocks, `-` and `not` in the parser, and
+ * strings inside a string's `{…}` here. Both call themselves once per level,
+ * and JavaScript's own call stack runs out somewhere past a few thousand;
+ * stopping at 200 (about where Python stops too) gives a friendly message
+ * instead of a crash.
+ */
+export const MAX_NESTING = 200;
+
+/**
+ * The Unicode "bidirectional" controls: invisible characters that change the
+ * order text is *shown* in without changing what it is. Hidden in a comment
+ * or a string, they can make code look like it does one thing while it
+ * does another (the "Trojan Source" attack). Tide code gets shared between
+ * learners, so these are refused anywhere in a program.
+ */
+const DIRECTION_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/;
+
 export function tokenize(source: string): Token[] {
   return new Lexer(source).tokenizeAll();
 }
@@ -91,10 +109,13 @@ class Lexer {
   private pos = 0;
   private line = 1;
   private column = 1;
+  /** How many string `{…}` parts we're inside. */
+  private interpolationDepth = 0;
 
   constructor(private readonly source: string) {}
 
   tokenizeAll(): Token[] {
+    this.rejectDirectionControls();
     const tokens = this.lexTokens(false);
     tokens.push(this.makeToken("eof", "", this.line, this.column, 0));
     return tokens;
@@ -426,7 +447,16 @@ class Lexer {
     if (ch === "{") {
       const span = { line: this.line, column: this.column, length: 1 };
       this.advance();
+      if (this.interpolationDepth >= MAX_NESTING) {
+        throw new TideError(
+          `This string is nested too deeply (more than ${MAX_NESTING} strings inside each other's {…}).`,
+          span,
+          "Split it into steps, giving each part a name: let part = …",
+        );
+      }
+      this.interpolationDepth++;
       const tokens = this.lexTokens(true);
+      this.interpolationDepth--;
       if (tokens.length === 0) {
         throw new TideError("This {} in a string is empty.", span, "To write a literal brace, use \\{.");
       }
@@ -453,6 +483,18 @@ class Lexer {
     if (ch === ";")
       return this.error("Tide doesn't use semicolons.", "A new line ends a statement, so just start a new line.");
     return this.error(`Tide doesn't understand the character '${ch}' here.`);
+  }
+
+  private rejectDirectionControls(): void {
+    const match = DIRECTION_CONTROLS.exec(this.source);
+    if (!match) return;
+    const linesBefore = this.source.slice(0, match.index).split("\n");
+    const code = match[0].charCodeAt(0).toString(16).toUpperCase();
+    throw new TideError(
+      `This code has a hidden character (U+${code}) that can make it look different from what it does.`,
+      { line: linesBefore.length, column: linesBefore[linesBefore.length - 1].length + 1, length: 1 },
+      "Delete it. If the code was copied from somewhere, check what it really says.",
+    );
   }
 
   private error(message: string, hint?: string, length = 1, incomplete = false): TideError {

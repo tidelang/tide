@@ -6,7 +6,7 @@
 // `none` can never be confused with `undefined`.
 
 import { Decimal } from "decimal.js";
-import type { Block } from "./ast.js";
+import type { Block, Param, TypeName } from "./ast.js";
 import type { Environment } from "./environment.js";
 
 /**
@@ -62,7 +62,7 @@ export interface NoneValue {
 export interface FunctionValue {
   kind: "function";
   name: string | null;
-  params: string[];
+  params: Param[];
   body: Block;
   closure: Environment;
 }
@@ -116,8 +116,34 @@ export function typeName(value: Value): string {
 /** "an Int", "a String", "none": for sentences like "Can't add a String and an Int." */
 export function describeType(value: Value): string {
   const name = typeName(value);
-  if (name === "none") return "none";
+  return name === "none" ? "none" : withArticle(name);
+}
+
+/** "an Int", "a Decimal": a type name with "a" or "an" in front. */
+export function withArticle(name: string): string {
   return (/^[AEIOU]/.test(name) ? "an " : "a ") + name;
+}
+
+/**
+ * Whether a value fits a type annotation like `: Int`. A Decimal
+ * annotation also takes an Int, since the two already mix in arithmetic:
+ * `price: Decimal` given 5 is fine, and 5 stays an Int.
+ */
+export function hasType(value: Value, type: TypeName): boolean {
+  switch (type) {
+    case "Int":
+      return value.kind === "int";
+    case "Decimal":
+      return isNumber(value);
+    case "String":
+      return value.kind === "string";
+    case "Bool":
+      return value.kind === "bool";
+    case "List":
+      return value.kind === "list";
+    case "Function":
+      return value.kind === "function";
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +180,7 @@ export function repr(value: Value): string {
     case "function":
       // A function shows its name and parameters, which is what a learner
       // needs to remember how to call it.
-      return `<function${value.name === null ? "" : " " + value.name}(${value.params.join(", ")})>`;
+      return `<function${value.name === null ? "" : " " + value.name}(${value.params.map((p) => p.name).join(", ")})>`;
   }
 }
 

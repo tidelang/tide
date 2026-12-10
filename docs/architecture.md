@@ -48,6 +48,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/node-host.test.ts` | The terminal host, through in-memory streams |
 | `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
 | `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
+| `tests/security.test.ts` | Supply-chain guardrails: lockfile sources, `.npmrc`, what the package publishes, pinned CI actions, Claude Code permissions (see `docs/security.md`) |
 | `tests/run.ts` | Shared helpers (`MemoryHost`, `runToText`); `npm run examples:update` rewrites the `.out` files |
 
 - **Type-checking:** `tsconfig.json` covers everything (including tests and scripts) with `noEmit`; `tsconfig.build.json` compiles only `src/`, `hosts/` and `cli/` to `dist/`.
@@ -73,6 +74,14 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **Scopes.** Each block, each loop iteration and each function call gets a fresh `Environment`; lookups walk outward. `Binding.kind` records how a name was made; only `var` can change, and the kind picks the error message.
 
-**Functions are closures.** A function value holds the `Environment` it was made in, and each call's scope is a child of that one, not of the caller's. So a function sees (and can change) the variables around its definition, even after the block that made them has finished. The parser reads `add(a, b)` as a call first and turns it into a definition when `=` or `{` follows. Arrows are found by looking ahead for `=>` after a name or a matching `)`.
+**Functions are closures.** A function value holds the `Environment` it was made in, and each call's scope is a child of that one, not of the caller's. So a function sees (and can change) the variables around its definition, even after the block that made them has finished. The parser spots a definition by looking past the matching `)` for `=` or `{` (`definitionFollows`), and an arrow by looking for `=>` after a name or a matching `)`.
+
+**Calls bind values by name.** A `CallExpr` has `args` (in order) and `named` (`width: 800`). `callFunction` matches both to the parameters, fills the gaps from defaults (worked out in the call's own scope, so they can use earlier parameters), then checks type annotations. Built-ins and methods take one value each (`Builtin.param`); `oneValue` lets it be given by name.
+
+**Type annotations are checked while running.** The parser only accepts the six type names; `requireType` checks a value when a `let`/`var` is made, when a typed `var` changes (the annotation is kept on its `Binding`), and when a parameter is bound. The v0.3 type checker will read the same annotations before running.
+
+**Limits keep JavaScript's stack safe.** The lexer and parser call themselves once per level of nesting, and running a tree recurses once per level of depth, so `MAX_NESTING` (200, in `src/lexer.ts`) caps nesting and operators in a row with a friendly error. A `RangeError` while running (stack, BigInt or string size) becomes a `TideError` at the statement that hit it (`tooBigError`).
+
+**Names are looked up in Maps.** Built-ins, properties and type words live in `Map`s, never plain objects, which would also answer to `constructor` or `__proto__`.
 
 **`return` is thrown.** A `ReturnSignal` (not a `TideError`) jumps out of any loops and blocks and is caught by the call it belongs to. The parser rejects `return` outside a function, so it never escapes one. Each call `await`s while working out what it calls, before running the body, which lets JavaScript's stack unwind, so deep recursion only hits Tide's own limit (`MAX_CALL_DEPTH`).

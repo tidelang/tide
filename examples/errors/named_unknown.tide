@@ -1,0 +1,2 @@
+resize(image, width = 800) = "{image} at {width}"
+print(resize("cat.png", widht: 400))

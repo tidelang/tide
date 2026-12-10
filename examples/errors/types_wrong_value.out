@@ -1,0 +1,7 @@
+Error on line 2, column 9 in types_wrong_value.tide
+'score' should be an Int, but this is a String ("ten").
+
+  2 | score = "ten"
+    |         ^^^^^
+
+Hint: To turn text into a whole number, use int: int(…)

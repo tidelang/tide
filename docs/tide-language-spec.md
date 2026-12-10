@@ -13,7 +13,7 @@ Tide is a small, friendly programming language that removes the everyday headach
 - Learnable in an afternoon by anyone who knows one other language
 - Every rule fixes a real headache from another language
 - Error messages that point at the problem and suggest the fix
-- A live playground on the docs site from the first release
+- A live playground on the docs site soon after the first release
 
 **Principles**
 
@@ -81,10 +81,14 @@ A function definition is a name, its parameters and then `=` or `{` on the same 
 **Details of the syntax rules**
 
 - **Names** use ASCII letters, digits and `_`, so two names that look alike (Latin `a`, Cyrillic `а`) can never be different names. Strings can hold any text.
+- **Hidden direction characters** (the Unicode bidirectional controls U+202A–U+202E and U+2066–U+2069) are an error anywhere in a program, even in comments and strings: they can make code look different from what it does (the "Trojan Source" attack).
 - **New lines inside `( )` and `[ ]`** never end a statement, so a long list or call can wrap and end with `]` or `)` on its own line, with or without a trailing comma. Inside `{ }` they end statements as usual.
+- **Named arguments** come after the values given in order, in any order among themselves, and any parameter can be given by name: `resize(img, keep_ratio: true, width: 800)`. Each parameter gets one value. Built-ins take names too: `input(prompt: "Age? ")`.
+- **Default values** make a parameter optional: `resize(img, width = 800, keep_ratio = true)`. A default is worked out again on every call that leaves the parameter out, and can use the parameters before it: `area(w, h = w)`. Parameters with defaults come after those without.
 - **Arrows** can have a block body when they need several lines: `x => { … }`, `() => { … }`. As with any block, the last line is the value.
 - **`!=`** means "not equal". It's the one symbol Tide keeps for logic, because `not a == b` reads poorly.
 - **`+`** adds numbers and also joins two Strings (`"sea" + "glass"`) or two Lists (`[1] + [2, 3]`). Mixing types is still an error.
+- **`int(value)`** is how text becomes a number, since Tide never converts on its own: `int("42")` is `42` (spaces around the digits are fine), and `int(4.9)` drops the part after the point, giving `4` (`int(-4.9)` is `-4`). Text that isn't a whole number, like `int("4.5")`, is an error; from v0.2 it's an expected failure for `else err`.
 - **Ranges** used anywhere except a `for` loop are Lists: `1 to 5` is `[1, 2, 3, 4, 5]`, `5 to 1` is `[]`. A range made into a List can have at most 1,000,000 numbers, so a typo like `1 to 1_000_000_000` stops with an error instead of freezing. A `for` loop counts through a range without building it, so it has no limit.
 - **Multi-line text:** nothing may follow an opening `"""` on its line; the text starts on the next line. A closing `"""` on its own line adds no final new line, and the smallest indentation of the non-blank lines is removed from every line. `\}` is accepted as well as `\{`, though a `}` never needs escaping.
 
@@ -134,7 +138,7 @@ Tide is garbage-collected and strongly typed with gradual checking, and every va
 | Equality and order | `==` compares numbers by value (`2 == 2.0` is `true`); values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works. Two functions are equal only if they are the same function. `<` and `>` work on two numbers or two Strings; Strings compare in Unicode code order, so capitals come first (`"Zoe" < "adam"`) | Predictable, and no surprise errors from `==` |
 | Multi-line statements | A line continues if it ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.` | Long `then` chains read naturally |
 | Types match by name | An `Item` and a `Product` with the same fields are different types | Clearer errors |
-| Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion: more than 10,000 calls inside each other) stop with a friendly message at the line | Recoverable problems and real bugs never get mixed up |
+| Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion: more than 10,000 calls inside each other) stop with a friendly message at the line. So does code nested more than 200 levels deep (brackets, blocks, `-`, `not`, strings inside `{…}`) or with more than 200 operators in a row, and anything too big for memory | Recoverable problems and real bugs never get mixed up |
 | Characters | `.length` counts characters as people see them (`Intl.Segmenter`) | `"👋🏽".length` is 1, not 4 |
 | Modules | One file is one module; every top-level name can be imported with `use`, except names starting with `_` | No export lists to maintain |
 
@@ -285,7 +289,7 @@ test "totals add up" {
 
 Tide uses gradual typing: annotations like `: Int` are allowed from day one but checked only while the program runs until a real type checker arrives. The syntax never changes; only how early mistakes are caught does.
 
-1. **v0.1:** annotations are optional; wrong types fail at runtime with a clear message.
+1. **v0.1:** annotations are optional; wrong types fail at runtime with a clear message. They can go on `let` and `var` (`var count: Int = 0`; every later change is checked too), on parameters (`add(a: Int, b: Int) = a + b`, `(x: Int) => x * 2`) and together with defaults (`width: Int = 800`). The types are `Int`, `Decimal`, `String`, `Bool`, `List` and `Function`; a `Decimal` also accepts an `Int`, since the two mix in arithmetic. Return types, `Int?` and item types like `List[Int]` wait for the type checker.
 2. **v0.2:** `?` values and `match` are enforced at runtime, so a missed `none` fails loudly.
 3. **v0.3:** a type checker runs before the program and catches unhandled `none`, wrong argument types and missing `match` cases without running anything.
 
@@ -301,7 +305,7 @@ v0.1 is the goal for the first few weekends: enough to write real programs and f
 | **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · exact decimals, big integers · record copies using `with` · built-in `test` blocks · async: `start` and `together` | The tour program runs |
 | **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `then` pipelines · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` command | Errors caught before running |
 
-The docs site and Tidepool launch alongside v0.1, then grow with each release.
+v0.1 ships as the `tide` command on npm. The docs site and Tidepool launch after it, then grow with each release.
 
 ## Implementation in TypeScript
 
@@ -381,7 +385,7 @@ tide run hello.tide
 
 ## Docs site and playground
 
-The docs site launches with v0.1 and leads with Tidepool, a live editor where visitors run Tide without installing anything. Build it with [Starlight](https://starlight.astro.build/) (Astro), which turns Markdown pages into a site with search, a sidebar and dark mode.
+The docs site launches after v0.1 and leads with Tidepool, a live editor where visitors run Tide without installing anything. Build it with [Starlight](https://starlight.astro.build/) (Astro), which turns Markdown pages into a site with search, a sidebar and dark mode.
 
 | Page | What it holds |
 | --- | --- |

@@ -16,6 +16,6 @@ New version: $ARGUMENTS
    - `CHANGELOG.md`: rename **Unreleased** to `## <version>` and add a new empty **Unreleased** above it
    - `docs/status.md`: the "Last updated" line
 3. **Verify:** `npm run check`, `npm run build`, and `node dist/cli/tide.js --version`.
-4. **Report** the changes and give the owner the commands to run themselves (`git add`, `git commit`, `git tag v<version>`). Never run git. Publishing with `npm publish` is public and can't be undone: only do it if the user asks for that explicitly in this conversation.
+4. **Report** the changes and give the owner the commands to run themselves (`git add`, `git commit`, `git tag v<version>`), then point them to `docs/releasing.md` for pushing and publishing. Never run git. Publishing with `npm publish` is public and can't be undone: only do it if the user asks for that explicitly in this conversation.
 
 Automated tags, GitHub Releases and npm publishing are on the infrastructure roadmap in `docs/status.md`. Once they exist, update this skill to use them.

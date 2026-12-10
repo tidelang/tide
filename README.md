@@ -12,21 +12,60 @@ for fruit, n in ["apple", "banana"] {
 }
 ```
 
-> **Status:** v0.0.1, an early first slice. See [docs/status.md](docs/status.md) for what works today.
+> **Status:** v0.1, the first release: the core language and the `tide` command. The browser playground (Tidepool) and docs site come next. See [docs/status.md](docs/status.md) for exactly what works.
 
-## Quickstart
+## Install
+
+Tide needs [Node.js](https://nodejs.org/) 24 or newer.
+
+```sh
+npm install -g @tidelang/tide
+tide run hello.tide              # run a program
+tide repl                        # try code line by line
+tide --help
+```
+
+A file that starts with `#!/usr/bin/env tide` runs on its own once it's executable (`chmod +x hello.tide`, then `./hello.tide`).
+
+## A quick taste
+
+```
+# Functions need no keyword; the last line is the result.
+add(a, b) = a + b
+
+# Named arguments and default values make calls read clearly.
+greet(name, greeting = "Hello") = "{greeting}, {name}!"
+print(greet("Sam", greeting: "Hi"))     # Hi, Sam!
+
+# Decimals are exact and keep their places, so money looks like money.
+let price = 4.50
+print(price * 2)                         # 9.00
+
+# Lists start at 1. Types are optional, and checked when you write them.
+let scores: List = [90, 85, 72]
+print(scores[1])                         # 90
+
+# input() gives text; int() turns it into a number. Nothing converts silently.
+let age = int(input("Age? "))
+print("Next year you'll be {age + 1}")
+```
+
+The [examples](examples/) folder has a short program for each feature, with its output beside it. The full language is described in [the spec](docs/tide-language-spec.md).
+
+## Working on Tide
 
 Needs Node.js 24 or newer. With [nvm](https://github.com/nvm-sh/nvm), `nvm use` switches to the version this project develops on (from `.nvmrc`).
 
 ```sh
 npm install
 npm run build
-npm link                         # makes the `tide` command work anywhere
+npm link                         # makes your local `tide` command work anywhere
 tide run examples/hello.tide
-tide repl                        # try code line by line
 ```
 
 While developing, skip the build with `npm run dev -- run examples/hello.tide`.
+
+Install scripts of dependencies are turned off (`.npmrc`) as a security measure; nothing in this project needs them. See [docs/security.md](docs/security.md), and [SECURITY.md](SECURITY.md) to report a problem.
 
 | Command | What it does |
 | --- | --- |

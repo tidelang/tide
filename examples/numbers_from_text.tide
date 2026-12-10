@@ -1,0 +1,13 @@
+# input() always gives text. int() turns text into a whole number,
+# because Tide never converts types on its own ("5" + 1 is an error).
+
+let typed = "41"
+let age = int(typed)
+print(age + 1)
+
+# Spaces around the number are fine.
+print(int("  7  ") * 6)
+
+# int() also drops the part after a decimal point.
+print(int(9.99))
+print(int(-2.5))

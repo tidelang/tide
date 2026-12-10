@@ -1,0 +1,2 @@
+var score: Int = 0
+score = "ten"

@@ -7,6 +7,7 @@ When the spec (`docs/tide-language-spec.md`) is silent, the code picks the simpl
 | Key | Where | Decision | Why |
 | --- | --- | --- | --- |
 | `input-at-end` | `src/interpreter.ts` | `input()` after the input has ended is an error that stops the program | Settle in v0.2: make it an expected failure handled with `else err` (see "Waiting for v0.2" in `status.md`) |
+| `int-failure` | `src/interpreter.ts` | `int("abc")` stops the program with an error | Settle in v0.2: the spec's `int(text) else err` makes it an expected failure (see "Waiting for v0.2" in `status.md`) |
 | `top-level-return` | `src/parser.ts` | `return` outside a function is a parse error | Settle in v0.2: the tour uses `return` at the top level inside `else err` to stop the program (see "Waiting for v0.2" in `status.md`) |
 
 ## Other choices worth knowing (inside the spec, but not obvious)

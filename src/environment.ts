@@ -14,6 +14,7 @@
 // function made inside another call can keep using that call's variables
 // after the call has finished, because it still points at that scope.
 
+import type { TypeAnnotation } from "./ast.js";
 import type { Value } from "./values.js";
 
 /**
@@ -22,10 +23,14 @@ import type { Value } from "./values.js";
  */
 export type BindingKind = "let" | "var" | "parameter" | "loop variable" | "function";
 
-/** A variable: its current value, and how it was made. */
+/**
+ * A variable: its current value, how it was made, and its type annotation
+ * if it has one (`var count: Int = 0`), so later changes are checked too.
+ */
 export interface Binding {
   value: Value;
   kind: BindingKind;
+  type: TypeAnnotation | null;
 }
 
 export class Environment {
@@ -42,8 +47,8 @@ export class Environment {
     return this.vars.get(name);
   }
 
-  declare(name: string, value: Value, kind: BindingKind): void {
-    this.vars.set(name, { value, kind });
+  declare(name: string, value: Value, kind: BindingKind, type: TypeAnnotation | null = null): void {
+    this.vars.set(name, { value, kind, type });
   }
 
   /** Every visible name, for "Did you mean …?" suggestions. */

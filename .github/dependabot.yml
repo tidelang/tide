@@ -1,0 +1,27 @@
+# Dependabot opens pull requests to update dependencies and the pinned CI
+# actions. CI on each pull request shows whether the update is safe.
+#
+# cooldown: wait 7 days after a version is published before suggesting it.
+# Most malicious package versions are found and removed within days, so
+# this keeps them from ever reaching a pull request here.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dev-dependencies:
+        dependency-type: development
+    ignore:
+      # @types/node stays at the minimum supported Node (see CLAUDE.md "Node").
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

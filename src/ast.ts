@@ -129,11 +129,49 @@ export interface MemberExpr {
   nameSpan: Span;
 }
 
-/** `print(x)` or a method call like `items.add(4)` (callee is a MemberExpr). */
+/**
+ * `print(x)` or a method call like `items.add(4)` (callee is a MemberExpr).
+ * Values given in order are `args`; values given by name, like the
+ * `width: 800` in `resize(img, width: 800)`, are `named`.
+ */
 export interface CallExpr {
   kind: "Call";
   callee: Expr;
   args: Expr[];
+  named: NamedArg[];
+  span: Span;
+}
+
+/** `width: 800` in a call. */
+export interface NamedArg {
+  name: string;
+  value: Expr;
+  /** The whole `width: 800`. */
+  span: Span;
+}
+
+/**
+ * A type written after a name: the `Int` in `let count: Int = 0`. In v0.1
+ * it's checked while the program runs; the v0.3 type checker will read the
+ * same annotations before running anything.
+ */
+export interface TypeAnnotation {
+  name: TypeName;
+  span: Span;
+}
+
+/** The types a program can name in v0.1. */
+export type TypeName = "Int" | "Decimal" | "String" | "Bool" | "List" | "Function";
+
+/**
+ * One parameter of a function or arrow: `width`, `width: Int`,
+ * `width = 800` or `width: Int = 800`. A default is worked out again on
+ * every call that leaves the parameter out.
+ */
+export interface Param {
+  name: string;
+  type: TypeAnnotation | null;
+  default: Expr | null;
   span: Span;
 }
 
@@ -154,7 +192,7 @@ export interface IfExpr {
  */
 export interface ArrowExpr {
   kind: "Arrow";
-  params: string[];
+  params: Param[];
   body: Block;
   span: Span;
 }
@@ -172,7 +210,7 @@ export type Stmt = LetStmt | AssignStmt | ExprStmt | WhileStmt | RepeatStmt | Fo
 export interface FunctionStmt {
   kind: "Function";
   name: string;
-  params: string[];
+  params: Param[];
   body: Block;
   span: Span;
 }
@@ -184,11 +222,12 @@ export interface ReturnStmt {
   span: Span;
 }
 
-/** `let x = 1` (frozen) or `var x = 1` (can change). */
+/** `let x = 1` (frozen) or `var x: Int = 1` (can change; the type is optional). */
 export interface LetStmt {
   kind: "Let";
   name: string;
   mutable: boolean;
+  type: TypeAnnotation | null;
   value: Expr;
   span: Span;
 }

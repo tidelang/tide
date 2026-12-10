@@ -2,7 +2,7 @@
 // example file: the REPL's needs, input(), and edge cases.
 import { describe, expect, it } from "vitest";
 import { Interpreter, repr, run } from "../src/index.js";
-import { MAX_CALL_DEPTH } from "../src/interpreter.js";
+import { MAX_CALL_DEPTH, tooBigError } from "../src/interpreter.js";
 import { MemoryHost, runToText } from "./run.js";
 
 async function output(source: string): Promise<string> {
@@ -339,5 +339,202 @@ describe("functions and closures", () => {
   it("hints at calling a function used as a condition", async () => {
     expect(await output("ready() = true\nwhile ready { }")).toContain("call it with brackets: ready()");
     expect(await output("if [() => true][1] { }")).toContain("call it with brackets: f()");
+  });
+});
+
+describe("named arguments and default values", () => {
+  const resize = 'resize(img, width = 800, keep = true) = "{img} {width} {keep}"\n';
+
+  it("fills parameters in order, then by name, then from defaults", async () => {
+    expect(await output(resize + 'print(resize("a"))')).toBe("a 800 true\n");
+    expect(await output(resize + 'print(resize("a", 5))')).toBe("a 5 true\n");
+    expect(await output(resize + 'print(resize("a", keep: false))')).toBe("a 800 false\n");
+    expect(await output(resize + 'print(resize(keep: false, img: "b", width: 1))')).toBe("b 1 false\n");
+  });
+
+  it("works out a default on every call, after the parameters before it", async () => {
+    expect(await output("area(w, h = w) = w * h\nprint(area(3))\nprint(area(3, 2))")).toBe("9\n6\n");
+    // A fresh default each call: changing one call's list never reaches the next.
+    const fresh = "grow(items = []) {\n  var mine = items\n  mine.add(1)\n  mine\n}\nprint(grow())\nprint(grow())";
+    expect(await output(fresh)).toBe("[1]\n[1]\n");
+    // Defaults only run when they're needed.
+    const noisy = 'loud() {\n  print("ran")\n  1\n}\nf(a = loud()) = a\nprint(f(2))';
+    expect(await output(noisy)).toBe("2\n");
+  });
+
+  it("works with arrows and with functions stored in variables", async () => {
+    expect(await output("let f = (a, b = 10) => a + b\nprint(f(1))\nprint(f(b: 2, a: 1))")).toBe("11\n3\n");
+  });
+
+  it("explains values that don't match the parameters", async () => {
+    const unknown = await output(resize + 'resize("a", widht: 1)');
+    expect(unknown).toContain("'resize' has no parameter named 'widht'.");
+    expect(unknown).toContain("Did you mean 'width'?");
+    expect(await output("f(a) = a\nf(zzz: 1)")).toContain("Hint: Its parameters: (a)");
+    expect(await output("f(a) = a\nf(1, a: 2)")).toContain("'a' is given twice: once in order and once by name.");
+    const missing = await output(resize + "resize(width: 1)");
+    expect(missing).toContain("'resize' is missing a value for 'img'.");
+    expect(missing).toContain("Hint: It needs: resize(img, width = …, keep = …)");
+  });
+
+  it("says how many values a function with defaults takes", async () => {
+    expect(await output(resize + "resize()")).toContain("'resize' takes 1 to 3 values, but got 0.");
+    expect(await output("f(a, b = 1) = a\nf(1, 2, 3)")).toContain("'f' takes 1 or 2 values, but got 3.");
+    expect(await output("f(a = 1) = a\nf(1, 2)")).toContain("'f' takes up to 1 value, but got 2.");
+  });
+
+  it("lets built-ins and methods take values by name", async () => {
+    expect(await output("print(value: 5)")).toBe("5\n");
+    expect(await output('print(int(value: "7"))')).toBe("7\n");
+    const host = new MemoryHost(["Ana"]);
+    await run('print(input(prompt: "Name? "))', { host });
+    expect(host.prompts).toEqual(["Name? "]);
+    expect(await output("var items = []\nitems.add(item: 2)\nprint(items)")).toBe("[2]\n");
+    const wrong = await output("print(text: 1)");
+    expect(wrong).toContain("print has no parameter named 'text'.");
+    expect(wrong).toContain("Hint: Its parameters: (value)");
+    expect(await output('print("a", value: 1)')).toContain("'value' is given twice");
+  });
+});
+
+describe("type annotations", () => {
+  it("accepts values of the right type", async () => {
+    const source = [
+      "let a: Int = 1",
+      "let b: Decimal = 1.5",
+      'let c: String = "hi"',
+      "let d: Bool = true",
+      "let e: List = [1]",
+      "let f: Function = x => x",
+      "print([a, b, c, d, e, f(1)])",
+    ].join("\n");
+    expect(await output(source)).toBe('[1, 1.5, "hi", true, [1], 1]\n');
+  });
+
+  it("lets a Decimal annotation take an Int, which stays an Int", async () => {
+    expect(await output("let price: Decimal = 5\nprint(price)")).toBe("5\n");
+    expect(await output("half(n: Decimal) = n / 2\nprint(half(3))")).toBe("1.5\n");
+  });
+
+  it("stops at a value of the wrong type, pointing at the value", async () => {
+    const wrong = await output('let n: Int = "5"');
+    expect(wrong).toContain("'n' should be an Int, but this is a String (\"5\").");
+    expect(wrong).toContain("Hint: To turn text into a whole number, use int: int(…)");
+    expect(wrong).toContain('  1 | let n: Int = "5"\n    |              ^^^');
+    expect(await output("let s: String = 5")).toContain('To put a value inside text, use interpolation: "{…}"');
+    const noHint = await output("let b: Bool = 1");
+    expect(noHint).toContain("'b' should be a Bool, but this is an Int (1).");
+    expect(noHint).not.toContain("Hint:");
+    expect(await output("let d: Decimal = none")).toContain("'d' should be a Decimal, but this is none.");
+  });
+
+  it("checks every change to a var with a type", async () => {
+    expect(await output("var count: Int = 0\ncount = count + 1\nprint(count)")).toBe("1\n");
+    expect(await output('var count: Int = 0\ncount = "many"')).toContain("'count' should be an Int");
+    // Without a type, a var can hold anything, as before.
+    expect(await output('var x = 0\nx = "many"\nprint(x)')).toBe("many\n");
+  });
+
+  it("checks parameters, including values given by name and defaults", async () => {
+    const add = "add(a: Int, b: Int) = a + b\n";
+    expect(await output(add + "print(add(2, 3))")).toBe("5\n");
+    const positional = await output(add + 'add(1, "2")');
+    expect(positional).toContain("'b' should be an Int, but this is a String (\"2\").");
+    expect(positional).toContain('add(1, "2")\n    |        ^^^');
+    const named = await output(add + "add(1, b: true)");
+    expect(named).toContain("'b' should be an Int, but this is a Bool (true).");
+    expect(named).toContain("add(1, b: true)\n    |           ^^^^");
+    const fallback = await output('f(a: Int = "x") = a\nf()');
+    expect(fallback).toContain("'a' should be an Int");
+    expect(fallback).toContain('f(a: Int = "x") = a\n    |            ^^^');
+    expect(await output("let f = (x: List) => x\nf(1)")).toContain("'x' should be a List, but this is an Int (1).");
+    expect(await output("f(a: Int) = a\nf(1.5)")).toContain("Hint: It needs");
+  });
+
+  it("shows types in the hint about how to call a function", async () => {
+    expect(await output("f(a: Int, b = 1) = a\nf()")).toContain("Hint: It needs: f(a: Int, b = …)");
+  });
+});
+
+describe("int()", () => {
+  it("turns text into a whole number", async () => {
+    expect(await output('print(int("42") + 1)')).toBe("43\n");
+    expect(await output('print(int(" -7 "))')).toBe("-7\n");
+    expect(await output('print(int("+3"))')).toBe("3\n");
+    expect(await output('print(int("1_000"))')).toBe("1000\n");
+    expect(await output('print(int("99999999999999999999999"))')).toBe("99999999999999999999999\n");
+  });
+
+  it("drops the decimals of a Decimal and keeps an Int", async () => {
+    expect(await output("print(int(4.9))")).toBe("4\n");
+    expect(await output("print(int(-4.9))")).toBe("-4\n");
+    expect(await output("print(int(-0.5))")).toBe("0\n");
+    expect(await output("print(int(7))")).toBe("7\n");
+  });
+
+  it("explains text and values it can't turn into a whole number", async () => {
+    const decimalText = await output('int("4.5")');
+    expect(decimalText).toContain('int can\'t turn "4.5" into a whole number.');
+    expect(decimalText).toContain("Whole numbers have no decimal point.");
+    for (const text of ['"abc"', '""', '"1,000"', '"1__0"', '"4."']) {
+      expect(await output(`int(${text})`), text).toContain(
+        'Only digits can be turned into a whole number, like int("42").',
+      );
+    }
+    const bool = await output("int(true)");
+    expect(bool).toContain("int can't turn a Bool (true) into a whole number.");
+    expect(bool).toContain('It takes text like "42" or a number like 4.5.');
+    expect(await output("int()")).toContain("int takes one value, but got 0.");
+    expect(await output("int(1, 2)")).toContain("int takes one value, but got 2.");
+  });
+});
+
+describe("names JavaScript objects have built in", () => {
+  // Tide looks names up in Maps, never in plain objects, which would also
+  // answer to `constructor`, `toString` and `__proto__` (an Internal error
+  // or a strange value instead of a friendly message).
+  it("treats them like any other unknown name", async () => {
+    expect(await output("toString()")).toContain("Unknown function 'toString'.");
+    expect(await output("constructor(1)")).toContain("Unknown function 'constructor'.");
+    expect(await output("print(hasOwnProperty)")).toContain("Unknown name 'hasOwnProperty'.");
+    expect(await output("print([1].constructor)")).toContain("Unknown property 'constructor' on a List.");
+    expect(await output('print("a".__proto__)')).toContain("Unknown property '__proto__' on a String.");
+    expect(await output("[1].toString()")).toContain("Unknown method 'toString' on a List.");
+    expect(await output("let x: Constructor = 1")).toContain(
+      "Hint: Types you can use: Int, Decimal, String, Bool, List, Function.",
+    );
+  });
+
+  it("lets a program use them as its own names", async () => {
+    expect(await output("constructor(x) = x * 2\nprint(constructor(4))")).toBe("8\n");
+    expect(await output("let toString = 1\nprint(toString)")).toBe("1\n");
+  });
+});
+
+describe("programs that ask for more than the computer can give", () => {
+  it("reports JavaScript running out of stack as a friendly error at the statement", async () => {
+    // Really overflowing the stack (a list nested about 10,000 deep, say)
+    // takes seconds, so a host whose print overflows stands in for it.
+    class OverflowingHost extends MemoryHost {
+      print(): void {
+        throw new RangeError("Maximum call stack size exceeded");
+      }
+    }
+    const result = await run('let a = 1\nif true {\n  print("deep")\n}', { host: new OverflowingHost() });
+    expect(result.ok).toBe(false);
+    const message = result.ok ? "" : result.message;
+    expect(message).toContain("Error on line 3, column 3");
+    expect(message).toContain("This goes too deep for Tide to follow.");
+    expect(message).toContain("like a list inside a list inside a list");
+  });
+
+  it("turns JavaScript's size limits into friendly errors, and passes other RangeErrors on", () => {
+    const span = { line: 2, column: 1, length: 5 };
+    const number = tooBigError(new RangeError("Maximum BigInt size exceeded"), span);
+    expect(number).toMatchObject({ message: "This number is too big for Tide to work with.", span });
+    const text = tooBigError(new RangeError("Invalid string length"), span);
+    expect(text).toMatchObject({ message: "This text is too long for Tide to work with.", span });
+    const other = new RangeError("Something else");
+    expect(tooBigError(other, span)).toBe(other);
   });
 });

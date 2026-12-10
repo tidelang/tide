@@ -4,6 +4,15 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- Code containing hidden Unicode direction characters (used in "Trojan Source" attacks) is refused with a friendly error.
+- The npm package is smaller: no source maps, and every build starts from an empty `dist/`.
+- Security guardrails: CI actions pinned to commits, install scripts turned off (`.npmrc`), registry signatures checked in CI, Dependabot with a 7-day cooldown, `SECURITY.md`, and `tests/security.test.ts` to keep them in place. See `docs/security.md`.
+- Named arguments: `resize(img, width: 800)`. Values given by name come after those given in order, in any order, for functions, arrows, built-ins and methods.
+- Default values: `resize(img, width = 800)` makes `width` optional; a default is worked out on each call and can use earlier parameters.
+- Type annotations, checked while the program runs: `var count: Int = 0` (later changes are checked too), `add(a: Int, b: Int) = a + b`, `(x: Int) => …`. A `Decimal` annotation also accepts an Int.
+- `int(value)` turns text like `"42"` or a Decimal (dropping the decimals) into an Int.
+- Names that JavaScript objects have built in (`constructor`, `toString`, `__proto__`) work like any other name instead of crashing or giving strange values.
+- Code nested more than 200 levels deep, more than 200 operators in a row, values nested thousands deep, and numbers or text too big for memory now stop with a friendly error instead of "Internal error in Tide".
 - Decimals keep their decimal places: `4.50 + 4.50` prints `9.00`, `1.5 * 1.25` is `1.875`, `9.00 / 2` is `4.50`, and `2 * 1.5` is now `3.0` (it printed `3`). Places only change how a number looks: `9.00 == 9`.
 - Ranges work outside `for` loops as Lists: `let r = 1 to 5` is `[1, 2, 3, 4, 5]`. A range made into a List can have at most 1,000,000 numbers; `for` loops have no limit.
 - The spec now covers 22 choices that were open spec gaps (number rules, equality and ordering, printing, names, closures, what can't change). Two remain for v0.2: top-level `return` and `input()` at the end of input.

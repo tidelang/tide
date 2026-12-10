@@ -210,4 +210,28 @@ describe("lexer", () => {
       expect(() => tokenize(source), example).not.toThrow();
     }
   });
+  it("stops strings nested too deeply inside each other's {…}", () => {
+    let source = "1";
+    for (let i = 0; i < 200; i++) source = `"{${source}}"`;
+    expect(() => tokenize(source)).not.toThrow();
+    const error = lexError(`"{${source}}"`);
+    expect(error.message).toBe("This string is nested too deeply (more than 200 strings inside each other's {…}).");
+    expect(error.hint).toBe("Split it into steps, giving each part a name: let part = …");
+  });
+  it("refuses hidden characters that change how code is shown", () => {
+    // U+202E is "right-to-left override": "# \u202E } ;" could display as a
+    // harmless comment while hiding what really follows it.
+    const error = lexError('let a = 1\nprint("ok") # \u202E sneaky');
+    expect(error.message).toBe(
+      "This code has a hidden character (U+202E) that can make it look different from what it does.",
+    );
+    expect(error.span).toEqual({ line: 2, column: 15, length: 1 });
+    expect(error.hint).toBe("Delete it. If the code was copied from somewhere, check what it really says.");
+    for (const code of [0x202a, 0x202b, 0x202c, 0x202d, 0x2066, 0x2067, 0x2068, 0x2069]) {
+      const hidden = String.fromCharCode(code);
+      expect(lexError(`"a${hidden}b"`).message, code.toString(16)).toContain("hidden character");
+    }
+    // Other non-ASCII text is fine in strings and comments.
+    expect(() => tokenize('print("héllo 👋🏽 שלום") # café')).not.toThrow();
+  });
 });

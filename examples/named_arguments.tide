@@ -1,0 +1,21 @@
+# Named arguments say what each value means, so calls explain themselves.
+
+# Parameters can have a default value, used when a call leaves them out.
+describe_pizza(size, cheese = "mozzarella", slices = 8) {
+  "A {size} pizza with {cheese}, cut into {slices} slices"
+}
+
+print(describe_pizza("large"))
+print(describe_pizza("small", slices: 4))
+
+# Named values can come in any order, after the ones given in order.
+print(describe_pizza("medium", slices: 6, cheese: "cheddar"))
+print(describe_pizza(size: "huge", cheese: "feta"))
+
+# A default can use the parameters before it.
+rectangle_area(width, height = width) = width * height
+print(rectangle_area(4))
+print(rectangle_area(4, height: 2))
+
+# Built-ins take names too.
+print(value: "Done!")

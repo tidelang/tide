@@ -1,6 +1,8 @@
 {
   // `npm run build`: compiles only the code that ships (src, hosts, cli) to dist/.
+  // No source maps: they would point at .ts files the npm package doesn't
+  // include. Debugging runs the sources directly (see .vscode/launch.json).
   "extends": "./tsconfig.json",
-  "compilerOptions": { "noEmit": false },
+  "compilerOptions": { "noEmit": false, "sourceMap": false },
   "include": ["src", "hosts", "cli"]
 }

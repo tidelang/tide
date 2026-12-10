@@ -13,8 +13,8 @@
 // the call structure with no tables needed.
 
 import type * as ast from "./ast.js";
-import { TideError, type Span } from "./errors.js";
-import { tokenize, type Token } from "./lexer.js";
+import { TideError, didYouMean, type Span } from "./errors.js";
+import { MAX_NESTING, tokenize, type Token } from "./lexer.js";
 
 /** Convenience: source text → syntax tree. */
 export function parseSource(source: string): ast.Program {
@@ -36,13 +36,38 @@ const NOT_YET: Record<string, string> = {
 
 const COMPARISONS = new Set(["==", "!=", "<", "<=", ">", ">="]);
 
+/** The types a program can write after a `:`. */
+const TYPE_NAMES: readonly ast.TypeName[] = ["Int", "Decimal", "String", "Bool", "List", "Function"];
+
+/**
+ * Type names from other languages, and what Tide calls them. A Map, so a
+ * name like `constructor` isn't found among a plain object's inherited ones.
+ */
+const OTHER_TYPE_WORDS = new Map<string, ast.TypeName>([
+  ["int", "Int"],
+  ["integer", "Int"],
+  ["float", "Decimal"],
+  ["double", "Decimal"],
+  ["number", "Decimal"],
+  ["str", "String"],
+  ["string", "String"],
+  ["bool", "Bool"],
+  ["boolean", "Bool"],
+  ["list", "List"],
+  ["array", "List"],
+]);
+
 class Parser {
   private readonly tokens: Token[];
   private pos = 0;
   /** How many function bodies we're inside, so `return` outside one is caught early. */
   private functionDepth = 0;
 
-  constructor(tokens: Token[]) {
+  /** `nesting` starts above 0 for the code inside a string's `{…}`, which is parsed separately. */
+  constructor(
+    tokens: Token[],
+    private nesting = 0,
+  ) {
     // Doc comments matter to future tools (generated docs, `tide explain`),
     // not to running code, so the parser simply skips them.
     this.tokens = tokens.filter((t) => t.kind !== "doc");
@@ -97,23 +122,23 @@ class Parser {
       );
     }
 
+    // A function definition starts out looking exactly like a call:
+    // `add(a, b)`. Only the `=` or `{` after the `)` shows it's a definition,
+    // so look ahead for it before reading anything. (The spec guarantees a
+    // call never has a block after it, which keeps this safe.)
+    const afterParams = this.definitionFollows();
+    if (afterParams) return this.parseFunction(afterParams.text === "{");
+
     // Anything else starts with an expression. If an `=` follows, it was
     // the left side of an assignment.
     const expr = this.parseExpression();
 
-    // A function definition starts out looking exactly like a call:
-    // `add(a, b)`. Only the `=` or `{` after it shows it's a definition, so
-    // the parser reads a call first and then reinterprets it. (The spec
-    // guarantees a call never has a block after it, which keeps this safe.)
-    if (expr.kind === "Call" && (this.checkOp("=") || this.checkOp("{"))) {
-      if (expr.callee.kind === "Name") return this.parseFunction(expr.callee, expr.args);
-      if (this.checkOp("{")) {
-        throw this.error(
-          this.current(),
-          "A call can't have a block after it.",
-          "To define a function, start with its name: greet(name) { … }",
-        );
-      }
+    if (expr.kind === "Call" && this.checkOp("{")) {
+      throw this.error(
+        this.current(),
+        "A call can't have a block after it.",
+        "To define a function, start with its name: greet(name) { … }",
+      );
     }
 
     if (this.checkOp("=")) {
@@ -131,13 +156,7 @@ class Parser {
   private parseLet(): ast.LetStmt {
     const keyword = this.advance();
     const name = this.expectName("a name", keyword.text === "let" ? "let max = 10" : "var count = 0");
-    if (this.checkOp(":")) {
-      throw this.error(
-        this.current(),
-        "Type annotations aren't supported yet.",
-        `Leave the type off for now: ${keyword.text} ${name.text} = …`,
-      );
-    }
+    const type = this.checkOp(":") ? this.parseType() : null;
     if (!this.checkOp("=")) {
       throw this.error(
         this.current(),
@@ -151,6 +170,7 @@ class Parser {
       kind: "Let",
       name: name.text,
       mutable: keyword.text === "var",
+      type,
       value,
       span: join(spanOf(keyword), value.span),
     };
@@ -187,28 +207,112 @@ class Parser {
     return { kind: "For", item: item.text, position, iterable, body, span: join(spanOf(keyword), body.span) };
   }
 
-  /** `add(a, b) = a + b` or `greet(name) { … }`, after the `add(a, b)` part was read as a call. */
-  private parseFunction(name: ast.NameExpr, args: ast.Expr[]): ast.FunctionStmt {
-    const usesBlock = this.checkOp("{");
-    const params: string[] = [];
-    for (const arg of args) {
-      if (arg.kind !== "Name") {
-        const shape = usesBlock ? `${name.name}(x) { … }` : `${name.name}(x) = …`;
-        throw new TideError(
-          "A function's parameters must be names.",
-          arg.span,
-          (usesBlock ? "A call can't have a block after it." : "To compare two values, use ==.") +
-            ` To define a function, list names: ${shape}`,
-        );
-      }
-      this.addParam(params, arg.name, arg.span);
-    }
+  /**
+   * If a function definition starts here (`name(…) =` or `name(…) {`),
+   * returns the `=` or `{` after its `)`, without moving.
+   */
+  private definitionFollows(): Token | null {
+    if (!this.check("name") || !this.isOpAt(this.pos + 1, "(")) return null;
+    const after = this.tokenAfterParens(this.pos + 1);
+    return isOpToken(after, "=", "{") ? after : null;
+  }
+
+  /** `add(a, b) = a + b` or `greet(name) { … }`. */
+  private parseFunction(usesBlock: boolean): ast.FunctionStmt {
+    const name = this.advance();
+    this.advance(); // the (
+    const params = this.parseParams((token) => {
+      // `square(5) = 25` or `print("hi") { }`: probably not meant as a definition.
+      const shape = usesBlock ? `${name.text}(x) { … }` : `${name.text}(x) = …`;
+      return this.error(
+        token,
+        "A function's parameters must be names.",
+        (usesBlock ? "A call can't have a block after it." : "To compare two values, use ==.") +
+          ` To define a function, list names: ${shape}`,
+      );
+    });
     const body = this.inFunction(() => {
       if (usesBlock) return this.parseBlock("function");
       this.advance(); // the =
       return this.expressionBody();
     });
-    return { kind: "Function", name: name.name, params, body, span: join(name.span, body.span) };
+    return { kind: "Function", name: name.text, params, body, span: join(spanOf(name), body.span) };
+  }
+
+  /**
+   * The parameters of a function or arrow, after its `(` and up to and
+   * including its `)`: `(a, b: Int, c = 1)`. `notAName` makes the error for
+   * something that isn't a name, since the best hint depends on what's
+   * being defined.
+   */
+  private parseParams(notAName: (token: Token) => TideError): ast.Param[] {
+    const params: ast.Param[] = [];
+    while (!this.checkOp(")")) {
+      const token = this.current();
+      this.rejectKeyword(token);
+      if (token.kind !== "name") throw notAName(token);
+      const name = this.advance();
+      const type = this.checkOp(":") ? this.parseType() : null;
+      let fallback: ast.Expr | null = null;
+      if (this.checkOp("=")) {
+        this.advance();
+        fallback = this.parseExpression();
+      } else if (params.some((p) => p.default !== null)) {
+        // Values given in order fill parameters from the left, so a
+        // parameter without a default after one with a default could never
+        // be skipped. Python and Kotlin have the same rule.
+        throw this.error(
+          name,
+          `'${name.text}' needs a default value, because a parameter before it has one.`,
+          "Put the parameters with defaults last, like: resize(image, width = 800)",
+        );
+      }
+      if (params.some((p) => p.name === name.text)) {
+        throw this.error(
+          name,
+          `'${name.text}' is already a parameter of this function.`,
+          "Give each parameter its own name.",
+        );
+      }
+      const end = fallback?.span ?? type?.span ?? spanOf(name);
+      params.push({ name: name.text, type, default: fallback, span: join(spanOf(name), end) });
+      this.commaOr(")", "parameter");
+    }
+    this.advance(); // the )
+    return params;
+  }
+
+  /**
+   * A type after a `:`, like the `Int` in `let count: Int = 0`. Only the
+   * built-in type names exist in v0.1, so anything else is caught here,
+   * before the program runs.
+   */
+  private parseType(): ast.TypeAnnotation {
+    this.advance(); // the :
+    const token = this.current();
+    const known = `Types you can use: ${TYPE_NAMES.join(", ")}.`;
+    if (token.kind !== "name") throw this.error(token, "Expected a type after the colon.", known);
+    this.advance();
+    const name = TYPE_NAMES.find((t) => t === token.text);
+    if (!name) {
+      const other = OTHER_TYPE_WORDS.get(token.text.toLowerCase());
+      throw this.error(
+        token,
+        `Unknown type '${token.text}'.`,
+        other ? `Tide calls it ${other}.` : (didYouMean(token.text, TYPE_NAMES) ?? known),
+      );
+    }
+    if (this.checkOp("?")) {
+      throw this.error(this.current(), "Optional types like Int? are planned for v0.2.", `Write just ${name} for now.`);
+    }
+    if (this.checkOp("[")) {
+      throw this.error(
+        this.current(),
+        "Types for the items in a list aren't supported yet.",
+        `Write just ${name} for now.`,
+      );
+    }
+    return { name, span: spanOf(token) };
   }
 
   private parseReturn(): ast.ReturnStmt {
@@ -233,6 +337,10 @@ class Parser {
 
   /** `{ statements }`. `owner` names what the block belongs to, for error messages. */
   private parseBlock(owner: string): ast.Block {
+    return this.nested(() => this.parseBlockInside(owner));
+  }
+
+  private parseBlockInside(owner: string): ast.Block {
     if (!this.checkOp("{")) {
       const token = this.current();
       let hint = `Write: ${owner} … { … }`;
@@ -269,8 +377,41 @@ class Parser {
 
   private parseExpression(): ast.Expr {
     // Arrows are the loosest of all: in `x => x + 1` the body is all of `x + 1`.
-    if (this.isArrowStart()) return this.parseArrow();
-    return this.parseOr();
+    return this.nested(() => (this.isArrowStart() ? this.parseArrow() : this.parseOr()));
+  }
+
+  /**
+   * Counts one more operator in a row, like the next `+` in `1 + 2 + 3`.
+   * A long chain makes a deep tree (`(1 + 2) + 3` …), and running a tree
+   * thousands deep would overflow JavaScript's stack, so chains stop at
+   * MAX_NESTING too.
+   */
+  private link(count: number): number {
+    if (count >= MAX_NESTING) {
+      throw this.error(
+        this.current(),
+        `This expression is too long (more than ${MAX_NESTING} operators in a row).`,
+        "Split it into steps, giving each part a name: let part = …",
+      );
+    }
+    return count + 1;
+  }
+
+  /** Parses one level deeper, stopping with a friendly error past MAX_NESTING. */
+  private nested<T>(parse: () => T): T {
+    this.nesting++;
+    try {
+      if (this.nesting > MAX_NESTING) {
+        throw this.error(
+          this.current(),
+          `This code is nested too deeply (more than ${MAX_NESTING} levels of brackets, blocks, - or not).`,
+          "Split it into steps, giving each part a name: let part = …",
+        );
+      }
+      return parse();
+    } finally {
+      this.nesting--;
+    }
   }
 
   /**
@@ -283,34 +424,37 @@ class Parser {
   private isArrowStart(): boolean {
     if (this.check("name")) return this.isOpAt(this.pos + 1, "=>");
     if (!this.checkOp("(")) return false;
+    return isOpToken(this.tokenAfterParens(this.pos), "=>");
+  }
+
+  /**
+   * The token right after the `)` that closes the `(` at `open`, or null if
+   * it's never closed (then the normal "never closed" error happens later).
+   */
+  private tokenAfterParens(open: number): Token | null {
     let depth = 0;
-    for (let i = this.pos; i < this.tokens.length; i++) {
+    for (let i = open; i < this.tokens.length; i++) {
       const token = this.tokens[i];
       if (token.kind !== "op") continue;
       if (token.text === "(") depth++;
-      if (token.text === ")" && --depth === 0) return this.isOpAt(i + 1, "=>");
+      // The last token is always eof, so there's always a token after a ).
+      if (token.text === ")" && --depth === 0) return this.tokens[i + 1];
     }
-    return false; // an unclosed (: let the normal error for it happen
+    return null;
   }
 
   /** `x => x * 2`, `(a, b) => a + b` or `() => { … }`. */
   private parseArrow(): ast.ArrowExpr {
     const start = this.current();
-    const params: string[] = [];
+    let params: ast.Param[];
     if (start.kind === "name") {
-      params.push(this.advance().text);
+      this.advance();
+      params = [{ name: start.text, type: null, default: null, span: spanOf(start) }];
     } else {
       this.advance(); // the (
-      while (!this.checkOp(")")) {
-        const name = this.expectName("a parameter name", "(a, b) => a + b");
-        this.addParam(params, name.text, spanOf(name));
-        if (this.checkOp(",")) {
-          this.advance();
-        } else if (!this.checkOp(")")) {
-          throw this.error(this.current(), "Expected a comma or ) after this parameter.");
-        }
-      }
-      this.advance(); // the )
+      params = this.parseParams((token) =>
+        this.error(token, "Expected a parameter name.", "For example: (a, b) => a + b"),
+      );
     }
     this.advance(); // the =>
     // `x => { … }` is allowed too, for arrows that need several lines.
@@ -334,20 +478,11 @@ class Parser {
     }
   }
 
-  private addParam(params: string[], name: string, span: Span): void {
-    if (params.includes(name)) {
-      throw new TideError(
-        `'${name}' is already a parameter of this function.`,
-        span,
-        "Give each parameter its own name.",
-      );
-    }
-    params.push(name);
-  }
-
   private parseOr(): ast.Expr {
     let left = this.parseAnd();
+    let links = 0;
     while (this.checkKeyword("or")) {
+      links = this.link(links);
       const op = this.advance();
       const right = this.parseAnd();
       left = binary("or", left, right, op);
@@ -357,7 +492,9 @@ class Parser {
 
   private parseAnd(): ast.Expr {
     let left = this.parseNot();
+    let links = 0;
     while (this.checkKeyword("and")) {
+      links = this.link(links);
       const op = this.advance();
       const right = this.parseNot();
       left = binary("and", left, right, op);
@@ -369,7 +506,7 @@ class Parser {
   private parseNot(): ast.Expr {
     if (this.checkKeyword("not")) {
       const op = this.advance();
-      const operand = this.parseNot();
+      const operand = this.nested(() => this.parseNot());
       return { kind: "Unary", op: "not", operand, span: join(spanOf(op), operand.span) };
     }
     return this.parseComparison();
@@ -398,7 +535,9 @@ class Parser {
 
   private parseAdditive(): ast.Expr {
     let left = this.parseMultiplicative();
+    let links = 0;
     while (this.checkOp("+") || this.checkOp("-")) {
+      links = this.link(links);
       const op = this.advance();
       const right = this.parseMultiplicative();
       left = binary(op.text as ast.BinaryOp, left, right, op);
@@ -408,7 +547,9 @@ class Parser {
 
   private parseMultiplicative(): ast.Expr {
     let left = this.parseUnary();
+    let links = 0;
     while (this.checkOp("*") || this.checkOp("/") || this.checkOp("//") || this.checkOp("%")) {
+      links = this.link(links);
       const op = this.advance();
       const right = this.parseUnary();
       left = binary(op.text as ast.BinaryOp, left, right, op);
@@ -419,7 +560,7 @@ class Parser {
   private parseUnary(): ast.Expr {
     if (this.checkOp("-")) {
       const op = this.advance();
-      const operand = this.parseUnary();
+      const operand = this.nested(() => this.parseUnary());
       return { kind: "Unary", op: "-", operand, span: join(spanOf(op), operand.span) };
     }
     return this.parsePostfix();
@@ -428,12 +569,14 @@ class Parser {
   /** Calls `f(x)`, indexes `xs[1]` and properties `xs.length`, in any order. */
   private parsePostfix(): ast.Expr {
     let expr = this.parsePrimary();
+    let links = 0;
     while (true) {
+      if (this.checkOp("(") || this.checkOp("[") || this.checkOp(".")) links = this.link(links);
       if (this.checkOp("(")) {
         this.advance();
-        const args = this.parseCommaList(")", "argument");
+        const { args, named } = this.parseCallArgs();
         const close = this.advance();
-        expr = { kind: "Call", callee: expr, args, span: join(expr.span, spanOf(close)) };
+        expr = { kind: "Call", callee: expr, args, named, span: join(expr.span, spanOf(close)) };
       } else if (this.checkOp("[")) {
         this.advance();
         const index = this.parseExpression();
@@ -537,40 +680,73 @@ class Parser {
         'Maps like ["Sam": 30] are coming in a later version.',
       );
     }
-    const items = this.parseCommaList("]", "item");
-    const close = this.advance();
-    return { kind: "List", items, span: join(spanOf(open), spanOf(close)) };
-  }
-
-  /**
-   * Items separated by commas up to a closing bracket, which is left for the
-   * caller. Trailing commas are fine: `[a, b, c,]`.
-   */
-  private parseCommaList(close: string, what: string): ast.Expr[] {
     const items: ast.Expr[] = [];
-    while (!this.checkOp(close)) {
+    while (!this.checkOp("]")) {
       items.push(this.parseExpression());
-      if (this.checkOp(":") && close === "]") {
+      if (this.checkOp(":")) {
         throw this.error(
           this.current(),
           "Maps aren't supported yet.",
           'Maps like ["Sam": 30] are coming in a later version.',
         );
       }
-      if (this.checkOp(":")) {
-        throw this.error(
-          this.current(),
-          "Named arguments and type annotations aren't supported yet.",
-          "Pass values in order for now: resize(img, 800) rather than resize(img, width: 800).",
-        );
-      }
-      if (this.checkOp(",")) {
-        this.advance();
-      } else if (!this.checkOp(close)) {
-        throw this.error(this.current(), `Expected a comma or ${close} after this ${what}.`);
-      }
+      this.commaOr("]", "item");
     }
-    return items;
+    const close = this.advance();
+    return { kind: "List", items, span: join(spanOf(open), spanOf(close)) };
+  }
+
+  /**
+   * The values in a call, up to its `)` (left for the caller): first any
+   * given in order, then any given by name, `resize(img, width: 800)`.
+   * Trailing commas are fine.
+   */
+  private parseCallArgs(): { args: ast.Expr[]; named: ast.NamedArg[] } {
+    const args: ast.Expr[] = [];
+    const named: ast.NamedArg[] = [];
+    while (!this.checkOp(")")) {
+      if (this.check("name") && this.isOpAt(this.pos + 1, ":")) {
+        const name = this.advance();
+        this.advance(); // the :
+        const value = this.parseExpression();
+        if (named.some((arg) => arg.name === name.text)) {
+          throw this.error(name, `'${name.text}' is given twice.`, "Give each named value once.");
+        }
+        named.push({ name: name.text, value, span: join(spanOf(name), value.span) });
+      } else {
+        const value = this.parseExpression();
+        if (named.length > 0) {
+          // Once names start, a value without one has no clear place.
+          throw new TideError(
+            "Values given in order must come before named ones.",
+            value.span,
+            "For example: resize(img, width: 800)",
+          );
+        }
+        if (this.checkOp("=") && value.kind === "Name") {
+          throw this.error(this.current(), "Named values in a call use a colon.", `Write: ${value.name}: …`);
+        }
+        if (this.checkOp(":")) {
+          throw this.error(
+            this.current(),
+            "Only a name can come before : in a call.",
+            "For example: resize(img, width: 800)",
+          );
+        }
+        args.push(value);
+      }
+      this.commaOr(")", "argument");
+    }
+    return { args, named };
+  }
+
+  /** After an item in brackets: a comma, or the closing bracket (left for the caller). */
+  private commaOr(close: string, what: string): void {
+    if (this.checkOp(",")) {
+      this.advance();
+    } else if (!this.checkOp(close)) {
+      throw this.error(this.current(), `Expected a comma or ${close} after this ${what}.`);
+    }
   }
 
   /** Each `{…}` part of a string has its own tokens; parse them with a fresh parser. */
@@ -579,7 +755,7 @@ class Parser {
       if (part.kind === "text") return part.text;
       const last = part.tokens[part.tokens.length - 1];
       const eof: Token = { kind: "eof", text: "}", line: last.line, column: last.column + last.length, length: 1 };
-      return new Parser([...part.tokens, eof]).parseInterpolation();
+      return new Parser([...part.tokens, eof], this.nesting).parseInterpolation();
     });
   }
 
@@ -628,10 +804,14 @@ class Parser {
   private expectName(what: string, example: string): Token {
     const token = this.current();
     if (token.kind === "name") return this.advance();
+    this.rejectKeyword(token);
+    throw this.error(token, `Expected ${what}.`, `For example: ${example}`);
+  }
+
+  private rejectKeyword(token: Token): void {
     if (token.kind === "keyword") {
       throw this.error(token, `'${token.text}' is a keyword, so it can't be used as a name.`, "Pick a different name.");
     }
-    throw this.error(token, `Expected ${what}.`, `For example: ${example}`);
   }
 
   private error(token: Token, message: string, hint?: string): TideError {
@@ -656,6 +836,11 @@ function join(a: Span, b: Span): Span {
     return { line: a.line, column: a.column, length: Number.MAX_SAFE_INTEGER };
   }
   return { line: a.line, column: a.column, length: b.column + b.length - a.column };
+}
+
+/** Whether a token (if there is one) is one of these operators. */
+function isOpToken(token: Token | null, ...texts: string[]): boolean {
+  return token !== null && token.kind === "op" && texts.includes(token.text);
 }
 
 function binary(op: ast.BinaryOp, left: ast.Expr, right: ast.Expr, opToken: Token): ast.BinaryExpr {

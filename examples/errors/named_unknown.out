@@ -1,0 +1,7 @@
+Error on line 2, column 25 in named_unknown.tide
+'resize' has no parameter named 'widht'.
+
+  2 | print(resize("cat.png", widht: 400))
+    |                         ^^^^^^^^^^
+
+Hint: Did you mean 'width'?
