@@ -5,4 +5,7 @@ package-lock.json
 examples/
 # Hand-written prose; table alignment churn isn't worth it.
 *.md
+*.mdx
 coverage/
+# Types Astro generates for the docs site.
+.astro/

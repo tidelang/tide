@@ -48,13 +48,15 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/node-host.test.ts` | The terminal host, through in-memory streams |
 | `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
 | `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
+| `tests/site.test.ts` | Runs every Tide code block on the docs site and compares it with the page's Output block; checks the highlighting grammar's keywords against the lexer's (see `docs/site.md`) |
 | `tests/security.test.ts` | Supply-chain guardrails: lockfile sources, `.npmrc`, what the package publishes, pinned CI actions, Claude Code permissions (see `docs/security.md`) |
 | `tests/run.ts` | Shared helpers (`MemoryHost`, `runToText`); `npm run examples:update` rewrites the `.out` files |
 
 - **Type-checking:** `tsconfig.json` covers everything (including tests and scripts) with `noEmit`; `tsconfig.build.json` compiles only `src/`, `hosts/` and `cli/` to `dist/`.
-- **Formatting:** Prettier (`.prettierrc.json`, width 120) for TypeScript and JSON. Markdown and `examples/` are excluded (see `.prettierignore`). The lexer's token tables use `// prettier-ignore` to stay grouped.
+- **Formatting:** Prettier (`.prettierrc.json`, width 120) for TypeScript, JSON and the site's config. Markdown, MDX and `examples/` are excluded (see `.prettierignore`). The lexer's token tables use `// prettier-ignore` to stay grouped.
 - **Node:** requires Node 24 or newer (`engines` in `package.json`); development uses Node 26, the active LTS (`.nvmrc`). `@types/node` tracks the minimum (24) so code can't use newer APIs by accident.
-- **CI:** `.github/workflows/ci.yml` runs `npm run check`, the build and a CLI smoke test on Linux and Windows with Node 24 and 26. It runs on pushes to `main` and on pull requests, with read-only permissions, and cancels superseded pull-request runs.
+- **CI:** `.github/workflows/ci.yml` runs `npm run check`, the build and a CLI smoke test on Linux and Windows with Node 24 and 26. It runs on pushes to `main` and on pull requests, with read-only permissions, and cancels superseded pull-request runs. `.github/workflows/site.yml` builds the docs site and deploys it to GitHub Pages.
+- **Docs site:** `site/` is a separate private package (Starlight), with highlighting from `syntax/`. Its pages, tested code blocks and deployment are described in `docs/site.md`.
 - **Debugging:** `.vscode/launch.json` runs the CLI or vitest from source through `node --import tsx`, so breakpoints in `.ts` files work.
 - **Claude Code:** `.claude/settings.json` blocks git writes and runs `.claude/hooks/check-on-stop.sh` (which runs `npm run check`) whenever Claude finishes a turn; project skills live in `.claude/skills/`.
 

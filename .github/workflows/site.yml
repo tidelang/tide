@@ -1,0 +1,70 @@
+# Builds the docs site (site/) on every pull request that touches it, and
+# deploys it to GitHub Pages when it changes on main. The Tide code on the
+# site is tested by the CI workflow (tests/site.test.ts); this one only
+# checks that the site builds, then publishes it.
+#
+# Security: the same rules as ci.yml. Actions are pinned to full commit SHAs
+# with the version in a comment for Dependabot, and the workflow can only
+# read the repository. Only the deploy job may write to Pages, and only on
+# main. tests/security.test.ts checks the pinning and permissions.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "syntax/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+  pull_request:
+    paths: ["site/**", "syntax/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+  workflow_dispatch: # lets you deploy by hand from the Actions tab
+
+# Least privilege: building only needs to read the code.
+permissions:
+  contents: read
+
+# One deploy at a time; a newer pull-request run cancels an older one, but a
+# deploy in progress is allowed to finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      # --ignore-scripts: never run dependencies' install scripts (site/.npmrc
+      # says so too; repeating it here keeps CI safe even if that changes).
+      - run: npm ci --ignore-scripts
+      - run: npm audit signatures
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only this job can publish to Pages. id-token lets deploy-pages prove to
+    # GitHub that the upload came from this workflow; there is no stored secret.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

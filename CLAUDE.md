@@ -1,6 +1,6 @@
 # Tide
 
-Tide is a small, friendly programming language for learning to code and writing everyday scripts. Tagline: "Code that flows." This repo is its TypeScript implementation: a lexer, parser and tree-walking interpreter shared by a CLI (`tide`) and, later, a browser playground (Tidepool).
+Tide is a small, friendly programming language for learning to code and writing everyday scripts. Tagline: "Code that flows." This repo is its TypeScript implementation: a lexer, parser and tree-walking interpreter shared by a CLI (`tide`) and, later, a browser playground (Tidepool). It also holds the docs site in `site/`, a separate private package (see `docs/site.md`).
 
 ## Source of truth
 
@@ -36,12 +36,13 @@ Tide is a small, friendly programming language for learning to code and writing 
 - `npm run check` runs everything that must pass: type-check (including tests), Prettier check, and the tests with 100% coverage required
 - `npm run coverage` runs the tests with coverage; `coverage/index.html` shows uncovered lines and branches
 - `npm run build` compiles `src/`, `hosts/` and `cli/` to `dist/` (via `tsconfig.build.json`)
-- `npm test` runs unit tests, every example in `examples/`, and the docs-sync checks
+- `npm test` runs unit tests, every example in `examples/`, every Tide code block on the docs site, and the docs-sync checks
 - `npm run format` formats TypeScript and JSON with Prettier (the owner's editor formats on save, so keep code Prettier-clean)
 - `npm run inspect -- tokens "<code>"` / `npm run inspect -- ast "<code>"` shows what the lexer / parser produce (code or a `.tide` path)
 - `npm run dev -- run examples/hello.tide` runs from source without building
 - `npm run examples:update` rewrites every `examples/**/*.out` from current output; review the diff before trusting it
 - `npm link` then `tide run examples/hello.tide` runs Tide from anywhere
+- `npm run site:dev` / `site:build` / `site:preview` run the docs site from the root, after installing it once with `cd site && npm ci`. Its Tide code blocks are tested by `npm test`
 - Debugging: `.vscode/launch.json` runs the CLI or vitest from source via `node --import tsx`, so breakpoints in `src/*.ts` work without a build. Keep it working when changing the CLI's arguments or the test setup.
 
 ## Testing
@@ -59,7 +60,7 @@ Full test coverage is required: 100% of statements, branches, functions and line
 A code change is done only when one full pass of this loop finds nothing to fix. The `add-feature` and `fix-bug` skills end with it; use it for any other code change too.
 
 1. **Check:** `npm run check` (types, formatting, tests, 100% coverage).
-2. **Build and run it for real:** `npm run build`, then run the changed behavior through the built command (`node dist/cli/tide.js run <example>.tide`) and compare with its `.out` file.
+2. **Build and run it for real:** `npm run build`, then run the changed behavior through the built command (`node dist/cli/tide.js run <example>.tide`) and compare with its `.out` file. If the docs site or `syntax/` changed, also `npm run site:build`.
 3. **Review** every changed and new file (`git status`, `git diff`, untracked files) against this checklist:
    - It matches the spec, and every new `SPEC-GAP` has a row in `docs/decisions.md`.
    - New behavior has an example with a hand-checked `.out`. Every new code path has a test that would *fail if the code broke*, not just one that runs it.
@@ -85,6 +86,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/commits.md`: the commit message format (Conventional Commits).
 - `docs/releasing.md`: publishing a version to npm (the owner does this by hand).
 - `docs/security.md`: the security guardrails and the owner's settings checklist.
+- `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
 - `CHANGELOG.md`: what changed, newest first.
 
 ## Keeping the docs current
@@ -93,7 +95,8 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 
 | If you… | Update |
 | --- | --- |
-| Add, remove or change a language feature, built-in or CLI command | `docs/status.md` (tables and "Suggested next steps"), `CHANGELOG.md` under **Unreleased**, and `README.md` if user-facing usage changed |
+| Add, remove or change a language feature, built-in or CLI command | `docs/status.md` (tables and "Suggested next steps"), `CHANGELOG.md` under **Unreleased**, `README.md` if user-facing usage changed, and the docs site's reference and tour pages (`docs/site.md`) |
+| Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer) |
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
 | Learn something non-obvious a future session would need (a trap, a convention) | This file, in the relevant section |

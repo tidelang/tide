@@ -1,0 +1,52 @@
+---
+title: Asking questions
+description: Read what someone types with input(), and turn text into numbers with int().
+sidebar:
+  order: 12
+---
+
+`input` shows a question, waits for someone to type an answer and press Enter, and gives back what they typed as text:
+
+<!-- tide: input Sam -->
+```tide
+let name = input("What's your name? ")
+print("Nice to meet you, {name}!")
+```
+
+Typing `Sam` at the question prints:
+
+```text title="Output"
+Nice to meet you, Sam!
+```
+
+## Numbers from text
+
+What someone types is always text, even when it looks like a number. Tide never turns text into a number on its own, so use `int` for that:
+
+<!-- tide: input 41 -->
+```tide
+let age = int(input("How old are you? "))
+print("Next year you'll be {age + 1}.")
+```
+
+Typing `41` prints:
+
+```text title="Output"
+Next year you'll be 42.
+```
+
+`int` is happy with spaces around the digits, and it also turns a decimal into a whole number by dropping the part after the point:
+
+```tide
+print(int("  7  ") * 6)
+print(int(9.99))
+print(int(-2.5))
+```
+
+```text title="Output"
+42
+9
+-2
+```
+
+Text that isn't a whole number, like `int("ten")`, stops the program with an error that explains why.

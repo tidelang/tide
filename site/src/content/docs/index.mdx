@@ -1,0 +1,58 @@
+---
+title: Code that flows
+description: Tide is a small, friendly programming language for learning to code and writing everyday scripts.
+template: splash
+editUrl: false
+hero:
+  title: Tide
+  tagline: Code that flows. A small, friendly language for learning to code and writing everyday scripts.
+  image:
+    file: ../../assets/tide-mark.svg
+  actions:
+    - text: Take the tour
+      link: tour/hello/
+      icon: right-arrow
+    - text: Install Tide
+      link: start/install/
+      icon: download
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+```tide
+# A tiny shopping cart
+let cart = [4.50, 2.25, 2.25]
+var total = 0
+for price, n in cart {
+  print("Item {n}: {price}")
+  total = total + price
+}
+print("Total: {total}")
+print(7 / 2)
+```
+
+```text title="Output"
+Item 1: 4.50
+Item 2: 2.25
+Item 3: 2.25
+Total: 9.00
+3.5
+```
+
+<CardGrid>
+  <Card title="Reads like plain words" icon="open-book">
+    `and`, `or` and `not` instead of symbols. `1 to 10` includes 10, `1 until 10` stops at 9. No keyword needed to
+    write a function.
+  </Card>
+  <Card title="No surprises" icon="approve-check">
+    `7 / 2` is `3.5`. `0.1 + 0.2 == 0.3` is `true`. `"5" + 1` is an error, not `"51"`. Lists start at 1.
+  </Card>
+  <Card title="Errors that teach" icon="information">
+    Every error shows the line, points at the problem and suggests a fix, like "Did you mean 'total'?"
+  </Card>
+  <Card title="Tidepool is coming" icon="rocket">
+    A playground that runs Tide right here in your browser, with nothing to install. For now, [install
+    Tide](start/install/) and try it in your terminal.
+  </Card>
+</CardGrid>

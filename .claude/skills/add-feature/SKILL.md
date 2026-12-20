@@ -42,6 +42,7 @@ Keep the rules in CLAUDE.md: BigInt and decimal.js only (never JS `number` for T
 - `CHANGELOG.md` under **Unreleased**.
 - `docs/decisions.md`: a row per new SPEC-GAP (the tests enforce this).
 - `docs/architecture.md` if a file was added or a design choice changed; `README.md` if usage changed; `CLAUDE.md` if you hit a trap a future session should know.
+- The docs site (`site/src/content/docs/`): the matching page in `reference/`, and the tour lesson if learners will use it. Every ```` ```tide ```` block there needs a hand-written Output block (see `docs/site.md`); `tests/site.test.ts` runs them. A new keyword also goes in `syntax/tide.tmLanguage.json`.
 
 ## 5. Done loop: repeat until a whole pass is clean
 

@@ -6,8 +6,10 @@
 # this keeps them from ever reaching a pull request here.
 version: 2
 updates:
+  # The tide package (/) and the docs site (/site) each have their own
+  # package.json and lockfile.
   - package-ecosystem: npm
-    directory: /
+    directories: ["/", "/site"]
     schedule:
       interval: weekly
     cooldown:

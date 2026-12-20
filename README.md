@@ -12,7 +12,7 @@ for fruit, n in ["apple", "banana"] {
 }
 ```
 
-> **Status:** v0.1, the first release: the core language and the `tide` command. The browser playground (Tidepool) and docs site come next. See [docs/status.md](docs/status.md) for exactly what works.
+> **Status:** v0.1, the first release: the core language and the `tide` command. The docs site, with the Tour of Tide and the language reference, is at https://tidelang.github.io/tide/; the browser playground (Tidepool) comes next. See [docs/status.md](docs/status.md) for exactly what works.
 
 ## Install
 
@@ -76,6 +76,7 @@ Install scripts of dependencies are turned off (`.npmrc`) as a security measure;
 | `npm run format` | Formats the TypeScript and JSON with Prettier |
 | `npm run inspect -- ast "print(1 + 2)"` | Shows the syntax tree for some code (or `tokens` for the lexer's tokens) |
 | `npm run examples:update` | Rewrites each `examples/*.out` from the current output (check the diff!) |
+| `npm run site:dev` | Previews the docs site locally, after `cd site && npm ci` once (see [docs/site.md](docs/site.md)) |
 
 ## How it works
 

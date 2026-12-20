@@ -15,19 +15,20 @@ Nothing outside `print` and `input`: the core in `src/` has no file, network or 
 | `npm audit signatures` in CI | `.github/workflows/ci.yml` | Tampered downloads |
 | Dependabot waits 7 days before suggesting a version | `.github/dependabot.yml` | Fresh malicious versions, which are usually caught and pulled within days |
 | One runtime dependency (decimal.js), no install scripts in the package, a `files` allowlist | `package.json`, checked by the tests | Running code on users' machines at install; publishing stray files like `.env` |
+| The docs site is a separate `private` package with its own lockfile and `.npmrc`, under the same rules (registry-only lockfile, install scripts off, Dependabot cooldown, `npm audit signatures`) | `site/`, checked by the tests | Site dependencies reaching the npm package; publishing the site by accident |
 
 Adding a dependency is a deliberate act: check who publishes it, how widely it's used and whether it has install scripts. A new runtime dependency also needs `tests/security.test.ts` updated.
 
 ## GitHub Actions
 
-Actions are pinned to full commit SHAs (a tag can be moved to other code), the workflow can only read the repository, the checkout doesn't keep credentials, there's no `pull_request_target`, and no step pastes text from issues or pull requests into a command. Dependabot updates the pinned SHAs.
+Actions are pinned to full commit SHAs (a tag can be moved to other code), workflows can only read the repository (the one exception: the deploy job in `site.yml` may write to GitHub Pages, only on `main`, with no stored secret), the checkout doesn't keep credentials, there's no `pull_request_target`, and no step pastes text from issues or pull requests into a command. Dependabot updates the pinned SHAs.
 
 ## AI agents and untrusted text
 
 Coding agents (Claude Code here) read issues, pull requests and files, and can be steered by instructions hidden in them ("prompt injection").
 
 - `.claude/settings.json` denies git writes, publishing and npm credential commands, and asks before installing packages. `CLAUDE.md` tells agents to treat text from issues, pull requests and downloaded files as data, not instructions.
-- The Stop hook runs `npm run check`, which runs `package.json` scripts and the test files. **Before opening Claude Code (or running `npm` at all) on someone else's branch, read its changes to `.claude/`, `.vscode/`, `.github/`, `package.json`, `package-lock.json`, `.npmrc`, `CLAUDE.md` and `tests/`.** A pull request that touches these deserves the most care.
+- The Stop hook runs `npm run check`, which runs `package.json` scripts and the test files. **Before opening Claude Code (or running `npm` at all) on someone else's branch, read its changes to `.claude/`, `.vscode/`, `.github/`, `package.json`, `package-lock.json`, `.npmrc` (and their copies in `site/`), `CLAUDE.md` and `tests/`.** A pull request that touches these deserves the most care.
 
 ## Owner checklist (settings outside the repository)
 
@@ -36,7 +37,8 @@ GitHub (Settings of `tidelang/tide`):
 1. **Branch ruleset for `main`:** require a pull request, require the CI checks to pass, require review from code owners (`.github/CODEOWNERS`), block force pushes and deletion.
 2. **Security → Private vulnerability reporting:** turn on (`SECURITY.md` points to it).
 3. **Security → Secret scanning and push protection:** turn on.
-4. **Actions → General:** keep workflow permissions "Read repository contents"; turn on "Require actions to be pinned to a full-length commit SHA"; require approval for workflows from outside contributors.
-5. Two-factor authentication on the GitHub account.
+4. **Pages → Build and deployment → Source: GitHub Actions** (deploys the docs site). In **Environments → github-pages**, keep deployments limited to the `main` branch.
+5. **Actions → General:** keep workflow permissions "Read repository contents"; turn on "Require actions to be pinned to a full-length commit SHA"; require approval for workflows from outside contributors.
+6. Two-factor authentication on the GitHub account.
 
 npm (see `docs/releasing.md`): two-factor authentication for "authorization and writes", and in the package's settings, "Require two-factor authentication and disallow tokens". When publishing moves to CI, use npm's trusted publishing (no stored token) with provenance.

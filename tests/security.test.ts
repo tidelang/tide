@@ -11,21 +11,37 @@ const read = (path: string) => readFile(join(ROOT, path), "utf8");
 const json = async (path: string) => JSON.parse(await read(path));
 
 describe("security guardrails", () => {
+  // The tide package and the docs site (site/) each have their own lockfile and .npmrc.
+  const LOCKFILES = ["package-lock.json", "site/package-lock.json"];
+
   it("installs every dependency from the npm registry, with an integrity hash", async () => {
-    const lock = await json("package-lock.json");
-    for (const [path, entry] of Object.entries<{ resolved?: string; integrity?: string; link?: boolean }>(
-      lock.packages,
-    )) {
-      if (path === "" || entry.link) continue; // the project itself
-      // A lockfile edited to point at another server (or plain http) would
-      // install whatever that server sends.
-      expect(entry.resolved, path).toMatch(/^https:\/\/registry\.npmjs\.org\//);
-      expect(entry.integrity, path).toMatch(/^sha512-/);
+    for (const lockfile of LOCKFILES) {
+      const lock = await json(lockfile);
+      for (const [path, entry] of Object.entries<{ resolved?: string; integrity?: string; link?: boolean }>(
+        lock.packages,
+      )) {
+        if (path === "" || entry.link) continue; // the project itself
+        // A lockfile edited to point at another server (or plain http) would
+        // install whatever that server sends.
+        expect(entry.resolved, `${lockfile}: ${path}`).toMatch(/^https:\/\/registry\.npmjs\.org\//);
+        expect(entry.integrity, `${lockfile}: ${path}`).toMatch(/^sha512-/);
+      }
     }
   });
 
   it("never runs install scripts while developing", async () => {
-    expect(await read(".npmrc")).toMatch(/^ignore-scripts=true$/m);
+    for (const npmrc of [".npmrc", "site/.npmrc"]) {
+      expect(await read(npmrc), npmrc).toMatch(/^ignore-scripts=true$/m);
+    }
+  });
+
+  it("keeps the docs site private, with nothing that runs on install", async () => {
+    const site = await json("site/package.json");
+    // private: npm refuses to publish it, even by accident.
+    expect(site.private).toBe(true);
+    for (const script of ["preinstall", "install", "postinstall", "prepare"]) {
+      expect(site.scripts[script], script).toBeUndefined();
+    }
   });
 
   it("publishes a package that runs nothing on install and ships only what it needs", async () => {
@@ -77,6 +93,7 @@ describe("security guardrails", () => {
     const dependabot = await read(".github/dependabot.yml");
     expect(dependabot.match(/package-ecosystem:/g)).toHaveLength(2);
     expect(dependabot.match(/cooldown:\n\s+default-days: 7/g)).toHaveLength(2);
+    expect(dependabot, "the docs site's packages get the same cooldown").toContain('directories: ["/", "/site"]');
   });
 
   it("stops AI agents from publishing, pushing or adding packages without asking", async () => {

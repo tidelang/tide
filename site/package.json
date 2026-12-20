@@ -1,0 +1,19 @@
+{
+  "name": "tide-site",
+  "private": true,
+  "description": "The Tide docs site (and later Tidepool), built with Starlight. Not published to npm.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build --force",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.1"
+  }
+}

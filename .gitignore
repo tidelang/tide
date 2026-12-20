@@ -6,3 +6,8 @@ coverage/
 
 # Personal Claude Code settings for this project
 .claude/settings.local.json
+
+# The docs site (site/): Astro's generated types, and the changelog page
+# that site/astro.config.mjs makes from CHANGELOG.md on every build.
+.astro/
+site/src/content/docs/changelog.md

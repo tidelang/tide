@@ -1,0 +1,59 @@
+/*
+ * Tide's ocean palette for the site, from "Syntax highlighting" in the spec:
+ * sea glass for accents, night sea and warm sand for the backgrounds, fog
+ * for quieter text. Starlight builds the rest of its colors from these.
+ */
+
+/* Dark mode (Starlight's default). */
+:root {
+  --sl-color-accent-low: #12303a;
+  --sl-color-accent: #0b7a75;
+  --sl-color-accent-high: #5ed6c6;
+
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #e6ecef;
+  --sl-color-gray-2: #d5dde3;
+  --sl-color-gray-3: #98a6b1;
+  --sl-color-gray-4: #5d6d78;
+  --sl-color-gray-5: #2a3b46;
+  --sl-color-gray-6: #16242d;
+  --sl-color-black: #0f1a21;
+}
+
+/* Light mode: Starlight flips the scale, so "white" is the darkest text. */
+:root[data-theme="light"] {
+  --sl-color-accent-low: #cdefea;
+  --sl-color-accent: #0b7a75;
+  --sl-color-accent-high: #0a4f4c;
+
+  --sl-color-white: #0f1a21;
+  --sl-color-gray-1: #24313a;
+  --sl-color-gray-2: #3a4650;
+  --sl-color-gray-3: #4f5a63;
+  --sl-color-gray-4: #8c949a;
+  --sl-color-gray-5: #c9c4b8;
+  --sl-color-gray-6: #ebe7dd;
+  --sl-color-gray-7: #f3f0e8;
+  --sl-color-black: #faf8f3;
+}
+
+/* One accent color for every card icon, instead of Starlight's four. */
+.card {
+  --sl-card-border: var(--sl-color-accent);
+  --sl-card-bg: var(--sl-color-accent-low);
+}
+
+/* Less empty space under the home page's hero on wide screens. */
+@media (min-width: 50rem) {
+  .hero {
+    padding-block: 4rem 2.5rem;
+  }
+}
+
+/* On narrow screens the header already shows the logo, so the home page
+   starts with the title instead of a large picture. */
+@media (max-width: 50rem) {
+  .hero img {
+    display: none;
+  }
+}

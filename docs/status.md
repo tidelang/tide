@@ -1,8 +1,8 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-10 (v0.1.0 released).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-20 (docs site added).
 
-**Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is ready to publish as the `tide` command on npm (`docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site and Tidepool come after v0.1.
+**Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is published on npm as `@tidelang/tide` (the `tide` command; `docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built (`site/`, see `docs/site.md`); Tidepool comes next.
 
 ## Language
 
@@ -38,7 +38,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `match` | ❌ v0.2 | keyword reserved |
 | `type` records, `with` copies | ❌ v0.2 | |
 | `then` pipelines | ❌ v0.3 | keyword reserved |
-| Return types, `Int?`, `List[Int]`; the type checker | ❌ v0.3 | the parser explains each |
+| Return types, `Int?`, `List[Int]`; the type checker | ❌ v0.3 | `Int?` and `List[Int]` get an error saying they aren't supported yet; a return type (`f(x): Int = …`) gets a plain "Unexpected ':'" |
 | `use` imports, `test` blocks, `start` / `together` | ❌ later | |
 | Standard library (`split`, `join`, `sort`, `map`, …) | ❌ | |
 
@@ -54,8 +54,11 @@ Where the implementation stands against the spec. Update this with every change 
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Syntax highlighting (`tide.tmLanguage.json`, VS Code extension) | ❌ v0.3 in the roadmap; useful earlier |
-| `hosts/browser.ts`, Tidepool, docs site (`site/`) | ❌ later |
+| Docs site (`site/`): home, install, Why Tide?, 13-lesson Tour of Tide, 11-page language reference, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
+| VS Code extension (using the same grammar) | ❌ v0.3 in the roadmap |
+| Standard library page generated from `##` doc comments | ❌ waits for the standard library |
+| `hosts/browser.ts`, Tidepool | ❌ next for the site |
 
 ## Known limitations
 
@@ -85,4 +88,4 @@ In order; the first item is next.
 1. **Text and list basics** from the stdlib priorities: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`, and `decimal()` to go with `int()`. `map` / `filter` take arrows; decide then whether built-ins become values too. Built-ins take one value today (`Builtin.param`); `split(text, by)` will need a list of parameters.
 2. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
 3. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
-4. **Browser host, Tidepool and the docs site**, proving the async design in a Web Worker with a Stop button.
+4. **Browser host and Tidepool** on the docs site, proving the async design in a Web Worker with a Stop button (which needs the runaway-loop guard). Then make the Tour's examples editable and runnable in place.

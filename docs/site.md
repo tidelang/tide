@@ -1,0 +1,57 @@
+# The docs site
+
+The Tide website lives in `site/`: the Tour of Tide, the language reference, Why Tide?, the roadmap and the changelog. It's built with [Starlight](https://starlight.astro.build/) (on Astro) and deployed to GitHub Pages at https://tidelang.github.io/tide/. Tidepool, the in-browser playground, will be added to it later.
+
+## Its own package, in the same repository
+
+The site is in the same git repository as the interpreter, so a change to the language and its docs page go in one commit. It is its own npm package, though: `site/` has its own `package.json`, lockfile and `.npmrc`. So Astro and its few hundred dependencies never reach the `@tidelang/tide` npm package or its lockfile, and the CLI's CI (Linux and Windows, two Node versions) doesn't install them. It's `private`, so npm refuses to publish it. It isn't an npm workspace, since nothing is shared through `node_modules`; when Tidepool needs the interpreter, it will import it from `../src`.
+
+Install once, then run it from the repository root:
+
+```sh
+cd site && npm ci && cd ..   # install (install scripts stay off, as in the root)
+npm run site:dev             # live preview at http://localhost:4321/tide/
+npm run site:build           # the finished site in site/dist/
+npm run site:preview         # serve site/dist/ to check a build
+```
+
+Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`. `site:preview` serves the last build and doesn't watch for changes: run `site:build` again to see edits (or use `site:dev`). Every build is a full one (`astro build --force`): Astro's content cache otherwise keeps unchanged pages pointing at an old, deleted stylesheet for code blocks after the highlighting settings change. The site is small, so a full build takes about a second. Installing stays a separate step on purpose: `.claude/settings.json` lets agents run `npm run …` freely but asks before installing packages, and a `site:install` script would get around that.
+
+## Files
+
+| Path | What it holds |
+| --- | --- |
+| `site/astro.config.mjs` | Site settings: the address, sidebar, highlighting and quiet code-block frames (a plain "Output" label, no terminal bar on shell commands), and the changelog page it writes from `CHANGELOG.md` on every build |
+| `site/src/content/docs/` | The pages, in Markdown. The folder path is the address: `tour/loops.md` is `/tide/tour/loops/` |
+| `site/src/content/docs/index.mdx` | The home page (MDX, so it can use Starlight's cards) |
+| `site/src/content/docs/tour/` | Tour of Tide: short lessons in order (`sidebar.order` in each page) |
+| `site/src/content/docs/reference/` | Language reference: one page per topic, rules in tables |
+| `site/src/styles/tide.css` | The ocean palette for the site's light and dark modes, one accent color for cards, and a simpler home page on phones |
+| `site/src/assets/tide-mark.svg`, `site/public/favicon.svg` | The logo (copies of `docs/images/tide-mark.svg` without its metadata) |
+| `syntax/tide.tmLanguage.json` | The TextMate grammar for highlighting Tide, shared with the future VS Code extension |
+| `syntax/tide-light.json`, `syntax/tide-dark.json` | The Tide Light and Tide Dark themes, from "Syntax highlighting" in the spec |
+
+The changelog page (`site/src/content/docs/changelog.md`) is generated and not committed: edit `CHANGELOG.md` instead.
+
+## Tide code on the site is tested
+
+`tests/site.test.ts` (part of `npm test`) runs every ```` ```tide ```` block on every page as a whole program named `main.tide`:
+
+- If the next block is ```` ```text title="Output" ````, the program must print exactly that, error message included. Write it by hand from what Tide should print, as with `examples/*.out`.
+- Without an Output block, the program must run without an error.
+- `<!-- tide: input Sam | 30 -->` on the line before a block answers `input()` with "Sam", then "30".
+- `<!-- tide: skip -->` on the line before a block doesn't run it. Use it only for syntax Tide doesn't support yet.
+
+Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh ````, ```` ```js ```` or ```` ```python ```` for other languages. The same test checks that the grammar's keywords match the lexer's.
+
+## Writing pages
+
+- Link between pages with relative links (`../loops/`), because the site lives under `/tide/`. A link starting with `/` would skip the base.
+- Describe what Tide does today. Mention a later version only to say something isn't there yet.
+- Tour lessons teach, in order, with one idea per section. Reference pages list every rule for one topic, mostly in tables.
+- A new page in `tour/` or `reference/` appears in the sidebar by itself; set `sidebar.order` in its frontmatter. Starlight adds Previous and Next links at the bottom of every page, so pages don't need their own "Next:" line.
+- Keep it simple: plain Markdown, tables and code blocks. Short code lines read best: on a phone, a line longer than about 40 characters scrolls sideways.
+
+## Deploying
+
+`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, and setting the domain in the same Pages settings.
