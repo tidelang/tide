@@ -13,7 +13,7 @@ Tide grows in small versions. Each one ships when its goal works end to end.
 
 ## Coming soon
 
-- **A better Tidepool:** syntax highlighting as you type, and Tour examples you can edit and run in place.
+- **A better Tidepool:** Tour examples you can edit and run in place, and an Explain button.
 - **A standard library:** text and list helpers like `split`, `join`, `sort`, `map` and `sum`, then random numbers, files, CSV and JSON, dates, and web requests.
 
 What has already changed is in the [changelog](../changelog/).

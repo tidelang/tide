@@ -561,10 +561,11 @@ function isOpOrKeyword(token: Token): boolean {
   return token.kind === "op" || token.kind === "keyword";
 }
 
-function isDigit(ch: string): boolean {
+// Exported for the highlighter (highlight.ts), so both read names and numbers the same way.
+export function isDigit(ch: string): boolean {
   return ch >= "0" && ch <= "9";
 }
 
-function isNameStart(ch: string): boolean {
+export function isNameStart(ch: string): boolean {
   return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
 }

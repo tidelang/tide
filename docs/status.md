@@ -59,13 +59,14 @@ Where the implementation stands against the spec. Update this with every change 
 | VS Code extension (using the same grammar) | ❌ v0.3 in the roadmap |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
 | Tidepool (`site/src/content/docs/tidepool.mdx`, `hosts/browser.ts`): editor, Run, Stop, `input()`, examples from `examples/`, share links; runs in a Web Worker and stops after 5,000 lines of output | ✅ `tests/browser-host.test.ts` |
-| Tidepool: highlighting while typing, Explain button, editable Tour examples | ❌ |
+| Tidepool highlights code as you type, in the docs' colours (`src/highlight.ts`) | ✅ `tests/highlight.test.ts` |
+| Tidepool: Explain button, editable Tour examples | ❌ |
 
 ## Known limitations
 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
-- Tidepool's editor is a plain text box: no highlighting while typing yet.
+- Tidepool's editor is a text box with colours behind it: no line numbers, auto-indent or bracket matching.
 - Errors inside a function show where the error happened, but not the chain of calls that led there.
 
 ## Waiting for v0.2
@@ -90,4 +91,4 @@ In order; the first item is next.
 1. **Text and list basics** from the stdlib priorities: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`, and `decimal()` to go with `int()`. `map` / `filter` take arrows; decide then whether built-ins become values too. Built-ins take one value today (`Builtin.param`); `split(text, by)` will need a list of parameters.
 2. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
 3. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
-4. **A better Tidepool:** highlighting as you type (CodeMirror, as the spec suggests, needs the owner's OK as a dependency; or an overlay coloured by Tide's own lexer), then Tour examples you can edit and run in place.
+4. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).

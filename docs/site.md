@@ -38,11 +38,14 @@ The changelog page (`site/src/content/docs/changelog.md`) is generated and not c
 
 Tidepool runs the real interpreter in the browser. The pieces:
 
-- `site/src/components/Tidepool.astro`: the editor (a plain text box), the Run, Stop and Share buttons, the output, the answer box for `input()`, and the examples menu, which loads files from `examples/` (add one by importing it at the top of the script).
+- `site/src/components/Tidepool.astro`: the editor, the Run, Stop and Share buttons, the output, the answer box for `input()`, and the examples menu, which loads files from `examples/` (add one by importing it at the top of the script).
 - `site/src/tidepool/worker.ts`: the Web Worker each run gets. It only connects messages to `WorkerHost`.
+- `src/highlight.ts`: colours the code as you type (see below).
 - `hosts/browser.ts`: `WorkerHost` (the `Host` that turns `print` and `input` into messages), the message types, and the share-link encoding. All the logic lives here so `tests/browser-host.test.ts` can test it without a browser.
 
 Run starts a fresh worker; Stop (or a new Run) ends it, so a program that never finishes can't freeze the page and the interpreter needs no stop check. After 5,000 lines of output the page stops the program, and it adds output to the page once per frame, not once per line. Output is always added as text, never as HTML, because a share link can hold anyone's program. A share link is the page address plus `#code=` and the program as base64url; the part after `#` never reaches a server.
+
+**Colours while typing.** The editor is two layers: a `<pre>` holding the coloured code, and on top of it the real text box with invisible text, so typing, selecting, undo and phone keyboards all work as in any text box. Both layers must lay text out identically (same font, size, padding, no wrapping), and the script keeps them scrolled together. `src/highlight.ts` does the colouring instead of the lexer, because the lexer stops at the first mistake and code being typed is rarely finished; `tests/highlight.test.ts` checks the two agree on every finished program. The colours come from `syntax/tide-dark.json` and `syntax/tide-light.json` at build time, the same files the docs' code blocks use.
 
 The Vite settings in `astro.config.mjs` let the site read files outside `site/` and make `../src` find `decimal.js` in `site/node_modules`. Because the site bundles them, `site.yml` also runs when `src/`, `hosts/` or `examples/` change.
 

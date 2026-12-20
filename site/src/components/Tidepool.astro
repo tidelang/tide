@@ -3,7 +3,36 @@
 // Worker (src/tidepool/worker.ts) so a loop that never ends can't freeze the
 // page, and Stop simply ends the worker. hosts/browser.ts defines the
 // messages the page and the worker send each other.
+//
+// The editor colours code as you type with two layers: a <pre> with the
+// coloured code, and on top of it the real text box, whose text is
+// invisible. You type into the box and see the colours through it. The
+// script keeps the two scrolled together.
+import { themeStyles, type Theme } from "../../../src/highlight.js";
+import darkTheme from "../../../syntax/tide-dark.json";
+import lightTheme from "../../../syntax/tide-light.json";
+
+// The colours come from the same theme files as the docs' code blocks, so
+// Tidepool and the docs always look alike. This becomes a small stylesheet.
+function colours(theme: Theme, root: string): string {
+  const styles = themeStyles(theme);
+  const rules = [
+    `${root} .tp-editor { background: ${theme.colors["editor.background"]}; }`,
+    `${root} .tp-layer { color: ${styles.plain.color}; }`,
+    `${root} .tp-editor textarea { caret-color: ${styles.plain.color}; }`,
+  ];
+  for (const [kind, style] of Object.entries(styles)) {
+    const declarations = [`color: ${style.color}`];
+    if (style.fontStyle?.includes("italic")) declarations.push("font-style: italic");
+    if (style.fontStyle?.includes("bold")) declarations.push("font-weight: bold");
+    rules.push(`${root} .tk-${kind} { ${declarations.join("; ")} }`);
+  }
+  return rules.join("\n");
+}
+const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTheme as Theme, ':root[data-theme="light"]');
 ---
+
+<style is:inline set:html={stylesheet}></style>
 
 <div class="tidepool not-content">
   <div class="toolbar">
@@ -18,16 +47,20 @@
       <button type="button" class="run" id="tp-run">Run</button>
     </div>
   </div>
-  <textarea
-    id="tp-code"
-    aria-label="Tide code"
-    spellcheck="false"
-    autocapitalize="off"
-    autocomplete="off"
-    autocorrect="off"
-    rows="14"></textarea>
+  <div class="tp-editor">
+    <pre class="tp-layer" id="tp-layer" aria-hidden="true"></pre>
+    <textarea
+      id="tp-code"
+      aria-label="Tide code"
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="off"
+      autocorrect="off"
+      wrap="off"
+      rows="14"></textarea>
+  </div>
   <div class="label">Output</div>
-  <pre id="tp-output" aria-live="polite"></pre>
+  <pre class="output" id="tp-output" aria-live="polite"></pre>
   <form id="tp-input" hidden>
     <label for="tp-answer" id="tp-prompt"></label>
     <!-- The data-*-ignore attributes keep password managers out of this box. -->
@@ -39,6 +72,7 @@
 
 <script>
   import { programFromFragment, shareFragment, type ToPage, type ToWorker } from "../../../hosts/browser.js";
+  import { highlight } from "../../../src/highlight.js";
   // The examples are the programs in examples/, which the tests run, so
   // every one of them is known to work.
   import hello from "../../../examples/hello.tide?raw";
@@ -66,6 +100,7 @@
 
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const code = byId<HTMLTextAreaElement>("tp-code");
+  const layer = byId<HTMLPreElement>("tp-layer");
   const output = byId<HTMLPreElement>("tp-output");
   const status = byId<HTMLSpanElement>("tp-status");
   const runButton = byId<HTMLButtonElement>("tp-run");
@@ -78,6 +113,51 @@
 
   let worker: Worker | null = null;
   let lines = 0;
+
+  /** Redraws the coloured layer from what's in the text box. */
+  function paint() {
+    const pieces = document.createDocumentFragment();
+    for (const piece of highlight(code.value)) {
+      if (piece.kind === "plain") {
+        pieces.append(piece.text);
+      } else {
+        const span = document.createElement("span");
+        span.className = `tk-${piece.kind}`;
+        span.textContent = piece.text;
+        pieces.append(span);
+      }
+    }
+    // A <pre> gives an empty last line no height. This space gives it one,
+    // so the layer can scroll exactly as far as the text box.
+    pieces.append(" ");
+    layer.replaceChildren(pieces);
+    follow();
+  }
+
+  /** Scrolls the coloured layer to wherever the text box is scrolled. */
+  function follow() {
+    layer.scrollTop = code.scrollTop;
+    layer.scrollLeft = code.scrollLeft;
+  }
+
+  /** Puts a new program in the editor, scrolled to its start. */
+  function setCode(text: string) {
+    code.value = text;
+    code.scrollTop = 0;
+    code.scrollLeft = 0;
+    paint();
+  }
+
+  code.addEventListener("input", paint);
+  code.addEventListener("scroll", follow);
+  // The layer covers the text box's inside, minus any scroll bars, so both
+  // can scroll the same distance. This keeps it that size when the box is
+  // resized or a scroll bar appears.
+  new ResizeObserver(() => {
+    layer.style.width = `${code.clientWidth}px`;
+    layer.style.height = `${code.clientHeight}px`;
+    follow();
+  }).observe(code);
 
   // A program can print thousands of lines a second. Adding each one to the
   // page separately would freeze it, so lines wait in `pending` and are
@@ -205,7 +285,7 @@
     const example = EXAMPLES.find(([name]) => name === examples.value);
     if (!example) return;
     finish();
-    code.value = example[1];
+    setCode(example[1]);
     clearOutput();
     // The address no longer matches what's in the editor.
     history.replaceState(null, "", location.pathname);
@@ -214,9 +294,9 @@
   // A shared link opens with its program; otherwise start with the first example.
   const shared = programFromFragment(location.hash);
   if (shared === null) {
-    code.value = EXAMPLES[0][1];
+    setCode(EXAMPLES[0][1]);
   } else {
-    code.value = shared;
+    setCode(shared);
     examples.add(new Option("Shared program", "", true, true), 0);
   }
 </script>
@@ -248,8 +328,7 @@
     font-size: var(--sl-text-sm);
   }
   select,
-  textarea,
-  pre,
+  .output,
   input {
     background: var(--sl-color-black);
     color: var(--sl-color-white);
@@ -260,26 +339,63 @@
     padding: 0.4rem 0.6rem;
     font-size: var(--sl-text-sm);
   }
+  /* The text box and the coloured layer must lay text out identically, or
+     the colours drift away from the letters you type. */
   textarea,
-  pre {
+  .tp-layer,
+  .output {
     font-family: var(--__sl-font-mono);
     font-size: var(--sl-text-code);
     line-height: 1.6;
+    letter-spacing: normal;
+    font-variant-ligatures: none;
     padding: 0.75rem 1rem;
     margin: 0;
     tab-size: 2;
   }
+  .tp-editor {
+    position: relative;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+  .tp-editor:focus-within {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 1px;
+  }
+  .tp-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    white-space: pre;
+    pointer-events: none;
+    border: 0;
+    background: transparent;
+  }
   textarea {
+    position: relative;
+    display: block;
     width: 100%;
     resize: vertical;
+    white-space: pre;
+    overflow: auto;
+    border: 0;
+    outline: none;
+    appearance: none;
+    background: transparent;
+    color: transparent;
   }
-  pre {
+  textarea::selection {
+    color: transparent;
+    background: color-mix(in srgb, var(--sl-color-accent) 35%, transparent);
+  }
+  .output {
     min-height: 6rem;
     max-height: 24rem;
     overflow: auto;
     white-space: pre-wrap;
   }
-  textarea:focus-visible,
   input:focus-visible,
   select:focus-visible,
   button:focus-visible {
@@ -334,14 +450,14 @@
   }
   /* :global, because these lines are made by the script, after Astro has
      scoped this component's styles to the elements written above. */
-  pre :global(.error) {
+  .output :global(.error) {
     color: var(--sl-color-red-high);
   }
-  pre :global(.note) {
+  .output :global(.note) {
     color: var(--sl-color-gray-3);
     font-style: italic;
   }
-  pre :global(.echo) {
+  .output :global(.echo) {
     color: var(--sl-color-gray-3);
   }
 </style>

@@ -18,6 +18,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | File | What it does |
 | --- | --- |
 | `src/index.ts` | Public API: `run(source, { host })` plus re-exports. Everything a host program needs |
+| `src/highlight.ts` | Colours code for Tidepool's editor: a forgiving reader that shares the lexer's rules but never stops at a mistake, so half-typed code still gets colours. Also looks up each kind's colour in the theme files in `syntax/`. Like `hosts/browser.ts`, it's left out of the npm package |
 | `src/lexer.ts` | Text → tokens. Handles string interpolation, the newline/continuation rule, comments, and friendly errors for `&&`, `!`, `'`, `;` |
 | `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
@@ -41,6 +42,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | Test file | What it covers |
 | --- | --- |
 | `tests/examples.test.ts` | Runs every `examples/**/*.tide` and compares with its `.out`: whole programs, as a user sees them |
+| `tests/highlight.test.ts` | The highlighter: agrees with the lexer on every token of every example and docs block, half-typed code, theme colours |
 | `tests/lexer.test.ts` | Tokens, newline continuation, strings and interpolation, lexer errors; lexes every example |
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
 | `tests/interpreter.test.ts` | Scopes, `input()`, REPL behavior, runtime errors and hints |
