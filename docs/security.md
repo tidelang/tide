@@ -16,6 +16,7 @@ Nothing outside `print` and `input`: the core in `src/` has no file, network or 
 | Dependabot waits 7 days before suggesting a version | `.github/dependabot.yml` | Fresh malicious versions, which are usually caught and pulled within days |
 | One runtime dependency (decimal.js), no install scripts in the package, a `files` allowlist | `package.json`, checked by the tests | Running code on users' machines at install; publishing stray files like `.env` |
 | The docs site is a separate `private` package with its own lockfile and `.npmrc`, under the same rules (registry-only lockfile, install scripts off, Dependabot cooldown, `npm audit signatures`) | `site/`, checked by the tests | Site dependencies reaching the npm package; publishing the site by accident |
+| Tidepool runs a visitor's program (maybe from someone else's share link) in a Web Worker, and shows its output as text only, never as HTML | `site/src/components/Tidepool.astro` | A shared program freezing the page, or its output running as script on the site |
 
 Adding a dependency is a deliberate act: check who publishes it, how widely it's used and whether it has install scripts. A new runtime dependency also needs `tests/security.test.ts` updated.
 

@@ -1,0 +1,347 @@
+---
+// Tidepool: write Tide and run it in the browser. The program runs in a Web
+// Worker (src/tidepool/worker.ts) so a loop that never ends can't freeze the
+// page, and Stop simply ends the worker. hosts/browser.ts defines the
+// messages the page and the worker send each other.
+---
+
+<div class="tidepool not-content">
+  <div class="toolbar">
+    <label class="examples">
+      <span class="sr-only">Example</span>
+      <select id="tp-examples" aria-label="Load an example"></select>
+    </label>
+    <div class="actions">
+      <span class="status" id="tp-status" role="status"></span>
+      <button type="button" class="quiet" id="tp-share">Share</button>
+      <button type="button" class="quiet" id="tp-stop" disabled>Stop</button>
+      <button type="button" class="run" id="tp-run">Run</button>
+    </div>
+  </div>
+  <textarea
+    id="tp-code"
+    aria-label="Tide code"
+    spellcheck="false"
+    autocapitalize="off"
+    autocomplete="off"
+    autocorrect="off"
+    rows="14"></textarea>
+  <div class="label">Output</div>
+  <pre id="tp-output" aria-live="polite"></pre>
+  <form id="tp-input" hidden>
+    <label for="tp-answer" id="tp-prompt"></label>
+    <!-- The data-*-ignore attributes keep password managers out of this box. -->
+    <input id="tp-answer" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
+    <button type="submit" class="quiet">Enter</button>
+  </form>
+  <p class="hint">Press Ctrl+Enter (⌘+Enter on a Mac) to run.</p>
+</div>
+
+<script>
+  import { programFromFragment, shareFragment, type ToPage, type ToWorker } from "../../../hosts/browser.js";
+  // The examples are the programs in examples/, which the tests run, so
+  // every one of them is known to work.
+  import hello from "../../../examples/hello.tide?raw";
+  import math from "../../../examples/math.tide?raw";
+  import decimals from "../../../examples/decimals.tide?raw";
+  import lists from "../../../examples/lists.tide?raw";
+  import loops from "../../../examples/loops.tide?raw";
+  import functions from "../../../examples/functions.tide?raw";
+  import closures from "../../../examples/closures.tide?raw";
+  import namedArguments from "../../../examples/named_arguments.tide?raw";
+
+  const EXAMPLES: [string, string][] = [
+    ["Hello", hello],
+    ["Numbers", math],
+    ["Decimals", decimals],
+    ["Lists", lists],
+    ["Loops and FizzBuzz", loops],
+    ["Functions", functions],
+    ["Closures", closures],
+    ["Named arguments", namedArguments],
+  ];
+
+  /** A program that prints forever is stopped after this many lines, so the page stays responsive. */
+  const MAX_LINES = 5_000;
+
+  const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const code = byId<HTMLTextAreaElement>("tp-code");
+  const output = byId<HTMLPreElement>("tp-output");
+  const status = byId<HTMLSpanElement>("tp-status");
+  const runButton = byId<HTMLButtonElement>("tp-run");
+  const stopButton = byId<HTMLButtonElement>("tp-stop");
+  const shareButton = byId<HTMLButtonElement>("tp-share");
+  const examples = byId<HTMLSelectElement>("tp-examples");
+  const inputForm = byId<HTMLFormElement>("tp-input");
+  const promptLabel = byId<HTMLLabelElement>("tp-prompt");
+  const answer = byId<HTMLInputElement>("tp-answer");
+
+  let worker: Worker | null = null;
+  let lines = 0;
+
+  // A program can print thousands of lines a second. Adding each one to the
+  // page separately would freeze it, so lines wait in `pending` and are
+  // added together once per frame (about 60 times a second).
+  let pending = document.createDocumentFragment();
+  let flushScheduled = false;
+
+  /** Adds a line to the output. Always as text, never as HTML: a program's output is just text. */
+  function write(text: string, kind?: "error" | "note" | "echo") {
+    if (kind) {
+      const line = document.createElement("span");
+      line.textContent = text + "\n";
+      line.className = kind;
+      pending.append(line);
+    } else {
+      pending.append(text + "\n");
+    }
+    if (!flushScheduled) {
+      flushScheduled = true;
+      requestAnimationFrame(flush);
+    }
+  }
+
+  function flush() {
+    flushScheduled = false;
+    output.append(pending);
+    pending = document.createDocumentFragment();
+    output.scrollTop = output.scrollHeight;
+  }
+
+  function clearOutput() {
+    output.replaceChildren();
+    pending = document.createDocumentFragment();
+  }
+
+  function send(message: ToWorker) {
+    worker?.postMessage(message);
+  }
+
+  function finish(note = "") {
+    worker?.terminate();
+    worker = null;
+    inputForm.hidden = true;
+    stopButton.disabled = true;
+    status.textContent = note;
+  }
+
+  function run() {
+    finish();
+    clearOutput();
+    lines = 0;
+    const current = new Worker(new URL("../tidepool/worker.ts", import.meta.url), { type: "module" });
+    worker = current;
+    // Messages can still arrive from a worker that was just stopped; only
+    // the current one counts.
+    current.addEventListener("message", (event: MessageEvent<ToPage>) => {
+      if (worker === current) receive(event.data);
+    });
+    current.addEventListener("error", () => {
+      if (worker !== current) return;
+      write("Tidepool couldn't run the program. Try reloading the page.", "error");
+      finish();
+    });
+    stopButton.disabled = false;
+    status.textContent = "Running…";
+    send({ type: "run", source: code.value });
+  }
+
+  function receive(message: ToPage) {
+    if (message.type === "print") {
+      lines++;
+      if (lines > MAX_LINES) {
+        finish();
+        write(`Stopped after ${MAX_LINES.toLocaleString("en")} lines of output.`, "note");
+      } else {
+        write(message.text);
+      }
+    } else if (message.type === "input") {
+      promptLabel.textContent = message.prompt;
+      answer.value = "";
+      inputForm.hidden = false;
+      status.textContent = "Waiting for your answer";
+      answer.focus();
+    } else {
+      if (!message.ok) write(message.message, "error");
+      finish();
+    }
+  }
+
+  inputForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    write(promptLabel.textContent + answer.value, "echo");
+    inputForm.hidden = true;
+    status.textContent = "Running…";
+    send({ type: "answer", text: answer.value });
+  });
+
+  runButton.addEventListener("click", run);
+
+  stopButton.addEventListener("click", () => {
+    finish();
+    write("Stopped.", "note");
+  });
+
+  code.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      run();
+    }
+  });
+
+  shareButton.addEventListener("click", async () => {
+    const link = location.origin + location.pathname + shareFragment(code.value);
+    history.replaceState(null, "", link);
+    try {
+      await navigator.clipboard.writeText(link);
+      status.textContent = "Link copied";
+    } catch {
+      status.textContent = "The link is in the address bar";
+    }
+  });
+
+  for (const [name] of EXAMPLES) examples.add(new Option(name, name));
+  examples.addEventListener("change", () => {
+    const example = EXAMPLES.find(([name]) => name === examples.value);
+    if (!example) return;
+    finish();
+    code.value = example[1];
+    clearOutput();
+    // The address no longer matches what's in the editor.
+    history.replaceState(null, "", location.pathname);
+  });
+
+  // A shared link opens with its program; otherwise start with the first example.
+  const shared = programFromFragment(location.hash);
+  if (shared === null) {
+    code.value = EXAMPLES[0][1];
+  } else {
+    code.value = shared;
+    examples.add(new Option("Shared program", "", true, true), 0);
+  }
+</script>
+
+<style>
+  .tidepool {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  /* The status and buttons stay together, so on a narrow screen they wrap
+     below the examples menu as one row. */
+  .actions {
+    flex: 1 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .status {
+    flex: 1;
+    text-align: end;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  select,
+  textarea,
+  pre,
+  input {
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+  }
+  select {
+    padding: 0.4rem 0.6rem;
+    font-size: var(--sl-text-sm);
+  }
+  textarea,
+  pre {
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-code);
+    line-height: 1.6;
+    padding: 0.75rem 1rem;
+    margin: 0;
+    tab-size: 2;
+  }
+  textarea {
+    width: 100%;
+    resize: vertical;
+  }
+  pre {
+    min-height: 6rem;
+    max-height: 24rem;
+    overflow: auto;
+    white-space: pre-wrap;
+  }
+  textarea:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 1px;
+  }
+  .label,
+  .hint {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+    margin: 0;
+  }
+  .label {
+    margin-bottom: -0.5rem;
+  }
+  button {
+    font: inherit;
+    font-size: var(--sl-text-sm);
+    padding: 0.4rem 1rem;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .run {
+    background: var(--sl-color-text-accent);
+    color: var(--sl-color-black);
+    border: 1px solid var(--sl-color-text-accent);
+    font-weight: 600;
+  }
+  .quiet {
+    background: transparent;
+    color: var(--sl-color-white);
+    border: 1px solid var(--sl-color-gray-5);
+  }
+  form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-code);
+  }
+  form[hidden] {
+    display: none;
+  }
+  input {
+    flex: 1;
+    padding: 0.35rem 0.6rem;
+    font: inherit;
+  }
+  /* :global, because these lines are made by the script, after Astro has
+     scoped this component's styles to the elements written above. */
+  pre :global(.error) {
+    color: var(--sl-color-red-high);
+  }
+  pre :global(.note) {
+    color: var(--sl-color-gray-3);
+    font-style: italic;
+  }
+  pre :global(.echo) {
+    color: var(--sl-color-gray-3);
+  }
+</style>

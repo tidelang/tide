@@ -2,7 +2,7 @@
 
 Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-20 (docs site added).
 
-**Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is published on npm as `@tidelang/tide` (the `tide` command; `docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built (`site/`, see `docs/site.md`); Tidepool comes next.
+**Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is published on npm as `@tidelang/tide` (the `tide` command; `docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built (`site/`, see `docs/site.md`), with a first version of Tidepool.
 
 ## Language
 
@@ -58,12 +58,14 @@ Where the implementation stands against the spec. Update this with every change 
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (using the same grammar) | ❌ v0.3 in the roadmap |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
-| `hosts/browser.ts`, Tidepool | ❌ next for the site |
+| Tidepool (`site/src/content/docs/tidepool.mdx`, `hosts/browser.ts`): editor, Run, Stop, `input()`, examples from `examples/`, share links; runs in a Web Worker and stops after 5,000 lines of output | ✅ `tests/browser-host.test.ts` |
+| Tidepool: highlighting while typing, Explain button, editable Tour examples | ❌ |
 
 ## Known limitations
 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
-- No Stop button / runaway-loop guard yet (planned hook: loop cases in `execute`).
+- The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
+- Tidepool's editor is a plain text box: no highlighting while typing yet.
 - Errors inside a function show where the error happened, but not the chain of calls that led there.
 
 ## Waiting for v0.2
@@ -88,4 +90,4 @@ In order; the first item is next.
 1. **Text and list basics** from the stdlib priorities: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`, and `decimal()` to go with `int()`. `map` / `filter` take arrows; decide then whether built-ins become values too. Built-ins take one value today (`Builtin.param`); `split(text, by)` will need a list of parameters.
 2. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
 3. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
-4. **Browser host and Tidepool** on the docs site, proving the async design in a Web Worker with a Stop button (which needs the runaway-loop guard). Then make the Tour's examples editable and runnable in place.
+4. **A better Tidepool:** highlighting as you type (CodeMirror, as the spec suggests, needs the owner's OK as a dependency; or an overlay coloured by Tide's own lexer), then Tour examples you can edit and run in place.

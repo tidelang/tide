@@ -4,5 +4,7 @@
   // include. Debugging runs the sources directly (see .vscode/launch.json).
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "sourceMap": false },
-  "include": ["src", "hosts", "cli"]
+  "include": ["src", "hosts", "cli"],
+  // Tidepool's host runs only on the docs site, which compiles it itself.
+  "exclude": ["hosts/browser.ts"]
 }

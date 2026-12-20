@@ -5,6 +5,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 ## Unreleased
 
 - The Tide docs site, in `site/`: a home page, install guide, Why Tide?, a 13-lesson Tour of Tide, an 11-page language reference, the roadmap and this changelog. Built with Starlight and deployed to GitHub Pages at https://tidelang.github.io/tide/. Every Tide code block on it is run by the tests and must print what the page says.
+- Tidepool, a playground on the docs site that runs Tide in your browser: an editor with Run and Stop, answers for `input()`, the programs from `examples/` to start from, and Share links that hold the program in the page address. Programs run in a Web Worker, so one that never stops can't freeze the page.
 - Syntax highlighting for Tide: a TextMate grammar (`syntax/tide.tmLanguage.json`) with the Tide Light and Tide Dark themes from the spec, used by the docs site and ready for a VS Code extension.
 
 ## 0.1.0

@@ -10,7 +10,7 @@ npm install -g @tidelang/tide
 tide --version
 ```
 
-A playground that runs Tide in your browser, called Tidepool, is on its way. Until then, the terminal is the place to try it.
+To try Tide without installing anything, use [Tidepool](../../tidepool/), which runs it in your browser.
 
 ## Your first program
 

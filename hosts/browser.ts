@@ -1,0 +1,94 @@
+// The browser host: connects the Tide core to Tidepool, the playground on
+// the docs site.
+//
+// Tidepool runs each program in a Web Worker, a background thread, so a
+// program that loops forever can't freeze the page: the Stop button just
+// ends the worker. The page and the worker can't share variables; they talk
+// by sending each other messages. This file holds both sides' shared
+// vocabulary (the message types) and the worker's half of the conversation.
+//
+// Nothing here touches the browser itself. The worker's entry point
+// (site/src/tidepool/worker.ts) passes in its own `postMessage`, which is
+// also how the tests drive this file without a browser.
+
+import type { Host } from "../src/host.js";
+import { run } from "../src/index.js";
+
+/** Messages from the page to the worker. */
+export type ToWorker =
+  | { type: "run"; source: string }
+  /** The reply to an `input` request: what was typed, or null for "no more input". */
+  | { type: "answer"; text: string | null };
+
+/** Messages from the worker to the page. */
+export type ToPage =
+  | { type: "print"; text: string }
+  /** The program called input(prompt) and is waiting for an `answer`. */
+  | { type: "input"; prompt: string }
+  /** The program finished: `message` is the friendly error when it stopped with one. */
+  | { type: "done"; ok: true }
+  | { type: "done"; ok: false; message: string };
+
+/**
+ * A Host whose output and questions become messages to the page. `input`
+ * waits, without blocking, until the page sends the answer back.
+ */
+export class WorkerHost implements Host {
+  private waiting: ((answer: string | null) => void) | null = null;
+
+  constructor(private readonly send: (message: ToPage) => void) {}
+
+  print(text: string): void {
+    this.send({ type: "print", text });
+  }
+
+  input(prompt: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.waiting = resolve;
+      this.send({ type: "input", prompt });
+    });
+  }
+
+  /** Handles one message from the page. */
+  async receive(message: ToWorker): Promise<void> {
+    if (message.type === "answer") {
+      // An answer nobody asked for (sent after the program ended) is ignored.
+      const resolve = this.waiting;
+      this.waiting = null;
+      resolve?.(message.text);
+      return;
+    }
+    const result = await run(message.source, { host: this, fileName: "main.tide" });
+    this.send(result.ok ? { type: "done", ok: true } : { type: "done", ok: false, message: result.message });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Share links: the program travels in the page address, after `#code=`, so
+// sharing needs no server. The text is turned into UTF-8 bytes and then into
+// base64url (letters, digits, `-` and `_`), which is safe in an address.
+// ---------------------------------------------------------------------------
+
+const SHARE_PREFIX = "#code=";
+
+/** The address fragment that holds `source`: `#code=…`. */
+export function shareFragment(source: string): string {
+  // A loop, not String.fromCharCode(...bytes): spreading a long program's
+  // bytes as arguments would overflow the call stack.
+  let binary = "";
+  for (const byte of new TextEncoder().encode(source)) binary += String.fromCharCode(byte);
+  const base64 = btoa(binary);
+  return SHARE_PREFIX + base64.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+/** The program in a `#code=…` fragment, or null if the fragment doesn't hold one. */
+export function programFromFragment(fragment: string): string | null {
+  if (!fragment.startsWith(SHARE_PREFIX)) return null;
+  try {
+    const base64 = fragment.slice(SHARE_PREFIX.length).replaceAll("-", "+").replaceAll("_", "/");
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null; // a link that was cut short or edited by hand
+  }
+}

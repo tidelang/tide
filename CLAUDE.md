@@ -1,6 +1,6 @@
 # Tide
 
-Tide is a small, friendly programming language for learning to code and writing everyday scripts. Tagline: "Code that flows." This repo is its TypeScript implementation: a lexer, parser and tree-walking interpreter shared by a CLI (`tide`) and, later, a browser playground (Tidepool). It also holds the docs site in `site/`, a separate private package (see `docs/site.md`).
+Tide is a small, friendly programming language for learning to code and writing everyday scripts. Tagline: "Code that flows." This repo is its TypeScript implementation: a lexer, parser and tree-walking interpreter shared by a CLI (`tide`) and a browser playground (Tidepool, on the docs site). It also holds the docs site in `site/`, a separate private package (see `docs/site.md`).
 
 ## Source of truth
 
@@ -22,8 +22,8 @@ Tide is a small, friendly programming language for learning to code and writing 
 ## Architecture
 
 - `src/` is the core: no imports from Node (`fs`, `process`, `readline`) or the browser. All I/O goes through the `Host` interface.
-- `hosts/node.ts` implements `Host` for the CLI; `hosts/browser.ts` comes later for Tidepool.
-- The interpreter must be able to pause (host calls like `input` are async), so it can later run in a Web Worker with a Stop button.
+- `hosts/node.ts` implements `Host` for the CLI; `hosts/browser.ts` implements it for Tidepool, which runs programs in a Web Worker.
+- The interpreter must be able to pause (host calls like `input` are async): Tidepool runs it in a Web Worker and waits for the page to send each `input()` answer.
 
 ## Security
 

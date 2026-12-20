@@ -1,5 +1,7 @@
 # Builds the docs site (site/) on every pull request that touches it, and
-# deploys it to GitHub Pages when it changes on main. The Tide code on the
+# deploys it to GitHub Pages when it changes on main. Tidepool, the
+# playground, bundles the interpreter (src/, hosts/) and examples/, so a
+# change there rebuilds the site too. The Tide code on the
 # site is tested by the CI workflow (tests/site.test.ts); this one only
 # checks that the site builds, then publishes it.
 #
@@ -12,9 +14,9 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "syntax/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+    paths: ["site/**", "syntax/**", "src/**", "hosts/**", "examples/**", "CHANGELOG.md", ".github/workflows/site.yml"]
   pull_request:
-    paths: ["site/**", "syntax/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+    paths: ["site/**", "syntax/**", "src/**", "hosts/**", "examples/**", "CHANGELOG.md", ".github/workflows/site.yml"]
   workflow_dispatch: # lets you deploy by hand from the Actions tab
 
 # Least privilege: building only needs to read the code.

@@ -1,10 +1,10 @@
 # The docs site
 
-The Tide website lives in `site/`: the Tour of Tide, the language reference, Why Tide?, the roadmap and the changelog. It's built with [Starlight](https://starlight.astro.build/) (on Astro) and deployed to GitHub Pages at https://tidelang.github.io/tide/. Tidepool, the in-browser playground, will be added to it later.
+The Tide website lives in `site/`: the Tour of Tide, the language reference, Why Tide?, the roadmap, the changelog, and Tidepool, a playground that runs Tide in the browser. It's built with [Starlight](https://starlight.astro.build/) (on Astro) and deployed to GitHub Pages at https://tidelang.github.io/tide/.
 
 ## Its own package, in the same repository
 
-The site is in the same git repository as the interpreter, so a change to the language and its docs page go in one commit. It is its own npm package, though: `site/` has its own `package.json`, lockfile and `.npmrc`. So Astro and its few hundred dependencies never reach the `@tidelang/tide` npm package or its lockfile, and the CLI's CI (Linux and Windows, two Node versions) doesn't install them. It's `private`, so npm refuses to publish it. It isn't an npm workspace, since nothing is shared through `node_modules`; when Tidepool needs the interpreter, it will import it from `../src`.
+The site is in the same git repository as the interpreter, so a change to the language and its docs page go in one commit. It is its own npm package, though: `site/` has its own `package.json`, lockfile and `.npmrc`. So Astro and its few hundred dependencies never reach the `@tidelang/tide` npm package or its lockfile, and the CLI's CI (Linux and Windows, two Node versions) doesn't install them. It's `private`, so npm refuses to publish it. It isn't an npm workspace, since nothing is shared through `node_modules`: Tidepool imports the interpreter straight from `../src` and `../hosts`, and the site lists `decimal.js` (the same version as the root) so those files find it when the site is installed on its own, as in CI.
 
 Install once, then run it from the repository root:
 
@@ -26,12 +26,25 @@ Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`
 | `site/src/content/docs/index.mdx` | The home page (MDX, so it can use Starlight's cards) |
 | `site/src/content/docs/tour/` | Tour of Tide: short lessons in order (`sidebar.order` in each page) |
 | `site/src/content/docs/reference/` | Language reference: one page per topic, rules in tables |
+| `site/src/content/docs/tidepool.mdx` | The Tidepool page; the playground itself is `site/src/components/Tidepool.astro` |
 | `site/src/styles/tide.css` | The ocean palette for the site's light and dark modes, one accent color for cards, and a simpler home page on phones |
 | `site/src/assets/tide-mark.svg`, `site/public/favicon.svg` | The logo (copies of `docs/images/tide-mark.svg` without its metadata) |
 | `syntax/tide.tmLanguage.json` | The TextMate grammar for highlighting Tide, shared with the future VS Code extension |
 | `syntax/tide-light.json`, `syntax/tide-dark.json` | The Tide Light and Tide Dark themes, from "Syntax highlighting" in the spec |
 
 The changelog page (`site/src/content/docs/changelog.md`) is generated and not committed: edit `CHANGELOG.md` instead.
+
+## Tidepool
+
+Tidepool runs the real interpreter in the browser. The pieces:
+
+- `site/src/components/Tidepool.astro`: the editor (a plain text box), the Run, Stop and Share buttons, the output, the answer box for `input()`, and the examples menu, which loads files from `examples/` (add one by importing it at the top of the script).
+- `site/src/tidepool/worker.ts`: the Web Worker each run gets. It only connects messages to `WorkerHost`.
+- `hosts/browser.ts`: `WorkerHost` (the `Host` that turns `print` and `input` into messages), the message types, and the share-link encoding. All the logic lives here so `tests/browser-host.test.ts` can test it without a browser.
+
+Run starts a fresh worker; Stop (or a new Run) ends it, so a program that never finishes can't freeze the page and the interpreter needs no stop check. After 5,000 lines of output the page stops the program, and it adds output to the page once per frame, not once per line. Output is always added as text, never as HTML, because a share link can hold anyone's program. A share link is the page address plus `#code=` and the program as base64url; the part after `#` never reaches a server.
+
+The Vite settings in `astro.config.mjs` let the site read files outside `site/` and make `../src` find `decimal.js` in `site/node_modules`. Because the site bundles them, `site.yml` also runs when `src/`, `hosts/` or `examples/` change.
 
 ## Tide code on the site is tested
 
@@ -54,4 +67,4 @@ Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh `
 
 ## Deploying
 
-`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, and setting the domain in the same Pages settings.
+`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, and setting the domain in the same Pages settings.

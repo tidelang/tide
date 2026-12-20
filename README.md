@@ -12,7 +12,7 @@ for fruit, n in ["apple", "banana"] {
 }
 ```
 
-> **Status:** v0.1, the first release: the core language and the `tide` command. The docs site, with the Tour of Tide and the language reference, is at https://tidelang.github.io/tide/; the browser playground (Tidepool) comes next. See [docs/status.md](docs/status.md) for exactly what works.
+> **Status:** v0.1, the first release: the core language and the `tide` command. The docs site, with the Tour of Tide, the language reference and Tidepool (a playground that runs Tide in your browser), is at https://tidelang.github.io/tide/. See [docs/status.md](docs/status.md) for exactly what works.
 
 ## Install
 
@@ -89,7 +89,7 @@ source text → lexer → tokens → parser → syntax tree → interpreter → 
 1. **Lexer** (`src/lexer.ts`) reads characters and produces tokens: `let`, `total`, `=`, `42`, a string, the end of a line. It also decides which line breaks end a statement.
 2. **Parser** (`src/parser.ts`) reads tokens and builds a syntax tree (node types in `src/ast.ts`), so `1 + 2 * 3` becomes "add 1 to (multiply 2 by 3)".
 3. **Interpreter** (`src/interpreter.ts`) walks the tree and runs it, using the values in `src/values.ts` and the operator rules in `src/operators.ts`. Problems at any stage become friendly messages via `src/errors.ts`.
-4. **Output** goes through a `Host` (`src/host.ts`), so the core never touches the terminal directly. `hosts/node.ts` is the terminal host and `cli/tide.ts` is the `tide` command; a browser host for the Tidepool playground comes later.
+4. **Output** goes through a `Host` (`src/host.ts`), so the core never touches the terminal directly. `hosts/node.ts` is the terminal host and `cli/tide.ts` is the `tide` command; `hosts/browser.ts` runs Tide in a Web Worker for Tidepool, the playground on the docs site.
 
 ## Stepping through the code
 

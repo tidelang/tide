@@ -28,6 +28,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint) and "Did you mean …?" |
 | `src/host.ts` | The `Host` interface: `print` and async `input`. The core's only door to the outside world |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
+| `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
 | `cli/main.ts` | The `tide` command's logic: `run`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
@@ -45,6 +46,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/interpreter.test.ts` | Scopes, `input()`, REPL behavior, runtime errors and hints |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
+| `tests/browser-host.test.ts` | Tidepool's host: messages in and out for a run, `input()` round trips, errors, share links |
 | `tests/node-host.test.ts` | The terminal host, through in-memory streams |
 | `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
 | `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
@@ -62,9 +64,9 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 ## Key design choices
 
-**The core has no I/O.** `src/` never imports Node or browser APIs (a test enforces it). Output and input go through `Host`, so the same core will run in Tidepool with a browser host.
+**The core has no I/O.** `src/` never imports Node or browser APIs (a test enforces it). Output and input go through `Host`, so the same core runs in the terminal (`hosts/node.ts`) and in Tidepool (`hosts/browser.ts`).
 
-**The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()` now; `fetch`, `start`/`together` later) and resume where it left off. This is what will let Tidepool run Tide in a Web Worker. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. A Stop button and runaway-loop guard belong in the loop cases of `execute`.
+**The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()` now; `fetch`, `start`/`together` later) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
 
 **Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are decimal.js (34 significant digits, half-even rounding). This keeps JavaScript's number quirks out. decimal.js treats `9.00` and `9` as the same number, so a Decimal also stores its `places` (how many decimal places it shows); the rules for each operator are in `src/operators.ts`, and `decimal()` in `src/values.ts` keeps places within the 34 exact digits. `places` is a display digit count, not a Tide value, so it's a plain JS `number`.
 

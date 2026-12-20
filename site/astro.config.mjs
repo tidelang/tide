@@ -20,6 +20,16 @@ export default defineConfig({
   // When the site moves to its own domain, change `site` and remove `base`.
   site: "https://tidelang.github.io",
   base: "/tide",
+  vite: {
+    // Tidepool runs the real interpreter, from ../src and ../hosts, and its
+    // examples come from ../examples. Let the dev server read those folders.
+    server: { fs: { allow: [".."] } },
+    // ../src imports decimal.js. Find it in site/node_modules, so the site
+    // builds without installing the root package.
+    resolve: { dedupe: ["decimal.js"] },
+    // Tidepool's worker is a module, so it can import the interpreter.
+    worker: { format: "es" },
+  },
   integrations: [
     starlight({
       title: "Tide",
@@ -52,7 +62,7 @@ export default defineConfig({
         },
       },
       sidebar: [
-        { label: "Start here", items: ["start/install", "why"] },
+        { label: "Start here", items: ["tidepool", "start/install", "why"] },
         { label: "Tour of Tide", items: [{ autogenerate: { directory: "tour" } }] },
         { label: "Language reference", collapsed: true, items: [{ autogenerate: { directory: "reference" } }] },
         { label: "Project", items: ["roadmap", "changelog"] },
