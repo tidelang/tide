@@ -54,4 +54,4 @@ Dear Sam,
 | `text.is_empty` | `true` if the string is `""` |
 | `a == b`, `a < b` | comparison by value; order is by Unicode code |
 
-Strings can hold any text. More text functions (`split`, `trim`, `upper`, …) are coming in the standard library.
+Strings can hold any text. The text functions `split`, `join`, `trim`, `upper` and `lower` are on the [Built-ins](../built-ins/#text) page.

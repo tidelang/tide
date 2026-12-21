@@ -1,0 +1,18 @@
+# Text functions take the text first and give back new text.
+let messy = "  Sea Glass  "
+print("[{trim(messy)}]")
+print(upper("tide"))
+print(lower("CODE THAT FLOWS"))
+
+# split cuts text into a List; join puts a List back together.
+let fruits = split("apples,pears,plums", ",")
+print(fruits)
+print(fruits.length)
+print(join(fruits, " and "))
+
+# With nothing to split by, split finds the words.
+print(split("  the quick   brown fox "))
+
+# An empty separator splits text into its characters.
+print(split("tide", ""))
+print(join(["T", "i", "d", "e"]))

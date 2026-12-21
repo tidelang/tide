@@ -45,6 +45,11 @@ print(price * 2)                         # 9.00
 let scores: List = [90, 85, 72]
 print(scores[1])                         # 90
 
+# Built-ins give back new values and never change yours.
+print(sort(scores))                      # [72, 85, 90]
+print(filter(scores, s => s >= 80))      # [90, 85]
+print(sum(scores))                       # 247
+
 # input() gives text; int() turns it into a number. Nothing converts silently.
 let age = int(input("Age? "))
 print("Next year you'll be {age + 1}")

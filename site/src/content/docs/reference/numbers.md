@@ -50,6 +50,10 @@ print(10.00 - 0.25)
 9.75
 ```
 
+## Numbers from text
+
+Text never turns into a number on its own. `int("42")` makes an `Int` and `decimal("4.50")` makes a `Decimal`, keeping the places typed. See [Built-ins](../built-ins/#basics).
+
 ## Size
 
 `Int` values have no limit: they never overflow. `Decimal` values are exact to about 34 significant digits. A number too big to fit in memory stops the program with an error.

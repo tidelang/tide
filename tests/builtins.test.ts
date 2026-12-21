@@ -1,0 +1,233 @@
+// The text and list built-ins and decimal() (src/builtins.ts): what each
+// gives back, and the friendly error for each way it can be misused. The
+// examples (examples/text.tide, examples/list_functions.tide) show them the
+// way a learner would use them; these tests cover the edges.
+// print, input and int are tested in tests/interpreter.test.ts.
+import { describe, expect, it } from "vitest";
+import { runToText } from "./run.js";
+
+async function output(source: string): Promise<string> {
+  return runToText(source, "test.tide");
+}
+
+/** The error line and the line with the carets, which shows exactly what's underlined. */
+async function errorAt(source: string): Promise<{ message: string; underline: string }> {
+  const lines = (await output(source)).split("\n");
+  return { message: lines[1], underline: lines[4].slice(6) };
+}
+
+describe("checking what a built-in was given", () => {
+  it("counts the values", async () => {
+    expect(await output("upper()")).toContain("upper takes 1 value, but got 0.");
+    expect(await output('upper("a", "b")')).toContain("upper takes 1 value, but got 2.");
+    expect(await output('split("a", ",", "b")')).toContain("split takes 1 or 2 values, but got 3.");
+    expect(await output("map([1])")).toContain("map is missing a value for 'fn'.");
+    expect(await output("map()")).toContain("map takes 2 values, but got 0.");
+    expect(await output("upper()")).toContain('Hint: For example: upper("  Sea Glass  ")');
+  });
+
+  it("takes values by name", async () => {
+    expect(await output('print(split("a-b", by: "-"))')).toBe('["a", "b"]\n');
+    expect(await output('print(join(between: "+", items: ["a", "b"]))')).toBe("a+b\n");
+    expect(await output("print(map(fn: x => x * 2, items: [1, 2]))")).toBe("[2, 4]\n");
+    expect(await output('split(by: ",")')).toContain("split is missing a value for 'text'.");
+    expect(await output('split("a", sep: ",")')).toContain("split has no parameter named 'sep'.");
+    expect(await output('split("a", ",", by: ",")')).toContain("'by' is given twice");
+  });
+
+  it("points at the value that's wrong, whether given in order or by name", async () => {
+    expect(await errorAt('split("a b", 5)')).toEqual({
+      message: "split needs a String for 'by', but this is an Int (5).",
+      underline: " ".repeat(13) + "^",
+    });
+    expect(await errorAt('split("a b", by: 5)')).toEqual({
+      message: "split needs a String for 'by', but this is an Int (5).",
+      underline: " ".repeat(17) + "^",
+    });
+  });
+
+  it("explains a built-in used without calling it", async () => {
+    expect(await output("let f = upper")).toContain(
+      "Hint: upper is a built-in function. Call it with parentheses, like upper(…), or to pass it to another function, wrap it in an arrow: x => upper(x)",
+    );
+  });
+
+  it("lets a program use a built-in's name for its own things", async () => {
+    expect(await output("var sum = 0\nfor n in [1, 2] { sum = sum + n }\nprint(sum)")).toBe("3\n");
+    expect(await output("let sum = 0\nsum([1, 2])")).toContain("This 'sum' hides the built-in sum.");
+    expect(await output("sort(items) = 42\nprint(sort([2, 1]))")).toBe("42\n");
+  });
+});
+
+describe("text", () => {
+  it("trims, and changes case following Unicode", async () => {
+    expect(await output('print("[{trim("\\t hi there \\n")}]")')).toBe("[hi there]\n");
+    expect(await output('print(upper("straße"))')).toBe("STRASSE\n");
+    expect(await output('print(lower("ÉCOLE"))')).toBe("école\n");
+  });
+
+  it("explains text built-ins given something else", async () => {
+    const result = await output("upper(42)");
+    expect(result).toContain("upper needs a String for 'text', but this is an Int (42).");
+    expect(result).toContain('Hint: To put a value inside text, use interpolation: "{…}"');
+    expect(await output("trim([1])")).toContain("trim needs a String for 'text', but this is a List.");
+    expect(await output("lower(none)")).toContain("lower needs a String for 'text', but this is none.");
+  });
+
+  it("splits at every separator, keeping empty pieces", async () => {
+    expect(await output('print(split("a,,b,", ","))')).toBe('["a", "", "b", ""]\n');
+    expect(await output('print(split("", ","))')).toBe('[""]\n');
+    expect(await output('print(split("a and b", " and "))')).toBe('["a", "b"]\n');
+    // The separator is plain text, never a pattern.
+    expect(await output('print(split("1.5.2", "."))')).toBe('["1", "5", "2"]\n');
+  });
+
+  it("splits into words with no separator", async () => {
+    expect(await output('print(split(" one\\ttwo\\n three  "))')).toBe('["one", "two", "three"]\n');
+    expect(await output('print(split("   "))')).toBe("[]\n");
+    expect(await output('print(split(""))')).toBe("[]\n");
+  });
+
+  it('splits into characters as people see them with ""', async () => {
+    expect(await output('print(split("👋🏽 hi", ""))')).toBe('["👋🏽", " ", "h", "i"]\n');
+    expect(await output('print(split("", ""))')).toBe("[]\n");
+  });
+
+  it("joins Strings, with or without something between", async () => {
+    expect(await output('print(join(["a", "b", "c"], ", "))')).toBe("a, b, c\n");
+    expect(await output('print(join(["a", "b"]))')).toBe("ab\n");
+    expect(await output('print(join([], "-"))')).toBe("\n");
+  });
+
+  it("explains what join can't join", async () => {
+    expect(await output('join("abc", ",")')).toContain(
+      "join needs a List for 'items', but this is a String (\"abc\").",
+    );
+    expect(await output('join(["a"], 1)')).toContain("join needs a String for 'between', but this is an Int (1).");
+    const result = await output('join(["a", true])');
+    expect(result).toContain("join can only join Strings, but item 2 is a Bool (true).");
+    expect(result).toContain('Hint: Turn each item into text first: join(map(items, x => "{x}"), ", ")');
+  });
+});
+
+describe("sort", () => {
+  it("gives a new List, smallest first, and leaves the original alone", async () => {
+    expect(await output("let xs = [3, 1, 2]\nprint(sort(xs))\nprint(xs)")).toBe("[1, 2, 3]\n[3, 1, 2]\n");
+    expect(await output("print(sort([2, 1.5, -3, 1.50]))")).toBe("[-3, 1.5, 1.50, 2]\n");
+    expect(await output("print(sort([]))")).toBe("[]\n");
+  });
+
+  it("puts text in the same order as <, keeping equal items in order", async () => {
+    expect(await output('print(sort(["b", "a", "B", "b", "a"]))')).toBe('["B", "a", "a", "b", "b"]\n');
+  });
+
+  it("explains lists it can't put in order", async () => {
+    expect(await output("sort(5)")).toContain("sort needs a List for 'items', but this is an Int (5).");
+    expect(await output("sort([1, [2]])")).toContain(
+      "sort can only put numbers or Strings in order, but item 2 is a List.",
+    );
+    const mixed = await output('sort([1, "a"])');
+    expect(mixed).toContain("sort can't put numbers and Strings in order together.");
+    expect(mixed).toContain("Hint: A list to sort needs all numbers or all Strings.");
+  });
+});
+
+describe("sum", () => {
+  it("adds with the rules of +", async () => {
+    expect(await output("print(sum([1, 2, 3]))")).toBe("6\n");
+    expect(await output("print(sum([]))")).toBe("0\n");
+    expect(await output("print(sum([0.1, 0.2]) == 0.3)")).toBe("true\n");
+    expect(await output("print(sum([1, 2.50]))")).toBe("3.50\n");
+    expect(await output("print(sum([99999999999999999999, 1]))")).toBe("100000000000000000000\n");
+  });
+
+  it("explains items it can't add, with a hint that fits", async () => {
+    const numbers = await output('sum(["1", " 2.5 "])');
+    expect(numbers).toContain('sum can only add numbers, but item 1 is a String ("1").');
+    expect(numbers).toContain("These look like numbers written as text.");
+    const words = await output('sum([1, "two"])');
+    expect(words).toContain('sum can only add numbers, but item 2 is a String ("two").');
+    expect(words).toContain('Hint: To put text together, use join: join(items, "")');
+    const bool = await output("sum([true])");
+    expect(bool).toContain("sum can only add numbers, but item 1 is a Bool (true).");
+    expect(bool).not.toContain("Hint");
+    expect(await output('sum("123")')).toContain("sum needs a List for 'items', but this is a String (\"123\").");
+  });
+});
+
+describe("map and filter", () => {
+  it("run a function on every item, in order", async () => {
+    const program = 'let seen = map([1, 2, 3], n => {\n  print("saw {n}")\n  n * n\n})\nprint(seen)';
+    expect(await output(program)).toBe("saw 1\nsaw 2\nsaw 3\n[1, 4, 9]\n");
+    expect(await output("print(filter([1, 2, 3, 4], n => n % 2 == 0))")).toBe("[2, 4]\n");
+    expect(await output("print(map([], n => n))")).toBe("[]\n");
+  });
+
+  it("take named functions and closures", async () => {
+    expect(await output("double(x) = x * 2\nprint(map([1, 2], double))")).toBe("[2, 4]\n");
+    expect(await output("let limit = 2\nprint(filter([1, 2, 3], n => n > limit))")).toBe("[3]\n");
+  });
+
+  it("give copies, so the result and the original never share a list", async () => {
+    const program =
+      "let grid = [[1], [2]]\nvar kept = filter(grid, row => true)\nkept[1].add(5)\nprint(kept)\nprint(grid)";
+    expect(await output(program)).toBe("[[1, 5], [2]]\n[[1], [2]]\n");
+  });
+
+  it("explain a missing or wrong function", async () => {
+    const notFunction = await output("map([1], 2)");
+    expect(notFunction).toContain("map needs a Function for 'fn', but this is an Int (2).");
+    expect(notFunction).toContain("Hint: For example: map(numbers, n => n * 2)");
+    expect(await output("filter([1], 2)")).toContain("Hint: For example: filter(numbers, n => n > 2)");
+    expect(await output("filter(5, n => true)")).toContain("filter needs a List for 'items', but this is an Int (5).");
+  });
+
+  it("explain a function that takes the wrong number of values", async () => {
+    const arrow = await output("map([1], (a, b) => a + b)");
+    expect(arrow).toContain("The function given to map takes 2 values, but got 1.");
+    expect(arrow).toContain("Hint: It needs: (a, b)");
+    expect(await output("add(a, b) = a + b\nmap([1], add)")).toContain("'add' takes 2 values, but got 1.");
+  });
+
+  it("point a type mistake in the function at the list the item came from", async () => {
+    expect(await errorAt("map([1, 2], (x: String) => x)")).toEqual({
+      message: "'x' should be a String, but this is an Int (1).",
+      underline: "    ^^^^^^",
+    });
+  });
+
+  it("filter needs a real true or false", async () => {
+    const result = await output('filter(["a"], s => s.length)');
+    expect(result).toContain("The function given to filter must give true or false, but it gave an Int (1).");
+    expect(result).toContain("Hint: Give back a comparison, like: filter(numbers, n => n > 2)");
+  });
+});
+
+describe("decimal()", () => {
+  it("turns text into a Decimal, keeping the places typed", async () => {
+    expect(await output('print(decimal("4.50"))')).toBe("4.50\n");
+    expect(await output('print(decimal(" -0.125 "))')).toBe("-0.125\n");
+    expect(await output('print(decimal("+1_000.5"))')).toBe("1000.5\n");
+    expect(await output('print(decimal("7") / 2)')).toBe("3.5\n");
+    expect(await output('print(decimal("0.1") + decimal("0.2") == 0.3)')).toBe("true\n");
+  });
+
+  it("keeps a Decimal and turns an Int into one", async () => {
+    expect(await output("print(decimal(2.50))")).toBe("2.50\n");
+    expect(await output("let d: Decimal = decimal(5)\nprint(d)")).toBe("5\n");
+  });
+
+  it("explains text and values it can't turn into a Decimal", async () => {
+    for (const text of ['"abc"', '""', '"1,5"', '"4."', '".5"', '"1e3"']) {
+      const result = await output(`decimal(${text})`);
+      expect(result, text).toContain(`decimal can't turn ${text} into a Decimal.`);
+      expect(result, text).toContain(
+        'Only numbers written with digits can be turned into a Decimal, like decimal("4.50").',
+      );
+    }
+    const bool = await output("decimal(true)");
+    expect(bool).toContain("decimal can't turn a Bool (true) into a Decimal.");
+    expect(bool).toContain('It takes text like "4.50" or a whole number like 5.');
+    expect(await output("decimal()")).toContain("decimal takes 1 value, but got 0.");
+  });
+});

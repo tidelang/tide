@@ -4,6 +4,9 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- Text and list functions, the start of the standard library: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map` and `filter`. Each takes the value it works on first and gives back a new value, never changing the one it was given. `split(text)` finds the words, and `split(text, "")` gives the characters.
+- `decimal(value)` turns text like `"4.50"` into a Decimal, keeping the places typed, to go with `int()`.
+- An error about a built-in's value now underlines that value, not the whole call: `int(typed)` points at `typed`.
 - The Tide docs site, in `site/`: a home page, install guide, Why Tide?, a 13-lesson Tour of Tide, an 11-page language reference, the roadmap and this changelog. Built with Starlight and deployed to GitHub Pages at https://tidelang.github.io/tide/. Every Tide code block on it is run by the tests and must print what the page says.
 - Tidepool, a playground on the docs site that runs Tide in your browser: an editor with Run and Stop, answers for `input()`, the programs from `examples/` to start from, and Share links that hold the program in the page address. Programs run in a Web Worker, so one that never stops can't freeze the page. Code is coloured as you type, in the same colours as the docs, even while it's half finished.
 - Syntax highlighting for Tide: a TextMate grammar (`syntax/tide.tmLanguage.json`) with the Tide Light and Tide Dark themes from the spec, used by the docs site and ready for a VS Code extension.

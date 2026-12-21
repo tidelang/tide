@@ -74,3 +74,39 @@ print(morning + lunch)
 ```
 
 Strings inside a list print with their quotes, so `["1"]` and `[1]` never look the same.
+
+## Sorting and adding up
+
+`sort` gives the items smallest first, and `sum` adds them up. Both give back something new, so the list itself doesn't change:
+
+```tide
+let scores = [88, 72, 95]
+print(sort(scores))
+print(sum(scores))
+print(scores)
+```
+
+```text title="Output"
+[72, 88, 95]
+255
+[88, 72, 95]
+```
+
+`sort` puts text in order too, as long as the items are all numbers or all text.
+
+## From text to a list and back
+
+`split` cuts text into a list wherever a separator appears, and `join` puts a list of text back together. With nothing to split by, `split` finds the words:
+
+```tide
+let colors = split("red,green,blue", ",")
+print(colors)
+print(join(colors, " / "))
+print(split("one two  three"))
+```
+
+```text title="Output"
+["red", "green", "blue"]
+red / green / blue
+["one", "two", "three"]
+```

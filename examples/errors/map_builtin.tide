@@ -1,0 +1,2 @@
+let words = ["sea", "glass"]
+print(map(words, upper))

@@ -1,0 +1,3 @@
+# Numbers read from text are still text.
+let parts = split("3,4,5", ",")
+print(sum(parts))

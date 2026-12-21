@@ -93,30 +93,32 @@ export const str = (value: string): StringValue => ({ kind: "string", value });
 export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
 export const list = (items: Value[]): ListValue => ({ kind: "list", items });
 
+/** The name users see in error messages for each kind of value. */
+export const TYPE_NAMES: Record<Value["kind"], string> = {
+  int: "Int",
+  decimal: "Decimal",
+  string: "String",
+  bool: "Bool",
+  list: "List",
+  none: "none",
+  function: "Function",
+};
+
 /** The name users see in error messages: Int, Decimal, String, Bool, List, none. */
 export function typeName(value: Value): string {
-  switch (value.kind) {
-    case "int":
-      return "Int";
-    case "decimal":
-      return "Decimal";
-    case "string":
-      return "String";
-    case "bool":
-      return "Bool";
-    case "list":
-      return "List";
-    case "none":
-      return "none";
-    case "function":
-      return "Function";
-  }
+  return TYPE_NAMES[value.kind];
 }
 
 /** "an Int", "a String", "none": for sentences like "Can't add a String and an Int." */
 export function describeType(value: Value): string {
   const name = typeName(value);
   return name === "none" ? "none" : withArticle(name);
+}
+
+/** "an Int (5)", "a String ("hi")", "none": a value described for error messages. */
+export function showValue(value: Value): string {
+  if (value.kind === "none" || value.kind === "list" || value.kind === "function") return describeType(value);
+  return `${describeType(value)} (${repr(value)})`;
 }
 
 /** "an Int", "a Decimal": a type name with "a" or "an" in front. */
@@ -277,4 +279,9 @@ export function stringLength(text: string): number {
   let count = 0;
   for (const _ of graphemes.segment(text)) count++;
   return count;
+}
+
+/** The characters of a text as people see them, so "👋🏽!" is two: "👋🏽" and "!". */
+export function characters(text: string): string[] {
+  return Array.from(graphemes.segment(text), (piece) => piece.segment);
 }

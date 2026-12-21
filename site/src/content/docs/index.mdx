@@ -23,12 +23,10 @@ import { Card, CardGrid } from "@astrojs/starlight/components";
 ```tide
 # A tiny shopping cart
 let cart = [4.50, 2.25, 2.25]
-var total = 0
 for price, n in cart {
   print("Item {n}: {price}")
-  total = total + price
 }
-print("Total: {total}")
+print("Total: {sum(cart)}")
 print(7 / 2)
 ```
 

@@ -11,3 +11,8 @@ print(int("  7  ") * 6)
 # int() also drops the part after a decimal point.
 print(int(9.99))
 print(int(-2.5))
+
+# decimal() turns text into a Decimal, keeping the places typed.
+let price = decimal("4.50")
+print(price * 2)
+print(decimal(" 19.99 ") + 0.01)

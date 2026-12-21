@@ -1,0 +1,2 @@
+let scores = [90, 85]
+print(join(scores, ", "))

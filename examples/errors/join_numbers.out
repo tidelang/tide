@@ -1,0 +1,7 @@
+Error on line 2, column 12 in join_numbers.tide
+join can only join Strings, but item 1 is an Int (90).
+
+  2 | print(join(scores, ", "))
+    |            ^^^^^^
+
+Hint: Turn each item into text first: join(map(items, x => "{x}"), ", ")

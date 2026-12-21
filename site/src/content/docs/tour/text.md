@@ -38,6 +38,23 @@ true
 
 That last one is a single emoji built from two pieces. Many languages count it as 2 or 4; Tide counts what you see.
 
+## Tidying text
+
+`trim` removes spaces from both ends, and `upper` and `lower` change the case. Each gives back new text and leaves the original alone:
+
+```tide
+let name = "  Ada Lovelace "
+print("[{trim(name)}]")
+print(upper("tide"))
+print(lower("TIDE"))
+```
+
+```text title="Output"
+[Ada Lovelace]
+TIDE
+tide
+```
+
 ## No silent conversions
 
 `+` won't mix a string with a number, because guessing what you meant is how other languages end up printing `"51"` for `"5" + 1`. Put the number inside the text instead:

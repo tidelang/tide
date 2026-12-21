@@ -9,7 +9,7 @@
 // --------------------------
 // Some things a program does have to *wait*: `input()` waits for the user to
 // type, and (later) `fetch` waits for the network. In the browser, Tidepool
-// will run the interpreter in a Web Worker, where blocking to wait isn't
+// runs the interpreter in a Web Worker, where blocking to wait isn't
 // possible. Making every evaluate/execute step an async function means the
 // interpreter can pause in the middle of any expression with `await` and
 // pick up exactly where it left off when the answer arrives. JavaScript
@@ -17,13 +17,14 @@
 //
 // The cost is speed (every step goes through a Promise). That's fine for
 // learning and everyday scripts; a bytecode VM is on the roadmap if speed
-// ever matters. This is also where a Stop button and a runaway-loop guard
-// will hook in later: the loops below are the natural place to check a
-// "stop requested" flag and to occasionally yield to the event loop.
+// ever matters. (Tidepool's Stop button ends the whole Web Worker, so it
+// needs nothing here.) A runaway-loop guard for the CLI would hook in later:
+// the loops below are the natural place to count steps.
 
 import type * as ast from "./ast.js";
+import { BUILTINS, type Builtin, type BuiltinCall } from "./builtins.js";
 import { Environment, type Binding, type BindingKind } from "./environment.js";
-import { TideError, didYouMean, type Span } from "./errors.js";
+import { TideError, countRange, didYouMean, type Span } from "./errors.js";
 import type { Host } from "./host.js";
 import { applyBinary } from "./operators.js";
 import {
@@ -35,7 +36,7 @@ import {
   hasType,
   int,
   list,
-  repr,
+  showValue,
   str,
   stringLength,
   typeName,
@@ -75,18 +76,6 @@ export interface InterpreterOptions {
   allowRedeclare?: boolean;
 }
 
-/**
- * A built-in function. `param` names its parameter, so it can be given its
- * value by name like any function (`input(prompt: "Age? ")`); `run` gets
- * the values in order. Every built-in takes one value so far; one that
- * takes more will need `param` to become a list.
- */
-interface Builtin {
-  kind: "builtin";
-  param: string;
-  run(args: Value[], call: ast.CallExpr, host: Host): Promise<Value>;
-}
-
 /** The values a call passes: in order, then by name. */
 interface CallArgs {
   values: Value[];
@@ -94,101 +83,15 @@ interface CallArgs {
 }
 
 /**
- * Built-in functions. More arrive with the standard library.
- *
- * Kept in a Map, not looked up in the object itself: a plain object also
- * answers to names like `constructor` and `toString` (inherited from
- * JavaScript's Object), and a Tide program can use any name.
+ * Where a call to a Tide function happens, for its error messages: the
+ * call's span, where each value was written, and how to name the function
+ * ("'greet'", or "The function given to map").
  */
-const BUILTINS = new Map<string, Builtin>(
-  Object.entries({
-    print: {
-      kind: "builtin",
-      param: "value",
-      async run(args, call, host) {
-        if (args.length !== 1) {
-          throw new TideError(
-            args.length === 0
-              ? "print needs a value to show."
-              : `print takes exactly one value, but got ${args.length}.`,
-            call.span,
-            args.length === 0
-              ? 'For example: print("Hello!")'
-              : 'Put several values in one string with interpolation: print("{a} and {b}")',
-          );
-        }
-        host.print(display(args[0]));
-        return NONE;
-      },
-    },
-
-    // input is why the interpreter is async: the host may need to wait for
-    // the person typing (or, in a browser, for a message from the page).
-    input: {
-      kind: "builtin",
-      param: "prompt",
-      async run(args, call, host) {
-        if (args.length !== 1 || args[0].kind !== "string") {
-          throw new TideError(
-            "input takes one String: the question to ask.",
-            call.span,
-            'For example: input("Your name? ")',
-          );
-        }
-        const answer = await host.input(args[0].value);
-        if (answer === null) {
-          // SPEC-GAP: input-at-end — reading past the end of the input is an
-          // error for now; with errors-as-values (v0.2) it can be handled.
-          throw new TideError("input() found no more input to read.", call.span);
-        }
-        return str(answer);
-      },
-    },
-
-    // int turns text (usually from input) or a Decimal into a whole number.
-    // It's the one explicit way across from text to numbers, since Tide
-    // never converts on its own ("5" + 1 is an error).
-    int: {
-      kind: "builtin",
-      param: "value",
-      async run(args, call) {
-        if (args.length !== 1) {
-          throw new TideError(
-            `int takes one value, but got ${args.length}.`,
-            call.span,
-            'For example: int("42") or int(4.5)',
-          );
-        }
-        const value = args[0];
-        if (value.kind === "int") return value;
-        // A Decimal loses the part after the point: int(4.9) is 4 and
-        // int(-4.9) is -4 (unlike //, which rounds down to -5).
-        if (value.kind === "decimal") return int(BigInt(value.value.trunc().toFixed()));
-        if (value.kind !== "string") {
-          throw new TideError(
-            `int can't turn ${showValue(value)} into a whole number.`,
-            call.span,
-            'It takes text like "42" or a number like 4.5.',
-          );
-        }
-        // Spaces around the digits are fine (people type them); underscores
-        // work as they do in Tide code: "1_000".
-        const text = value.value.trim();
-        if (/^[+-]?\d+(_\d+)*$/.test(text)) return int(BigInt(text.replaceAll("_", "")));
-        // SPEC-GAP: int-failure — text that isn't a whole number stops the
-        // program for now; with errors-as-values (v0.2), `int(text) else err`
-        // can handle it.
-        throw new TideError(
-          `int can't turn ${repr(value)} into a whole number.`,
-          call.span,
-          /^[+-]?\d+\.\d+$/.test(text)
-            ? "Whole numbers have no decimal point. To drop the decimals of a number, give int a Decimal: int(4.5)"
-            : 'Only digits can be turned into a whole number, like int("42").',
-        );
-      },
-    },
-  } satisfies Record<string, Builtin>),
-);
+interface CallSite {
+  span: Span;
+  argSpans: Span[];
+  who: string;
+}
 
 /** Values like `true` aren't variables, but are worth suggesting for typos like `True`. */
 const LITERAL_WORDS = ["true", "false", "none"];
@@ -551,9 +454,28 @@ export class Interpreter {
     const args = await this.evaluateArgs(call, env);
     if (fn.kind === "builtin") {
       // Built-ins are only ever found by name, so the callee is a Name.
-      return fn.run(this.oneValue(fn.param, args, (callee as ast.NameExpr).name), call, this.host);
+      return this.callBuiltin(fn, (callee as ast.NameExpr).name, args, call);
     }
-    return this.callFunction(fn, args, call);
+    const who = callee.kind === "Name" ? `'${callee.name}'` : fn.name ? `'${fn.name}'` : "This function";
+    return this.callFunction(fn, args, { span: call.span, argSpans: call.args.map((arg) => arg.span), who });
+  }
+
+  /** Runs a built-in, with each value moved to its parameter's position. */
+  private callBuiltin(fn: Builtin, name: string, args: CallArgs, call: ast.CallExpr): Promise<Value> {
+    const values = this.byPosition(fn.params, args, name);
+    const argSpans = fn.params.map(
+      (param, i) => call.args[i]?.span ?? call.named.find((arg) => arg.name === param)?.value.span ?? call.span,
+    );
+    const context: BuiltinCall = {
+      span: call.span,
+      argSpans,
+      host: this.host,
+      // map and filter call Tide functions. Each item is one value given in
+      // order, and errors in the call point at the list it came from.
+      callFunction: (f, items, who) =>
+        this.callFunction(f, { values: items, named: [] }, { span: call.span, argSpans: [argSpans[0]], who }),
+    };
+    return fn.run(values, context);
   }
 
   /** Works out a call's values, left to right: first those given in order, then those given by name. */
@@ -566,14 +488,15 @@ export class Interpreter {
   }
 
   /**
-   * For built-ins and methods, which take one value: a value given by name
-   * must use that one name, so `input(prompt: "Age? ")` is the same as
-   * `input("Age? ")`. Counting and checking the values is left to the
-   * built-in, which knows the friendliest message.
+   * For built-ins and methods: puts each value given by name in its
+   * parameter's place, so `split(text, by: ",")` is the same as
+   * `split(text, ",")`. A place left empty is `undefined`. Counting and
+   * checking the values is left to the built-in, which knows the
+   * friendliest message.
    */
-  private oneValue(param: string, args: CallArgs, who: string): Value[] {
-    const values = [...args.values];
-    for (const { arg, value } of args.named) values[this.namedPosition([param], arg, values, who)] = value;
+  private byPosition(params: string[], args: CallArgs, who: string): (Value | undefined)[] {
+    const values: (Value | undefined)[] = [...args.values];
+    for (const { arg, value } of args.named) values[this.namedPosition(params, arg, values, who)] = value;
     return values;
   }
 
@@ -607,7 +530,7 @@ export class Interpreter {
     }
 
     // Names made in Tide come first, so a program may use a built-in's name
-    // for its own things (`let sum = 0` will matter once `sum` is built in).
+    // for its own things: `var sum = 0` is a common name for a running total.
     const binding = env.lookup(callee.name);
     if (binding?.value.kind === "function") return binding.value;
     if (binding) {
@@ -630,8 +553,8 @@ export class Interpreter {
   }
 
   /** Runs a function made in Tide (named or arrow) with argument values already worked out. */
-  private async callFunction(fn: FunctionValue, args: CallArgs, call: ast.CallExpr): Promise<Value> {
-    const who = call.callee.kind === "Name" ? `'${call.callee.name}'` : fn.name ? `'${fn.name}'` : "This function";
+  private async callFunction(fn: FunctionValue, args: CallArgs, call: CallSite): Promise<Value> {
+    const who = call.who;
     const needs = `It needs: ${signature(fn)}`;
     const params = fn.params;
     const required = params.filter((p) => p.default === null).length;
@@ -644,7 +567,7 @@ export class Interpreter {
     // Match every value to its parameter: in order first, then by name.
     // Where each value came from is kept, so a type error can point at it.
     const values: (Value | undefined)[] = [...args.values];
-    const spans: Span[] = call.args.map((arg) => arg.span);
+    const spans: Span[] = [...call.argSpans];
     const names = params.map((p) => p.name);
     for (const { arg, value } of args.named) {
       const position = this.namedPosition(names, arg, values, who);
@@ -716,7 +639,7 @@ export class Interpreter {
     }
 
     if (target.kind === "list" && callee.name === "add") {
-      const args = this.oneValue("item", given, "add");
+      const args = this.byPosition(["item"], given, "add");
       if (args.length !== 1) {
         throw new TideError(
           `add takes exactly one value, but got ${args.length}.`,
@@ -725,7 +648,7 @@ export class Interpreter {
         );
       }
       this.requireMutableRoot(callee.target, env);
-      target.items.push(copyValue(args[0]));
+      target.items.push(copyValue(args[0] as Value));
       return NONE;
     }
 
@@ -750,7 +673,8 @@ export class Interpreter {
     if (NULL_WORDS.has(expr.name)) {
       hint = 'Tide has no null. Use none for "nothing here".';
     } else if (BUILTINS.has(expr.name)) {
-      hint = `${expr.name} is a function. Call it with parentheses: ${expr.name}(…)`;
+      // Built-ins aren't values yet, so `map(words, upper)` lands here.
+      hint = `${expr.name} is a built-in function. Call it with parentheses, like ${expr.name}(…), or to pass it to another function, wrap it in an arrow: x => ${expr.name}(x)`;
     } else {
       hint = didYouMean(expr.name, [...env.allNames(), ...LITERAL_WORDS, ...BUILTINS.keys()]);
     }
@@ -924,24 +848,6 @@ export function tooBigError(error: RangeError, span: Span): Error {
 function signature(fn: FunctionValue): string {
   const params = fn.params.map((p) => p.name + (p.type ? `: ${p.type.name}` : "") + (p.default === null ? "" : " = …"));
   return `${fn.name ?? ""}(${params.join(", ")})`;
-}
-
-/** "2 values", "up to 2 values", "1 or 2 values", "1 to 3 values": how many a function takes. */
-function countRange(least: number, most: number): string {
-  if (least === most) return countValues(most);
-  if (least === 0) return `up to ${countValues(most)}`;
-  return `${least} ${most === least + 1 ? "or" : "to"} ${most} values`;
-}
-
-/** "no values", "1 value", "3 values" */
-function countValues(n: number): string {
-  return n === 0 ? "no values" : n === 1 ? "1 value" : `${n} values`;
-}
-
-/** "an Int (5)", "a String ("hi")", "none": a value described for error messages. */
-function showValue(value: Value): string {
-  if (value.kind === "none" || value.kind === "list" || value.kind === "function") return describeType(value);
-  return `${describeType(value)} (${repr(value)})`;
 }
 
 function capitalize(text: string): string {

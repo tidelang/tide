@@ -1,0 +1,7 @@
+Error on line 2, column 18 in map_builtin.tide
+Unknown name 'upper'.
+
+  2 | print(map(words, upper))
+    |                  ^^^^^
+
+Hint: upper is a built-in function. Call it with parentheses, like upper(…), or to pass it to another function, wrap it in an arrow: x => upper(x)

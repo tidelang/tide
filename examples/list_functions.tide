@@ -1,0 +1,22 @@
+let scores = [72, 95, 88, 61]
+
+# sort and sum give new values: scores itself never changes.
+print(sort(scores))
+print(scores)
+print(sum(scores))
+print(sum(scores) / scores.length)
+
+# map runs a function on every item and collects the answers.
+print(map(scores, s => s + 5))
+
+# filter keeps the items the function says yes to.
+let passed = filter(scores, s => s >= 70)
+print("{passed.length} passed: {passed}")
+
+# Text sorts too, and Decimals add up exactly.
+print(sort(["pear", "apple", "fig"]))
+print(sum([4.50, 2.25, 0.10]))
+
+# Any function works, not just arrows.
+shout(word) = upper(word) + "!"
+print(map(["hi", "bye"], shout))

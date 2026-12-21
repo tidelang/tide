@@ -54,6 +54,10 @@ print(grid.length)
 
 A range used anywhere except a `for` loop makes a list, which can have at most 1,000,000 numbers, so a typo like `1 to 1_000_000_000` stops with an error instead of freezing. A `for` loop counts through a range without building the list, so it has no limit.
 
+## List functions
+
+`sort`, `sum`, `map`, `filter`, `split` and `join` are on the [Built-ins](../built-ins/#lists) page. Each gives back a new value and never changes the list it's given.
+
 ## Copies
 
 Storing a list anywhere (a variable, another list, an argument) stores a copy. Changing a copy never changes the original, and a list made with `let` can't change at all.

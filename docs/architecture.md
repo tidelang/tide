@@ -22,11 +22,12 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/lexer.ts` | Text → tokens. Handles string interpolation, the newline/continuation rule, comments, and friendly errors for `&&`, `!`, `'`, `;` |
 | `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
-| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, built-ins (`print`, `input`), properties (`.length`, `.is_empty`) and methods (`.add`) |
+| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, properties (`.length`, `.is_empty`) and methods (`.add`). Calls built-ins with each value in its parameter's place |
+| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`), with shared checks for their values |
 | `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
-| `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length |
-| `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint) and "Did you mean …?" |
+| `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length and characters |
+| `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
 | `src/host.ts` | The `Host` interface: `print` and async `input`. The core's only door to the outside world |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
@@ -45,7 +46,8 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/highlight.test.ts` | The highlighter: agrees with the lexer on every token of every example and docs block, half-typed code, theme colours |
 | `tests/lexer.test.ts` | Tokens, newline continuation, strings and interpolation, lexer errors; lexes every example |
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
-| `tests/interpreter.test.ts` | Scopes, `input()`, REPL behavior, runtime errors and hints |
+| `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
+| `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
 | `tests/browser-host.test.ts` | Tidepool's host: messages in and out for a run, `input()` round trips, errors, share links |
@@ -82,7 +84,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **Functions are closures.** A function value holds the `Environment` it was made in, and each call's scope is a child of that one, not of the caller's. So a function sees (and can change) the variables around its definition, even after the block that made them has finished. The parser spots a definition by looking past the matching `)` for `=` or `{` (`definitionFollows`), and an arrow by looking for `=>` after a name or a matching `)`.
 
-**Calls bind values by name.** A `CallExpr` has `args` (in order) and `named` (`width: 800`). `callFunction` matches both to the parameters, fills the gaps from defaults (worked out in the call's own scope, so they can use earlier parameters), then checks type annotations. Built-ins and methods take one value each (`Builtin.param`); `oneValue` lets it be given by name.
+**Calls bind values by name.** A `CallExpr` has `args` (in order) and `named` (`width: 800`). `callFunction` matches both to the parameters, fills the gaps from defaults (worked out in the call's own scope, so they can use earlier parameters), then checks type annotations. Built-ins and methods list their parameter names (`Builtin.params` in `src/builtins.ts`); `byPosition` puts each value given by name in its parameter's place, and each built-in checks its own values so its errors can underline the exact value that's wrong.
 
 **Type annotations are checked while running.** The parser only accepts the six type names; `requireType` checks a value when a `let`/`var` is made, when a typed `var` changes (the annotation is kept on its `Binding`), and when a parameter is bound. The v0.3 type checker will read the same annotations before running.
 

@@ -110,6 +110,23 @@ print(twice)
 <function twice(f, x)>
 ```
 
+## Doing something to every item
+
+`map` runs a function on every item of a list and collects the answers. `filter` keeps the items the function says `true` for:
+
+```tide
+let prices = [4, 10, 25]
+print(map(prices, p => p * 2))
+print(filter(prices, p => p > 5))
+```
+
+```text title="Output"
+[8, 20, 50]
+[10, 25]
+```
+
+Built-in functions like `upper` can't be passed around yet, so wrap one in an arrow: `map(words, w => upper(w))`.
+
 ## Arguments are copies
 
 A function gets its own copy of every argument, so it can never change yours by accident. Parameters can't be reassigned either; make a `var` copy when you need to change one:

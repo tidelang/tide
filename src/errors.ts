@@ -116,3 +116,15 @@ export function didYouMean(name: string, candidates: Iterable<string>): string |
   const match = closestName(name, candidates);
   return match === undefined ? undefined : `Did you mean '${match}'?`;
 }
+
+/** "2 values", "up to 2 values", "1 or 2 values", "1 to 3 values": how many a function takes. */
+export function countRange(least: number, most: number): string {
+  if (least === most) return countValues(most);
+  if (least === 0) return `up to ${countValues(most)}`;
+  return `${least} ${most === least + 1 ? "or" : "to"} ${most} values`;
+}
+
+/** "no values", "1 value", "3 values" */
+export function countValues(n: number): string {
+  return n === 0 ? "no values" : n === 1 ? "1 value" : `${n} values`;
+}

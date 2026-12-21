@@ -36,7 +36,7 @@ A function gets a copy of each argument and gives back a copy of its result, so 
 
 ## Functions are values
 
-Functions can be stored in variables and lists, passed to other functions and returned from them. A function made in your program prints as `<function add(a, b)>`; an arrow as `<function(x)>`. Built-in functions can't be passed around yet.
+Functions can be stored in variables and lists, passed to other functions and returned from them. A function made in your program prints as `<function add(a, b)>`; an arrow as `<function(x)>`. Built-in functions can't be passed around yet; wrap one in an arrow instead: `map(words, w => upper(w))`.
 
 A name your program defines comes before a built-in with the same name, so defining `input(q) = …` replaces `input` for that program.
 

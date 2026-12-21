@@ -1,6 +1,6 @@
 ---
 title: Asking questions
-description: Read what someone types with input(), and turn text into numbers with int().
+description: Read what someone types with input(), and turn text into numbers with int() and decimal().
 sidebar:
   order: 12
 ---
@@ -50,3 +50,19 @@ print(int(-2.5))
 ```
 
 Text that isn't a whole number, like `int("ten")`, stops the program with an error that explains why.
+
+## Decimals from text
+
+For a number with a decimal point, like a price, use `decimal`. It keeps the places as they were typed:
+
+<!-- tide: input 4.50 -->
+```tide
+let price = decimal(input("Price? "))
+print("Two cost {price * 2}")
+```
+
+Typing `4.50` prints:
+
+```text title="Output"
+Two cost 9.00
+```

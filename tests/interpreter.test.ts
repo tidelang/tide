@@ -181,7 +181,9 @@ describe("interpreter", () => {
     expect(await output("prnt(1)")).toContain("Did you mean 'print'?");
     expect(await output("print(True)")).toContain("Did you mean 'true'?");
     expect(await output("let xs = [1]\nprint(xs.length())")).toContain("is a property, not a method");
-    expect(await output("let p = print")).toContain("print is a function. Call it with parentheses");
+    expect(await output("let p = print")).toContain(
+      "print is a built-in function. Call it with parentheses, like print(…), or to pass it to another function, wrap it in an arrow: x => print(x)",
+    );
     expect(await output("print(null)")).toContain("Tide has no null");
     expect(await output("print(qqqqqq)")).not.toContain("Hint");
   });
@@ -484,8 +486,8 @@ describe("int()", () => {
     const bool = await output("int(true)");
     expect(bool).toContain("int can't turn a Bool (true) into a whole number.");
     expect(bool).toContain('It takes text like "42" or a number like 4.5.');
-    expect(await output("int()")).toContain("int takes one value, but got 0.");
-    expect(await output("int(1, 2)")).toContain("int takes one value, but got 2.");
+    expect(await output("int()")).toContain("int takes 1 value, but got 0.");
+    expect(await output("int(1, 2)")).toContain("int takes 1 value, but got 2.");
   });
 });
 
