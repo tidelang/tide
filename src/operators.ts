@@ -12,6 +12,7 @@ import type { BinaryOp } from "./ast.js";
 import { TideError, type Span } from "./errors.js";
 import {
   bool,
+  compareText,
   decimal,
   describeType,
   int,
@@ -144,10 +145,8 @@ function compare(op: "<" | "<=" | ">" | ">=", left: Value, right: Value, span: S
   if (isNumber(left) && isNumber(right)) {
     order = toDecimal(left).comparedTo(toDecimal(right));
   } else if (left.kind === "string" && right.kind === "string") {
-    // Strings compare character by character in Unicode code order, so
-    // capitals come first ("Zoe" < "adam"). Simple and predictable; sorting
-    // that ignores case belongs in a sort function.
-    order = left.value < right.value ? -1 : left.value > right.value ? 1 : 0;
+    // Strings compare ignoring case ("adam" < "Zoe"), the same order sort uses.
+    order = compareText(left.value, right.value);
   } else {
     throw new TideError(
       `Can't compare ${describeType(left)} and ${describeType(right)} with ${op}.`,

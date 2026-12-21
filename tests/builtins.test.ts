@@ -118,7 +118,8 @@ describe("sort", () => {
   });
 
   it("puts text in the same order as <, keeping equal items in order", async () => {
-    expect(await output('print(sort(["b", "a", "B", "b", "a"]))')).toBe('["B", "a", "a", "b", "b"]\n');
+    // Case only breaks ties: "B" sorts among the b's, before the small ones.
+    expect(await output('print(sort(["b", "a", "B", "Zoe", "adam"]))')).toBe('["a", "adam", "B", "b", "Zoe"]\n');
   });
 
   it("explains lists it can't put in order", async () => {

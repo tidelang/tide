@@ -4,7 +4,7 @@
 //
 // Every built-in is an ordinary function taking the value it works on
 // first: `upper(name)`, `split(text, ",")`, `map(items, x => x * 2)`. That
-// order is what the spec's `then` pipelines (v0.3) will rely on:
+// order is what the spec's `then` pipelines (v0.2) will rely on:
 // `text then trim then split(" ")` will mean `split(trim(text), " ")`.
 //
 // Built-ins never change the value they're given. `sort(items)` makes a new,
@@ -19,6 +19,7 @@ import {
   NONE,
   TideDecimal,
   characters,
+  compareText,
   copyValue,
   decimal,
   decimalFromText,
@@ -195,8 +196,8 @@ export const BUILTINS = new Map<string, Builtin>(
         }
         const answer = await call.host.input(args[0].value);
         if (answer === null) {
-          // SPEC-GAP: input-at-end — reading past the end of the input is an
-          // error for now; with errors-as-values (v0.2) it can be handled.
+          // Reading past the end of the input is an error for now; with
+          // errors-as-values (v0.2) it becomes one `else err` can handle.
           throw new TideError("input() found no more input to read.", call.span);
         }
         return str(answer);
@@ -226,9 +227,8 @@ export const BUILTINS = new Map<string, Builtin>(
         // work as they do in Tide code: "1_000".
         const text = value.value.trim();
         if (/^[+-]?\d+(_\d+)*$/.test(text)) return int(BigInt(text.replaceAll("_", "")));
-        // SPEC-GAP: int-failure — text that isn't a whole number stops the
-        // program for now; with errors-as-values (v0.2), `int(text) else err`
-        // can handle it.
+        // Text that isn't a whole number stops the program for now; with
+        // errors-as-values (v0.2), `int(text) else err` can handle it.
         throw new TideError(
           `int can't turn ${repr(value)} into a whole number.`,
           call.argSpans[0],
@@ -240,12 +240,10 @@ export const BUILTINS = new Map<string, Builtin>(
     },
 
     // decimal is int's partner: text like "4.50" becomes the Decimal 4.50,
-    // keeping the places as written, the way a price typed in should.
-    //
-    // SPEC-GAP: decimal-builtin — the spec has int() but no decimal(). This
-    // one mirrors int: it takes text or a number, keeps the places written
-    // in text, and text that isn't a number stops the program until
-    // errors-as-values (v0.2) let `decimal(text) else err` handle it.
+    // keeping the places as written, the way a price typed in should. Text
+    // that isn't a number stops the program until errors-as-values (v0.2)
+    // let `decimal(text) else err` handle it (see "Waiting for v0.2" in
+    // docs/status.md).
     decimal: {
       kind: "builtin",
       params: ["value"],
@@ -273,11 +271,10 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
-    // SPEC-GAP: split-join-defaults — the spec names split and join but not
-    // their details. split(text) with no `by` splits into words at any run of
-    // spaces, tabs or new lines (as Python does), and split(text, "") splits
-    // into characters as people see them, matching .length. join(items)
-    // with no `between` puts nothing between the items.
+    // split(text) with no `by` splits into words at any run of spaces, tabs
+    // or new lines (as Python does), and split(text, "") splits into
+    // characters as people see them, matching .length. join(items) with no
+    // `between` puts nothing between the items.
     split: {
       kind: "builtin",
       params: ["text", "by"],
@@ -320,10 +317,9 @@ export const BUILTINS = new Map<string, Builtin>(
     upper: textBuiltin("upper", (text) => text.toUpperCase()),
     lower: textBuiltin("lower", (text) => text.toLowerCase()),
 
-    // SPEC-GAP: sort-order — the spec names sort but not its order. sort
-    // gives a new List, smallest first, and puts text in the same order as
-    // `<` does (Unicode order, so capitals come before lowercase). The items
-    // must be all numbers or all Strings. Equal items keep their order.
+    // sort gives a new List, smallest first, in the same order as `<`: text
+    // ignores case ("adam" before "Zoe"). The items must be all numbers or
+    // all Strings. Equal items keep their order.
     sort: {
       kind: "builtin",
       params: ["items"],
@@ -342,7 +338,7 @@ export const BUILTINS = new Map<string, Builtin>(
         }
         // JavaScript's sort is stable: equal items stay in the order they were.
         const sorted = [...items].sort((a, b) => {
-          if (a.kind === "string" && b.kind === "string") return a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
+          if (a.kind === "string" && b.kind === "string") return compareText(a.value, b.value);
           return toDecimal(a as NumberValue).comparedTo(toDecimal(b as NumberValue));
         });
         return list(sorted);

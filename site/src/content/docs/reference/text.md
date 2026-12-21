@@ -52,6 +52,6 @@ Dear Sam,
 | `a + b` | the two strings joined (both must be strings) |
 | `text.length` | the number of characters, counted as people see them: `"👋🏽".length` is `1` |
 | `text.is_empty` | `true` if the string is `""` |
-| `a == b`, `a < b` | comparison by value; order is by Unicode code |
+| `a == b`, `a < b` | comparison by value; `<` orders by letters ignoring case, with capitals first in a tie |
 
 Strings can hold any text. The text functions `split`, `join`, `trim`, `upper` and `lower` are on the [Built-ins](../built-ins/#text) page.

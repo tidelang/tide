@@ -281,6 +281,22 @@ export function stringLength(text: string): number {
   return count;
 }
 
+/**
+ * The order of two Strings, for `<` and `sort`: by their letters ignoring
+ * case, so "adam" comes before "Zoe", with case only breaking ties, so
+ * "Apple" comes before "apple". Plain Unicode order would put every
+ * capital before every small letter, a classic surprise for learners.
+ * Letters are compared by their Unicode number after lowercasing, which
+ * is the same on every computer (unlike a language's dictionary order),
+ * though it puts accented letters after z.
+ */
+export function compareText(a: string, b: string): number {
+  const lowerA = a.toLowerCase();
+  const lowerB = b.toLowerCase();
+  if (lowerA !== lowerB) return lowerA < lowerB ? -1 : 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** The characters of a text as people see them, so "👋🏽!" is two: "👋🏽" and "!". */
 export function characters(text: string): string[] {
   return Array.from(graphemes.segment(text), (piece) => piece.segment);

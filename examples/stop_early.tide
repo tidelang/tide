@@ -1,0 +1,7 @@
+# return outside a function ends the program right there.
+let age = 15
+if age < 18 {
+  print("Sorry, this ride is for adults.")
+  return
+}
+print("Enjoy the ride!")

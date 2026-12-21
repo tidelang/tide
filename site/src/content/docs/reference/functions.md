@@ -20,7 +20,7 @@ A definition is a name, its parameters, then `=` or `{` **on the same line**. A 
 ## Giving back a value
 
 - The value of a function is its last line. A function whose last line gives no value (like a `print` or a loop) gives back `none`.
-- `return value` leaves straight away with that value; `return` on its own gives back `none`. `return` outside a function is an error.
+- `return value` leaves straight away with that value; `return` on its own gives back `none`. `return` outside a function ends the program.
 - Functions can call themselves, up to 10,000 calls inside each other. Past that, Tide stops with an error, which usually means the function never reaches the case that stops it.
 
 ## Calling

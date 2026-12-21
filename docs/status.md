@@ -26,7 +26,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `int(value)`: text or a Decimal to an Int; `decimal(value)`: text or an Int to a Decimal, keeping the places typed | ✅ | `examples/numbers_from_text.tide` |
 | No implicit conversions, no truthiness, index 0 error | ✅ | `examples/errors/` |
 | Friendly errors: line, column, source line, `^`, hint, "Did you mean …?" | ✅ | `examples/errors/` |
-| Functions `add(a, b) = …` and `greet(name) { … }`, last line returned, `return`, recursion (limit 10,000 deep) | ✅ | `examples/functions.tide` |
+| Functions `add(a, b) = …` and `greet(name) { … }`, last line returned, `return` (outside a function it ends the program), recursion (limit 10,000 deep) | ✅ | `examples/functions.tide` |
 | Arrows `x => …`, `(a, b) => …`, `() => { … }`; functions as values (stored, passed, returned, printed) | ✅ | `examples/functions.tide` |
 | Closures: functions read and change outer `var`s; fresh loop variables per iteration | ✅ | `examples/closures.tide` |
 | Arguments and results are copies; parameters can't be reassigned | ✅ | `examples/errors/functions_change_parameter.tide` |
@@ -37,7 +37,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `?` optionals, `??`, `else err` | ❌ v0.2 | `??` and `?` are lexed only |
 | `match` | ❌ v0.2 | keyword reserved |
 | `type` records, `with` copies | ❌ v0.2 | |
-| `then` pipelines | ❌ v0.3 | keyword reserved |
+| `then` pipelines | ❌ v0.2 | keyword reserved |
 | Return types, `Int?`, `List[Int]`; the type checker | ❌ v0.3 | `Int?` and `List[Int]` get an error saying they aren't supported yet; a return type (`f(x): Int = …`) gets a plain "Unexpected ':'" |
 | `use` imports, `test` blocks, `start` / `together` | ❌ later | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
@@ -72,12 +72,11 @@ Where the implementation stands against the spec. Update this with every change 
 
 ## Waiting for v0.2
 
-Left open on purpose until errors-as-values (`else err`) exist. Settle each when v0.2 starts, then delete its `SPEC-GAP` and its row in `decisions.md`.
+The spec decides these already; they wait for errors-as-values (`else err`).
 
-1. **`top-level-return`:** `return` outside a function is a parse error today (`parseReturn` in `src/parser.ts`). The tour uses `return` at the top level inside `else err` to stop the program. Decide whether a top-level `return` stops the whole program, and whether that's allowed anywhere or only inside `else err`.
-2. **`input-at-end`:** `input()` after the input has ended stops the program with an error (`input` in `src/builtins.ts`). Make it an expected failure that `let line = input("> ") else err { … }` can handle.
-3. **`int-failure`** and **`decimal-builtin`:** `int("abc")` and `decimal("abc")` stop the program with an error (`src/builtins.ts`). Make them expected failures for `let n = int(text) else err { … }`, as the spec's rule 23 shows.
-4. **The tour as a test:** v0.2's done-line is "the tour program runs". When it does, add it as an example and check its expected output against the comments in the spec's tour (`Total: 9.00` already works with decimal places).
+1. **Failures that stop the program today:** `int("abc")`, `decimal("abc")` and `input()` after the input has ended (`src/builtins.ts`). Make them expected failures for `let n = int(text) else err { … }`, as the spec's rule 23 shows.
+2. **`then` pipelines** move to v0.2 so the tour runs as written. Built-ins already take the value first, so `a then f(b)` can mean `f(a, b)`.
+3. **The tour as a test:** v0.2's done-line is "the tour program runs". When it does, add it as an example and check its expected output against the comments in the spec's tour (`Total: 9.00` already works with decimal places).
 
 ## Project infrastructure roadmap
 

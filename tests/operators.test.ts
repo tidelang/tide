@@ -148,9 +148,20 @@ describe("comparisons", () => {
     });
   });
 
-  it("compares Strings in Unicode order", async () => {
+  it("compares Strings by their letters, ignoring case", async () => {
     await expectPrints({
       '"apple" < "banana"': "true",
+      // Case doesn't decide the order of different words...
+      '"adam" < "Zoe"': "true",
+      '"Zoe" < "adam"': "false",
+      '"Banana" > "apple"': "true",
+      // ...it only breaks ties between the same letters.
+      '"Apple" < "apple"': "true",
+      '"apple" > "Apple"': "true",
+      '"apple" <= "Apple"': "false",
+      '"Apple" >= "Apple"': "true",
+      // Past plain a to z, lowercased letters go by Unicode code: é after z.
+      '"zebra" < "école"': "true",
       '"b" < "a"': "false",
       '"a" <= "a"': "true",
       '"b" > "a"': "true",

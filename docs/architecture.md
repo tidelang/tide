@@ -92,4 +92,4 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **Names are looked up in Maps.** Built-ins, properties and type words live in `Map`s, never plain objects, which would also answer to `constructor` or `__proto__`.
 
-**`return` is thrown.** A `ReturnSignal` (not a `TideError`) jumps out of any loops and blocks and is caught by the call it belongs to. The parser rejects `return` outside a function, so it never escapes one. Each call `await`s while working out what it calls, before running the body, which lets JavaScript's stack unwind, so deep recursion only hits Tide's own limit (`MAX_CALL_DEPTH`).
+**`return` is thrown.** A `ReturnSignal` (not a `TideError`) jumps out of any loops and blocks and is caught by the call it belongs to. A `return` outside any function is caught by `Interpreter.run`, which ends the program there. Each call `await`s while working out what it calls, before running the body, which lets JavaScript's stack unwind, so deep recursion only hits Tide's own limit (`MAX_CALL_DEPTH`).

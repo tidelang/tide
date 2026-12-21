@@ -28,14 +28,16 @@ There is no `null`, `nil` or `undefined`.
 
 ## Order
 
-`<`, `<=`, `>` and `>=` work on two numbers or two strings. Strings compare by Unicode code, so capitals come before lowercase letters:
+`<`, `<=`, `>` and `>=` work on two numbers or two strings. Strings compare by their letters, ignoring case; case only breaks a tie between the same letters, with capitals first:
 
 ```tide
 print(2 < 2.5)
-print("Zoe" < "adam")
+print("adam" < "Zoe")
+print("Apple" < "apple")
 ```
 
 ```text title="Output"
+true
 true
 true
 ```

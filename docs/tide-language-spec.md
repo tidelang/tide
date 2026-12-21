@@ -39,6 +39,15 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 5. **Dates and times.**
 6. **Web requests:** `fetch`, arriving with async in v0.2.
 
+**Text and list functions** take the value they work on first (`split(text, ",")`), so `then` can pass it along, and give back a new value without changing the one they were given.
+
+- **`split(text, by)`** gives the pieces between each `by`, keeping empty ones (`split("a,,b", ",")` is `["a", "", "b"]`). Without `by` it gives the words, split at any run of spaces, tabs or new lines; with `""` it gives the characters as people see them, as `.length` counts them.
+- **`join(items, between)`** joins a List of Strings, with nothing between when `between` is left out. An item that isn't a String is an error.
+- **`trim`, `upper` and `lower`** take a String and follow Unicode: `upper("straße")` is `"STRASSE"`.
+- **`sort(items)`** gives the items smallest first. They must be all numbers or all Strings, and Strings are ordered as `<` orders them. Equal items keep their order.
+- **`sum(items)`** adds numbers with `+`, so Decimals keep their places; the sum of `[]` is `0`.
+- **`map(items, fn)` and `filter(items, fn)`** run a function on each item in order. `filter`'s function must give a Bool.
+
 **Later directions:** 2D graphics and creative coding in Tidepool, small web apps, data analysis, simple games.
 
 ## Name and identity
@@ -89,6 +98,9 @@ A function definition is a name, its parameters and then `=` or `{` on the same 
 - **`!=`** means "not equal". It's the one symbol Tide keeps for logic, because `not a == b` reads poorly.
 - **`+`** adds numbers and also joins two Strings (`"sea" + "glass"`) or two Lists (`[1] + [2, 3]`). Mixing types is still an error.
 - **`int(value)`** is how text becomes a number, since Tide never converts on its own: `int("42")` is `42` (spaces around the digits are fine), and `int(4.9)` drops the part after the point, giving `4` (`int(-4.9)` is `-4`). Text that isn't a whole number, like `int("4.5")`, is an error; from v0.2 it's an expected failure for `else err`.
+- **`decimal(value)`** is `int`'s partner: `decimal("4.50")` is the Decimal `4.50`, keeping the places typed, and `decimal(5)` turns an Int into a Decimal. Text that isn't a number is an error; from v0.2 it's an expected failure for `else err`.
+- **`input(prompt)`** after the input has run out (a file piped in has ended) is an error; from v0.2 it's an expected failure for `else err`.
+- **`return` outside a function** ends the program quietly, wherever it is. The tour uses it to stop after an error: `else err { print(…); return }`.
 - **Ranges** used anywhere except a `for` loop are Lists: `1 to 5` is `[1, 2, 3, 4, 5]`, `5 to 1` is `[]`. A range made into a List can have at most 1,000,000 numbers, so a typo like `1 to 1_000_000_000` stops with an error instead of freezing. A `for` loop counts through a range without building it, so it has no limit.
 - **Multi-line text:** nothing may follow an opening `"""` on its line; the text starts on the next line. A closing `"""` on its own line adds no final new line, and the smallest indentation of the non-blank lines is removed from every line. `\}` is accepted as well as `\{`, though a `}` never needs escaping.
 
@@ -135,7 +147,7 @@ Tide is garbage-collected and strongly typed with gradual checking, and every va
 | Numbers | `Int` uses `BigInt`; `Decimal` is exact to about 34 significant digits (decimal.js); `1 / 3` prints rounded. An `Int` and a `Decimal` can be mixed and give a `Decimal` (`2 * 1.5` is `3.0`): both are numbers, so this isn't a hidden conversion | `0.1 + 0.2 == 0.3` with rules simple enough to explain |
 | Decimal places | A `Decimal` keeps the places it was written with (`4.50` prints `4.50`). `+`, `-` and `%` keep the larger number of places (`4.50 + 4.50` is `9.00`); `*` adds them (`1.5 * 1.25` is `1.875`, `4.50 * 2` is `9.00`); an exact `/` keeps the left side's places minus the right side's (`9.00 / 2` is `4.50`, `7 / 2` is `3.5`), and one that never ends uses all 34 digits. An `Int` has 0 places. Places change only how a number looks: `9.00 == 9` | Money and measurements print the way people write them, as in Python's `decimal` |
 | Whole-number division | `//` rounds down, toward minus infinity (`-7 // 2` is `-4`), and always gives an `Int`, even from Decimals (`7.5 // 2` is `3`). `%` is the matching remainder, with the sign of the right side (`-7 % 3` is `2`), so `(a // b) * b + a % b == a` | One consistent rule, as in Python |
-| Equality and order | `==` compares numbers by value (`2 == 2.0` is `true`); values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works. Two functions are equal only if they are the same function. `<` and `>` work on two numbers or two Strings; Strings compare in Unicode code order, so capitals come first (`"Zoe" < "adam"`) | Predictable, and no surprise errors from `==` |
+| Equality and order | `==` compares numbers by value (`2 == 2.0` is `true`); values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works. Two functions are equal only if they are the same function. `<` and `>` work on two numbers or two Strings; Strings compare by their letters ignoring case, with case only breaking ties (`"adam" < "Zoe"`, `"Apple" < "apple"`). Letters compare by Unicode code once lowercased, the same on every computer, so accented letters come after `z` | Predictable, and no surprise errors from `==` |
 | Multi-line statements | A line continues if it ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.` | Long `then` chains read naturally |
 | Types match by name | An `Item` and a `Product` with the same fields are different types | Clearer errors |
 | Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion: more than 10,000 calls inside each other) stop with a friendly message at the line. So does code nested more than 200 levels deep (brackets, blocks, `-`, `not`, strings inside `{…}`) or with more than 200 operators in a row, and anything too big for memory | Recoverable problems and real bugs never get mixed up |
@@ -230,7 +242,7 @@ Three rules keep it elegant: one bold word (`then`), italics only for comments, 
 | Plain text | names, punctuation | `#24313A` | `#D5DDE3` | Regular |
 | Background | | `#FAF8F3` warm sand | `#0F1A21` night sea | |
 
-Each color ships in a light and a dark variant. One grammar file, `tide.tmLanguage.json` (the TextMate format), powers both the VS Code extension and the code blocks on the docs site. Tidepool's editor highlights with Tide's own lexer, so its colors always match what the language actually sees.
+Each color ships in a light and a dark variant. One grammar file, `tide.tmLanguage.json` (the TextMate format), powers both the VS Code extension and the code blocks on the docs site. Tidepool's editor colors code as you type with a forgiving highlighter that reads words by the lexer's rules but keeps going past mistakes, since code being typed is rarely finished; a test checks it agrees with the lexer on every finished program.
 
 ## A quick tour
 
@@ -302,8 +314,8 @@ v0.1 is the goal for the first few weekends: enough to write real programs and f
 | Version | Scope | Done when |
 | --- | --- | --- |
 | **v0.1 · Foundations** | Lexer, parser, interpreter · `let` / `var`, `if` / `else`, loops · functions and closures · interpolation and ranges · named arguments · no coercion, no truthiness · friendly errors and a REPL | FizzBuzz and loops run |
-| **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · exact decimals, big integers · record copies using `with` · built-in `test` blocks · async: `start` and `together` | The tour program runs |
-| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `then` pipelines · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` command | Errors caught before running |
+| **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · `then` pipelines · exact decimals, big integers · record copies using `with` · built-in `test` blocks · async: `start` and `together` | The tour program runs |
+| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` command | Errors caught before running |
 
 v0.1 ships as the `tide` command on npm. The docs site and Tidepool launch after it, then grow with each release.
 

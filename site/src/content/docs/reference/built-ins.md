@@ -58,7 +58,7 @@ OK
 
 | Function | Gives |
 | --- | --- |
-| `sort(items)` | a new list, smallest first. Items must be all numbers or all `String`s; text is ordered as `<` orders it, so capitals come before small letters. Equal items keep their order |
+| `sort(items)` | a new list, smallest first. Items must be all numbers or all `String`s; text is ordered as `<` orders it, ignoring case. Equal items keep their order |
 | `sum(items)` | the numbers in `items` added up with `+`, so Decimals keep their places. The sum of `[]` is `0` |
 | `map(items, fn)` | a new list of `fn(item)` for every item, in order |
 | `filter(items, fn)` | a new list of the items for which `fn(item)` is `true`. `fn` must give `true` or `false` |
@@ -77,7 +77,7 @@ print(sort(["pear", "Fig", "apple"]))
 18.75
 [9.00, 24.00, 4.50]
 [4.50, 2.25]
-["Fig", "apple", "pear"]
+["apple", "Fig", "pear"]
 ```
 
 `map` and `filter` take a function made in your program, named or an arrow. Built-in functions can't be passed around yet, so wrap one in an arrow: `map(words, w => upper(w))`.

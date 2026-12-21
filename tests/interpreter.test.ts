@@ -215,6 +215,16 @@ describe("functions and closures", () => {
     expect(await output(source)).toBe("30\nnone\n2\n");
   });
 
+  it("ends the program at a return outside any function", async () => {
+    // From inside a loop and an if, with or without a value: nothing after it runs.
+    const source = ["for n in 1 to 5 {", "  if n == 3 { return n }", "  print(n)", "}", 'print("never")'].join("\n");
+    expect(await output(source)).toBe("1\n2\n");
+    expect(await output('print("a")\nreturn\nprint("b")')).toBe("a\n");
+    // Ending early isn't an error: the run still succeeds.
+    const result = await run("return 5", { host: new MemoryHost() });
+    expect(result.ok && repr(result.value)).toBe("none");
+  });
+
   it("lets functions call each other once both exist", async () => {
     const source = [
       "is_even(n) = if n == 0 { true } else { is_odd(n - 1) }",

@@ -61,8 +61,8 @@ export const MAX_RANGE_ITEMS = 1_000_000n;
 /**
  * How `return` leaves a function: it's thrown, which jumps straight out of
  * any loops and blocks in between, and caught by the call it belongs to
- * (`callFunction`). It isn't an error, so it doesn't extend TideError. The
- * parser only allows `return` inside a function, so it never escapes one.
+ * (`callFunction`). It isn't an error, so it doesn't extend TideError. A
+ * `return` outside any function reaches `run`, which ends the program there.
  */
 class ReturnSignal {
   constructor(readonly value: Value) {}
@@ -115,7 +115,14 @@ export class Interpreter {
    * from before, which is how the REPL remembers things between lines.
    */
   async run(program: ast.Program): Promise<Value> {
-    return this.executeAll(program.statements, this.globals);
+    try {
+      return await this.executeAll(program.statements, this.globals);
+    } catch (signal) {
+      // A `return` outside any function ends the program quietly. Its value,
+      // if it has one, goes nowhere: there's no caller to give it to.
+      if (signal instanceof ReturnSignal) return NONE;
+      throw signal;
+    }
   }
 
   // -------------------------------------------------------------------------

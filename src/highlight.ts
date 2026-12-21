@@ -15,8 +15,6 @@
 // The result is a list of pieces that, joined together, are exactly the
 // source text, each with the kind of word it is. The kinds are the rows of
 // the "Syntax highlighting" table in the spec.
-//
-// SPEC-GAP: forgiving-highlighter — the spec says Tidepool highlights with Tide's own lexer; the lexer stops at the first error, so a forgiving highlighter that shares its rules does it instead.
 
 import { isDigit, isNameStart, KEYWORDS } from "./lexer.js";
 

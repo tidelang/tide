@@ -125,11 +125,6 @@ describe("parser", () => {
     expect(parseError("let f = (a 1) => a").message).toBe("Expected a comma or ) after this parameter.");
     expect(parseError("let f = (1) => 1").message).toBe("Expected a parameter name.");
     expect(parseError("let x = return 1").message).toBe("Expected a value here, but found 'return'.");
-    const outside = parseError("if true { return }");
-    expect(outside.message).toBe("return only works inside a function.");
-    expect(outside.incomplete).toBe(false);
-    // Leaving a function body ends "inside a function", even after an arrow.
-    expect(parseError("f() = x => x\nreturn").message).toBe("return only works inside a function.");
   });
 
   it("explains mistakes in let and var", () => {

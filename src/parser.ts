@@ -31,7 +31,7 @@ const NOT_YET: Record<string, string> = {
   type: "Types are planned for v0.2.",
   use: "Imports with use are planned for later.",
   test: "Built-in tests are planned for v0.2.",
-  then: "then pipelines are planned for v0.3.",
+  then: "then pipelines are planned for v0.2.",
 };
 
 const COMPARISONS = new Set(["==", "!=", "<", "<=", ">", ">="]);
@@ -60,8 +60,6 @@ const OTHER_TYPE_WORDS = new Map<string, ast.TypeName>([
 class Parser {
   private readonly tokens: Token[];
   private pos = 0;
-  /** How many function bodies we're inside, so `return` outside one is caught early. */
-  private functionDepth = 0;
 
   /** `nesting` starts above 0 for the code inside a string's `{…}`, which is parsed separately. */
   constructor(
@@ -231,11 +229,13 @@ class Parser {
           ` To define a function, list names: ${shape}`,
       );
     });
-    const body = this.inFunction(() => {
-      if (usesBlock) return this.parseBlock("function");
+    let body: ast.Block;
+    if (usesBlock) {
+      body = this.parseBlock("function");
+    } else {
       this.advance(); // the =
-      return this.expressionBody();
-    });
+      body = this.expressionBody();
+    }
     return { kind: "Function", name: name.text, params, body, span: join(spanOf(name), body.span) };
   }
 
@@ -316,17 +316,10 @@ class Parser {
   }
 
   private parseReturn(): ast.ReturnStmt {
+    // Inside a function, `return` leaves it. Outside one, it ends the
+    // program (the interpreter's `run` catches it), which is how the tour
+    // stops after an error: `else err { print(…); return }`.
     const keyword = this.advance();
-    if (this.functionDepth === 0) {
-      // SPEC-GAP: top-level-return — the spec's tour uses `return` outside a
-      // function to stop the program inside `else err`; that arrives with
-      // errors-as-values in v0.2. Until then it's only allowed in functions.
-      throw this.error(
-        keyword,
-        "return only works inside a function.",
-        "It leaves a function early, like: sign(n) { if n < 0 { return -1 } … }",
-      );
-    }
     // A bare `return` (nothing after it on the line) gives back none.
     if (this.check("newline") || this.checkOp("}") || this.check("eof")) {
       return { kind: "Return", value: null, span: spanOf(keyword) };
@@ -458,7 +451,7 @@ class Parser {
     }
     this.advance(); // the =>
     // `x => { … }` is allowed too, for arrows that need several lines.
-    const body = this.inFunction(() => (this.checkOp("{") ? this.parseBlock("function") : this.expressionBody()));
+    const body = this.checkOp("{") ? this.parseBlock("function") : this.expressionBody();
     return { kind: "Arrow", params, body, span: join(spanOf(start), body.span) };
   }
 
@@ -466,16 +459,6 @@ class Parser {
   private expressionBody(): ast.Block {
     const expr = this.parseExpression();
     return { statements: [{ kind: "ExprStmt", expr, span: expr.span }], span: expr.span };
-  }
-
-  /** Parses a function body, keeping count so `return` knows it's inside one. */
-  private inFunction(parseBody: () => ast.Block): ast.Block {
-    this.functionDepth++;
-    try {
-      return parseBody();
-    } finally {
-      this.functionDepth--;
-    }
   }
 
   private parseOr(): ast.Expr {
