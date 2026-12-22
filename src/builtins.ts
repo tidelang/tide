@@ -15,12 +15,12 @@ import type { Span } from "./errors.js";
 import { TideError, TideFailure, countRange } from "./errors.js";
 import type { Host, NoAnswer } from "./host.js";
 import { JsonProblem, parseJson } from "./json.js";
+import { Decimal } from "./decimal/decimal.js";
 import { applyBinary } from "./operators.js";
 import {
   NONE,
   NOWHERE,
   type SOME,
-  TideDecimal,
   characters,
   compareText,
   copyValue,
@@ -364,7 +364,7 @@ export const BUILTINS = new Map<string, Builtin>(
         if (value.kind === "int") return value;
         // A Decimal loses the part after the point: int(4.9) is 4 and
         // int(-4.9) is -4 (unlike //, which rounds down to -5).
-        if (value.kind === "decimal") return int(BigInt(value.value.trunc().toFixed()));
+        if (value.kind === "decimal") return int(value.value.toInt());
         // Spaces around the digits are fine (people type them); underscores
         // work as they do in Tide code: "1_000".
         const text = textOf(value).trim();
@@ -408,7 +408,7 @@ export const BUILTINS = new Map<string, Builtin>(
         // The same spellings as numbers in Tide code, plus a sign.
         if (NUMBER_TEXT.test(textOf(value))) {
           const digits = textOf(value).trim().replaceAll("_", "");
-          return digits.includes(".") ? decimalFromText(digits) : decimal(new TideDecimal(digits), 0);
+          return digits.includes(".") ? decimalFromText(digits) : decimal(Decimal.fromText(digits), 0);
         }
         throw new TideFailure(
           "E223",
@@ -524,7 +524,7 @@ export const BUILTINS = new Map<string, Builtin>(
       },
       async run([value], call) {
         const seconds = toDecimal(value as NumberValue);
-        if (seconds.isNegative() || seconds.greaterThan(MAX_WAIT_SECONDS)) {
+        if (seconds.sign < 0 || seconds.compare(Decimal.fromInt(BigInt(MAX_WAIT_SECONDS))) > 0) {
           throw new TideError(
             "E211",
             `wait can wait from 0 to ${MAX_WAIT_SECONDS.toLocaleString("en-US")} seconds (a day), but this is ${repr(value)}.`,
@@ -533,7 +533,7 @@ export const BUILTINS = new Map<string, Builtin>(
         }
         // Milliseconds for the host's timer: a count of time, not a Tide
         // value, so a JavaScript number is right here.
-        await call.waitFor(call.host.wait(seconds.times(1000).toNumber()));
+        await call.waitFor(call.host.wait(seconds.times(Decimal.fromInt(1000n)).toNumber()));
         return NONE;
       },
     },
@@ -692,7 +692,7 @@ export const BUILTINS = new Map<string, Builtin>(
         // JavaScript's sort is stable: equal items stay in the order they were.
         const sorted = [...itemsOf(args[0])].sort((a, b) => {
           if (a.kind === "string" && b.kind === "string") return compareText(a.value, b.value);
-          return toDecimal(a as NumberValue).comparedTo(toDecimal(b as NumberValue));
+          return toDecimal(a as NumberValue).compare(toDecimal(b as NumberValue));
         });
         return list(sorted);
       },

@@ -17,9 +17,6 @@ export default defineConfig({
     // Tidepool runs the real interpreter, from ../src and ../hosts, and its
     // examples come from ../examples. Let the dev server read those folders.
     server: { fs: { allow: [".."] } },
-    // ../src imports decimal.js. Find it in site/node_modules, so the site
-    // builds without installing the root package.
-    resolve: { dedupe: ["decimal.js"] },
     // Tidepool's worker is a module, so it can import the interpreter.
     worker: { format: "es" },
   },

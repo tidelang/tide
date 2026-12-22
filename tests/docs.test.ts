@@ -13,8 +13,8 @@ const read = (path: string) => readFile(new URL(path, root), "utf8");
 async function sourceFiles(): Promise<string[]> {
   const files: string[] = [];
   for (const dir of ["src", "hosts", "cli", "scripts"]) {
-    for (const name of await readdir(new URL(`${dir}/`, root))) {
-      if (name.endsWith(".ts")) files.push(`${dir}/${name}`);
+    for (const name of await readdir(new URL(`${dir}/`, root), { recursive: true })) {
+      if (name.endsWith(".ts")) files.push(`${dir}/${name.replaceAll("\\", "/")}`);
     }
   }
   return files.sort();

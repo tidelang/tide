@@ -73,7 +73,7 @@ export interface IntLiteral {
 
 export interface DecimalLiteral {
   kind: "Decimal";
-  /** Kept as text so no precision is lost before decimal.js reads it. */
+  /** Kept as text so no precision is lost before Decimal.fromText (src/decimal) reads it. */
   text: string;
   span: Span;
 }

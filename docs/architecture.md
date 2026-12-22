@@ -30,6 +30,8 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
 | `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length and characters |
+| `src/decimal/decimal.ts` | Exact decimal numbers: reading, writing, arithmetic and comparing. The folder uses nothing else in the project |
+| `src/decimal/digits.ts` | What decimals are built from: counting and dropping digits of whole numbers, rounding, dividing down |
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
 | `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, and `random` (so tests can fix the dice). The core's only door to the outside world |
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
@@ -57,6 +59,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
 | `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
 | `tests/checker.test.ts` | What the type checker finds, and when it must stay quiet. The bigger test for false alarms is `runToText` (`tests/run.ts`): every program the tests run is checked too, and one that runs fine must have no mistakes or warnings |
+| `tests/decimal.test.ts` | `src/decimal/`: answers worked out by hand, and thousands of random sums compared with decimal.js (installed for this test only) |
 | `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
 | `tests/explain.test.ts` | `tide explain` for code: the words for each kind of expression and statement, the spec's example, and every line of every example |
 | `tests/format.test.ts` | `tide fmt`: spacing, lines and comments, and that every example means the same when tidied and is already tidy |
@@ -92,7 +95,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()`, `wait`, `fetch`, a task's `.result`) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
 
-**Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are decimal.js (34 significant digits, half-even rounding). This keeps JavaScript's number quirks out. decimal.js treats `9.00` and `9` as the same number, so a Decimal also stores its `places` (how many decimal places it shows); the rules for each operator are in `src/operators.ts`, and `decimal()` in `src/values.ts` keeps places within the 34 exact digits. `places` is a display digit count, not a Tide value, so it's a plain JS `number`.
+**Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are our own (`src/decimal/`): the digits as a `BigInt` and a power of ten, with results rounded to 34 significant digits, halves to even. This keeps JavaScript's number quirks out. `9.00` and `9` are the same number, so a Decimal value also stores its `places` (how many decimal places it shows); the rules for each operator are in `src/operators.ts`, and `decimal()` in `src/values.ts` keeps places within the 34 exact digits. `places` is a display digit count, not a Tide value, so it's a plain JS `number`.
 
 **Tests are collected, not run, by `run`.** `Interpreter.run` notes the program's top-level `test` blocks before running anything, and running one is a no-op; `runTests()` runs them afterwards in the program's scope. `src/index.ts` wraps both as `runTests(source)` with a ready-made report, used by `tide test` and the docs site's tests.
 

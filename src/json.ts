@@ -7,12 +7,12 @@
 // parser in miniature: the same recursive descent as src/parser.ts, with
 // one method per kind of thing.
 
+import { Decimal } from "./decimal/decimal.js";
 import { MAX_NESTING } from "./lexer.js";
 import {
   FALSE,
   NONE,
   TRUE,
-  TideDecimal,
   decimal,
   decimalFromText,
   int,
@@ -142,8 +142,8 @@ class JsonReader {
     if (!match) throw this.expected("a value");
     const [digits, fraction, exponent] = match;
     if (exponent !== undefined) {
-      const value = new TideDecimal(digits);
-      if (Math.abs(value.e) > MAX_EXPONENT)
+      const value = Decimal.fromText(digits);
+      if (Math.abs(value.magnitude) > MAX_EXPONENT)
         throw new JsonProblem(`the number at ${this.where()} is too long to write out`);
       this.position += digits.length;
       return decimal(value, 0);

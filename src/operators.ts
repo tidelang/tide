@@ -100,7 +100,7 @@ function arithmetic(op: ArithmeticOp, left: Value, right: Value, span: Span): Va
       case "*":
         return int(a * b);
       case "/":
-        return decimal(toDecimal(left).div(toDecimal(right)), 0);
+        return decimal(toDecimal(left).dividedBy(toDecimal(right)), 0);
       case "//":
         return int(floorDiv(a, b));
       case "%":
@@ -132,20 +132,20 @@ function arithmetic(op: ArithmeticOp, left: Value, right: Value, span: Span): Va
     case "*":
       return decimal(a.times(b), pa + pb);
     case "/":
-      return decimal(a.div(b), pa - pb);
+      return decimal(a.dividedBy(b), pa - pb);
     // `//` rounds down (toward minus infinity), as in Python, so -7 // 2 is
     // -4, and always gives a whole-number Int, even from Decimals.
     case "//":
-      return int(BigInt(a.div(b).floor().toFixed()));
+      return int(a.dividedDown(b));
     case "%":
-      return decimal(a.minus(b.times(a.div(b).floor())), Math.max(pa, pb));
+      return decimal(a.remainder(b), Math.max(pa, pb));
   }
 }
 
 function compare(op: "<" | "<=" | ">" | ">=", left: Value, right: Value, span: Span): Value {
   let order: number;
   if (isNumber(left) && isNumber(right)) {
-    order = toDecimal(left).comparedTo(toDecimal(right));
+    order = toDecimal(left).compare(toDecimal(right));
   } else if (left.kind === "string" && right.kind === "string") {
     // Strings compare ignoring case ("adam" < "Zoe"), the same order sort uses.
     order = compareText(left.value, right.value);
@@ -181,7 +181,7 @@ function noneHint(left: Value, right: Value): string | undefined {
 }
 
 function isZero(value: Value): boolean {
-  return (value.kind === "int" && value.value === 0n) || (value.kind === "decimal" && value.value.isZero());
+  return (value.kind === "int" && value.value === 0n) || (value.kind === "decimal" && value.value.sign === 0);
 }
 
 // `%` is the remainder. Like `//` it rounds down, so the result has the

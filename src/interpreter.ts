@@ -23,6 +23,7 @@
 
 import type * as ast from "./ast.js";
 import { BUILTINS, type Builtin, type BuiltinCall } from "./builtins.js";
+import { MOST_PLACES } from "./decimal/decimal.js";
 import { Environment, type Binding, type BindingKind } from "./environment.js";
 import { TideError, TideFailure, type Span } from "./errors.js";
 import type { Host } from "./host.js";
@@ -1166,6 +1167,14 @@ export function tooBigError(error: RangeError, span: Span): Error {
       "This number is too big for Tide to work with.",
       span,
       "It would have more digits than fit in memory.",
+    );
+  }
+  if (error.message.includes("Decimal")) {
+    return new TideError(
+      "E219",
+      "This number is too big for Tide to work with.",
+      span,
+      `A Decimal can have up to ${MOST_PLACES.toLocaleString("en-US")} digits before the point.`,
     );
   }
   if (error.message.includes("string length")) {

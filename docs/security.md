@@ -4,7 +4,7 @@ How this repository and the `@tidelang/tide` package are protected, and what the
 
 ## What a Tide program can do
 
-Nothing outside `print` and `input`: the core in `src/` has no file, network or process access (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package except decimal.js). Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
+Nothing outside `print` and `input`: the core in `src/` has no file, network or process access (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
 
 ## Dependencies (supply chain)
 
@@ -14,7 +14,7 @@ Nothing outside `print` and `input`: the core in `src/` has no file, network or 
 | Every package from `https://registry.npmjs.org` with a `sha512` hash | `package-lock.json`, checked by the tests | A lockfile edited to download from somewhere else |
 | `npm audit signatures` in CI | `.github/workflows/ci.yml` | Tampered downloads |
 | Dependabot waits 7 days before suggesting a version | `.github/dependabot.yml` | Fresh malicious versions, which are usually caught and pulled within days |
-| One runtime dependency (decimal.js), no install scripts in the package, a `files` allowlist | `package.json`, checked by the tests | Running code on users' machines at install; publishing stray files like `.env` |
+| No runtime dependencies, no install scripts in the package, a `files` allowlist | `package.json`, checked by the tests | Running code on users' machines at install; publishing stray files like `.env` |
 | The docs site is a separate `private` package with its own lockfile and `.npmrc`, under the same rules (registry-only lockfile, install scripts off, Dependabot cooldown, `npm audit signatures`) | `site/`, checked by the tests | Site dependencies reaching the npm package; publishing the site by accident |
 | Tidepool runs a visitor's program (maybe from someone else's share link) in a Web Worker, and shows its output as text only, never as HTML | `site/src/components/Tidepool.astro` | A shared program freezing the page, or its output running as script on the site |
 

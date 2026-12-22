@@ -5,19 +5,10 @@
 // Int is always a BigInt (never a float), a Decimal is always exact, and
 // `none` can never be confused with `undefined`.
 
-import { Decimal } from "decimal.js";
 import type { Block, Param, TypeAnnotation, TypeName } from "./ast.js";
 import type { Builtin } from "./builtins.js";
+import { Decimal, PRECISION } from "./decimal/decimal.js";
 import { Environment } from "./environment.js";
-
-/**
- * Exact decimals with about 34 significant digits, as the spec asks.
- * Half-even ("banker's") rounding is the usual choice for money-like
- * arithmetic because it doesn't drift upward over many operations.
- */
-export const DECIMAL_PRECISION = 34;
-export const TideDecimal = Decimal.clone({ precision: DECIMAL_PRECISION, rounding: Decimal.ROUND_HALF_EVEN });
-export type TideDecimal = Decimal;
 
 export type Value =
   | IntValue
@@ -40,14 +31,14 @@ export interface IntValue {
 }
 /**
  * A Decimal remembers how many decimal places it was written or worked out
- * with, so `4.50 + 4.50` prints `9.00`, as money should. decimal.js keeps
- * only the number itself (it treats 9.00 and 9 as the same), so the places
+ * with, so `4.50 + 4.50` prints `9.00`, as money should. The number
+ * itself has just one form (9.00 and 9 are the same number), so the places
  * are stored beside it. `places` is a digit count used for display, not a
  * Tide value, so a plain JavaScript number is fine for it.
  */
 export interface DecimalValue {
   kind: "decimal";
-  value: TideDecimal;
+  value: Decimal;
   places: number;
 }
 export interface StringValue {
@@ -196,16 +187,15 @@ export const int = (value: bigint): IntValue => ({ kind: "int", value });
  * never pads with zeros beyond the 34 digits Decimals are exact to, which
  * would claim precision the number doesn't have.
  */
-export function decimal(value: TideDecimal, places: number): DecimalValue {
-  // `value.e` is the exponent: 1234.5 is 1.2345 × 10³, so e is 3. A number
-  // shown with p places has e + 1 + p significant digits.
-  const mostPlaces = DECIMAL_PRECISION - 1 - value.e;
-  return { kind: "decimal", value, places: Math.max(value.decimalPlaces(), Math.min(places, mostPlaces)) };
+export function decimal(value: Decimal, places: number): DecimalValue {
+  // A number shown with p places has magnitude + 1 + p digits.
+  const mostPlaces = PRECISION - 1 - value.magnitude;
+  return { kind: "decimal", value, places: Math.max(value.places, Math.min(places, mostPlaces)) };
 }
 
 /** A Decimal written in code, like `4.50`: its places are the digits after the point. */
 export function decimalFromText(text: string): DecimalValue {
-  return decimal(new TideDecimal(text), text.length - text.indexOf(".") - 1);
+  return decimal(Decimal.fromText(text), text.length - text.indexOf(".") - 1);
 }
 export const str = (value: string): StringValue => ({ kind: "string", value });
 export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
@@ -390,10 +380,7 @@ export function repr(value: Value): string {
     case "int":
       return value.value.toString();
     case "decimal":
-      // toFixed never switches to exponent notation (1e-7 prints as
-      // 0.0000001), which is friendlier for learners, and pads to the
-      // value's places, so 9 with 2 places prints as 9.00.
-      return value.value.toFixed(value.places);
+      return value.value.toText(value.places);
     case "string":
       return '"' + value.value.replace(/[\\"{\n\t]/g, (c) => ESCAPES[c]) + '"';
     case "bool":
@@ -443,7 +430,7 @@ export function valuesEqual(a: Value, b: Value): boolean {
     case "decimal":
       if (!isNumber(b)) return false;
       if (a.kind === "int" && b.kind === "int") return a.value === b.value;
-      return toDecimal(a).equals(toDecimal(b));
+      return toDecimal(a).compare(toDecimal(b)) === 0;
     case "string":
       return b.kind === "string" && a.value === b.value;
     case "bool":
@@ -545,8 +532,8 @@ export function isNumber(value: Value): value is IntValue | DecimalValue {
   return value.kind === "int" || value.kind === "decimal";
 }
 
-export function toDecimal(value: IntValue | DecimalValue): TideDecimal {
-  return value.kind === "int" ? new TideDecimal(value.value.toString()) : value.value;
+export function toDecimal(value: IntValue | DecimalValue): Decimal {
+  return value.kind === "int" ? Decimal.fromInt(value.value) : value.value;
 }
 
 /** How many decimal places a number shows: an Int has none. */

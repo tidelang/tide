@@ -12,6 +12,7 @@
 
 import type * as ast from "./ast.js";
 import { BUILTINS, PIPED_HINT } from "./builtins.js";
+import { Decimal } from "./decimal/decimal.js";
 import type { BindingKind } from "./environment.js";
 import { TideError, countRange, didYouMean, type Span } from "./errors.js";
 import { NONE_HINT } from "./operators.js";
@@ -319,7 +320,8 @@ export function requireLoopable(value: Value, node: ast.Expr): ListValue | MapVa
 export function fitsRange(value: Value, from: bigint, to: bigint, inclusive: boolean): boolean {
   if (!isNumber(value)) return false;
   const n = toDecimal(value);
-  return n.gte(from.toString()) && (inclusive ? n.lte(to.toString()) : n.lt(to.toString()));
+  const toEnd = n.compare(Decimal.fromInt(to));
+  return n.compare(Decimal.fromInt(from)) >= 0 && (inclusive ? toEnd <= 0 : toEnd < 0);
 }
 
 /** What a match says when no case fits. */
@@ -332,7 +334,7 @@ export const NO_CASE_HINT = "Add a last case with _ to catch everything else: _ 
 /** `-value` */
 export function negate(value: Value, span: Span): Value {
   if (value.kind === "int") return int(-value.value);
-  if (value.kind === "decimal") return decimal(value.value.neg(), value.places);
+  if (value.kind === "decimal") return decimal(value.value.negate(), value.places);
   throw new TideError("E202", `Can't make ${describeType(value)} negative.`, span);
 }
 

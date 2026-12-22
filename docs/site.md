@@ -4,7 +4,7 @@ The Tide website lives in `site/`: the Tour of Tide, the language reference, Why
 
 ## Its own package, in the same repository
 
-The site is in the same git repository as the interpreter, so a change to the language and its docs page go in one commit. It is its own npm package, though: `site/` has its own `package.json`, lockfile and `.npmrc`. So Astro and its few hundred dependencies never reach the `@tidelang/tide` npm package or its lockfile, and the CLI's CI (Linux and Windows, two Node versions) doesn't install them. It's `private`, so npm refuses to publish it. It isn't an npm workspace, since nothing is shared through `node_modules`: Tidepool imports the interpreter straight from `../src` and `../hosts`, and the site lists `decimal.js` (the same version as the root) so those files find it when the site is installed on its own, as in CI.
+The site is in the same git repository as the interpreter, so a change to the language and its docs page go in one commit. It is its own npm package, though: `site/` has its own `package.json`, lockfile and `.npmrc`. So Astro and its few hundred dependencies never reach the `@tidelang/tide` npm package or its lockfile, and the CLI's CI (Linux and Windows, two Node versions) doesn't install them. It's `private`, so npm refuses to publish it. It isn't an npm workspace, since nothing is shared through `node_modules`: Tidepool imports the interpreter straight from `../src` and `../hosts`. Those files need no packages, so they work when the site is installed on its own, as in CI.
 
 Install once, then run it from the repository root:
 
@@ -50,7 +50,7 @@ Run starts a fresh worker; Stop (or a new Run) ends it, so a program that never 
 
 **Colours while typing.** The editor is two layers: a `<pre>` holding the coloured code, and on top of it the real text box with invisible text, so typing, selecting, undo and phone keyboards all work as in any text box. Line numbers sit in a third element beside them, with the number of the line the cursor is on (the one Explain uses) brighter. Both layers must lay text out identically (same font, size, padding, no wrapping), and the script keeps them scrolled together. `src/highlight.ts` does the colouring instead of the lexer, because the lexer stops at the first mistake and code being typed is rarely finished; `tests/highlight.test.ts` checks the two agree on every finished program. The colours come from `syntax/tide-dark.json` and `syntax/tide-light.json` at build time, the same files the docs' code blocks use.
 
-The Vite settings in `astro.config.mjs` let the site read files outside `site/` and make `../src` find `decimal.js` in `site/node_modules`. Because the site bundles them, `site.yml` also runs when `src/`, `hosts/` or `examples/` change.
+The Vite settings in `astro.config.mjs` let the site read files outside `site/`. Because the site bundles `src/`, `hosts/` and `examples/`, `site.yml` also runs when `src/`, `hosts/` or `examples/` change.
 
 ## Tide code on the site is tested
 

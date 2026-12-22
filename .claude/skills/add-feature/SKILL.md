@@ -28,7 +28,7 @@ Feature: $ARGUMENTS
 | Formatter | `src/format.ts` | Only for new syntax; see "Check `tide fmt`" below |
 | I/O | `src/host.ts`, `hosts/node.ts`, `MemoryHost` in `tests/run.ts` | Only if the feature talks to the outside world; `src/` never imports Node |
 
-Keep the rules in CLAUDE.md: BigInt and decimal.js only (never JS `number` for Tide values), `copyValue` on every store, no truthiness, lists from 1, every error a `TideError` with a span and a hint. `evaluate`/`execute` are async: `await` every call. Comments explain *why*, for a reader learning how languages work.
+Keep the rules in CLAUDE.md: BigInt and `Decimal` (`src/decimal/`) only (never JS `number` for Tide values), `copyValue` on every store, no truthiness, lists from 1, every error a `TideError` with a span and a hint. `evaluate`/`execute` are async: `await` every call. Comments explain *why*, for a reader learning how languages work.
 
 ### Check `tide explain`
 

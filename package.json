@@ -49,12 +49,10 @@
     "prepublishOnly": "npm run check && npm run build",
     "coverage": "vitest run --coverage"
   },
-  "dependencies": {
-    "decimal.js": "^10.6.0"
-  },
   "devDependencies": {
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^5.1.2",
+    "decimal.js": "^10.6.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

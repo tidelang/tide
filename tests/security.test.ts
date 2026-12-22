@@ -54,18 +54,24 @@ describe("security guardrails", () => {
     expect(pkg.files).toEqual(["dist", "CHANGELOG.md"]);
     expect(pkg.bin).toEqual({ tide: "dist/cli/tide.js" });
     expect(pkg.scripts.prepublishOnly).toContain("npm run check");
-    // Every runtime dependency is code that runs on users' machines. Adding
-    // one should be a deliberate choice: update this list when it is.
-    expect(Object.keys(pkg.dependencies)).toEqual(["decimal.js"]);
+    // Every runtime dependency would be someone else's code on users'
+    // machines. Tide has none.
+    for (const kind of ["dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies"]) {
+      expect(pkg[kind], kind).toBeUndefined();
+    }
   });
 
-  it("keeps the core free of eval and of packages other than decimal.js", async () => {
-    const dir = join(ROOT, "src");
-    for (const file of await readdir(dir)) {
-      const source = await readFile(join(dir, file), "utf8");
-      expect(source, file).not.toMatch(/\beval\s*\(|new Function\s*\(/);
-      for (const [, from] of source.matchAll(/from\s+"([^"]+)"/g)) {
-        expect(from.startsWith("./") || from === "decimal.js", `${file} imports ${from}`).toBe(true);
+  it("keeps what ships free of eval and of packages", async () => {
+    for (const folder of ["src", "hosts", "cli"]) {
+      const files = await readdir(join(ROOT, folder), { recursive: true });
+      for (const file of files.filter((name) => name.endsWith(".ts"))) {
+        const source = await readFile(join(ROOT, folder, file), "utf8");
+        expect(source, file).not.toMatch(/\beval\s*\(|new Function\s*\(/);
+        // import … from "x", import("x") and import "x"
+        for (const [, from] of source.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|^import\s+)"([^"]+)"/gm)) {
+          // The CLI may use what comes with Node; docs.test.ts keeps it out of src/.
+          expect(/^\.\.?\//.test(from) || from.startsWith("node:"), `${folder}/${file} imports ${from}`).toBe(true);
+        }
       }
     }
   });
