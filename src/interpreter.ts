@@ -188,9 +188,8 @@ export class Interpreter {
    * an error; a failing `assert` (or any other error) fails it, and the
    * next test still runs.
    *
-   * SPEC-GAP: test-blocks — the spec doesn't say what a test can see or
-   * when it runs. Tests run after the whole program, in order; a change a
-   * test makes to a program `var` is seen by the tests after it.
+   * Tests run after the whole program, in order; a change a test makes to a
+   * program `var` is seen by the tests after it.
    */
   async runTests(): Promise<TestResult[]> {
     const results: TestResult[] = [];
@@ -225,11 +224,10 @@ export class Interpreter {
    * Whatever it gives, or whatever stops it, is kept in the task's state
    * for `.result` to hand over later.
    *
-   * SPEC-GAP: task-turns — the spec says tasks can't change each other's
-   * data but not how. Values are copied in and out, and tasks take turns:
-   * one runs until it waits (wait, fetch, a result), so code between two
-   * waits is never interrupted. A function started as a task can still
-   * change the outer vars it sees, as any function can.
+   * Tasks can't change each other's data: values are copied in and out, and
+   * tasks take turns: one runs until it waits (wait, fetch, a result), so
+   * code between two waits is never interrupted. A function started as a task
+   * can still change the outer vars it sees, as any function can.
    */
   private startTask(work: () => Promise<Value>): TaskValue {
     const state: TaskState = {
@@ -274,9 +272,8 @@ export class Interpreter {
    * nobody reading its result then stops the program with its error, so a
    * failure is never lost silently.
    *
-   * SPEC-GAP: unfinished-tasks — the spec doesn't say what happens to
-   * tasks still running when a program ends. The program waits for them
-   * (the owner's choice), so nothing they print is lost.
+   * Stopping tasks that are still running would lose what they were about
+   * to print, so the program waits for them.
    */
   private async finishTasks(): Promise<void> {
     let running = this.tasks.filter((t) => !t.state.done);
@@ -471,9 +468,8 @@ export class Interpreter {
       // `for name, age in ages`: each key, and its value. The order is the
       // order the keys were added.
       //
-      // SPEC-GAP: map-loops — the spec doesn't say how a for loop goes
-      // through a map. The first name is the key and the second the value,
-      // like the item and position of a list.
+      // The first name is the key and the second the value, like the item and
+      // position of a list.
       for (const { key, value } of [...iterable.entries.values()]) await runIteration(key, value);
       return;
     }
@@ -522,10 +518,9 @@ export class Interpreter {
     if (target.kind === "Member") {
       // point.x = 5: change a field of a record stored in a var, in place.
       //
-      // SPEC-GAP: record-fields — the spec has `with` for changed copies
-      // but doesn't say whether fields can change. A record in a var can be
-      // changed in place, like a list (`var` values can change); in a let
-      // it can't, and `self` can't change inside a method.
+      // A record in a var can be changed in place, like a list (`var` values
+      // can change); in a let it can't, and `self` can't change inside a
+      // method.
       this.requireMutableRoot(target.target, env);
       const record = requireRecordToChange(await this.evaluate(target.target, env), target);
       const field = fieldOf(record.type, target.name, target.nameSpan);
@@ -669,10 +664,9 @@ export class Interpreter {
       case "Match":
         return this.evaluateMatch(expr, env);
 
-      // SPEC-GAP: else-err — the spec shows `let n = int(text) else err { … }`
-      // but not how far a failure travels. It's caught anywhere inside the
-      // value, even deep in functions it calls; the block's last line is the
-      // value, so `int(text) else { 0 }` gives a fallback.
+      // let n = int(text) else err { … }: a failure is caught anywhere inside
+      // the value, even deep in functions it calls; the block's last line is
+      // the value, so `int(text) else { 0 }` gives a fallback.
       case "Else":
         try {
           return await this.evaluate(expr.value, env);
@@ -823,10 +817,9 @@ export class Interpreter {
   /**
    * Whether a value fits one pattern of a match case.
    *
-   * SPEC-GAP: match-patterns — the spec shows values, ranges and `_` but
-   * not names or decimals. A name in a case is a value to compare with
-   * (`limit => …` fits when the value == limit), never a new variable, and
-   * a range of whole numbers also fits the decimals inside it.
+   * A name in a case is a value to compare with (`limit => …` fits when the
+   * value == limit), never a new variable, and a range of whole numbers also
+   * fits the decimals inside it.
    */
   private async fits(value: Value, pattern: ast.Pattern, env: Environment): Promise<boolean> {
     if (pattern.kind === "Wildcard") return true;
@@ -942,11 +935,9 @@ export class Interpreter {
    * check and what each side gave, so a failing test explains itself:
    * "assert total(cart) == 9.00, but total(cart) gave 8.50".
    *
-   * SPEC-GAP: assert-messages — the spec shows one failure message
-   * ("assert is_even(4) == true, but is_even(4) gave false"). The rule:
-   * every side of a comparison that isn't written out as a value is shown;
-   * a call or pipeline "gave" its value, anything else "is" it. assert
-   * works outside tests too, where a failure stops the program.
+   * Every side of a comparison that isn't written out as a value is shown; a
+   * call or pipeline "gave" its value, anything else "is" it. assert works
+   * outside tests too, where a failure stops the program.
    */
   private async executeAssert(stmt: ast.AssertStmt, env: Environment): Promise<void> {
     const condition = stmt.condition;
@@ -1016,8 +1007,7 @@ export class Interpreter {
    * filled like a function's parameters, defaults and type checks
    * included, so the rules are the same ones learners already know.
    *
-   * SPEC-GAP: record-construction — the spec makes records with named
-   * values. Values in order work too (`Point(1, 2)`), as for any call.
+   * So values can be named or in order (`Point(1, 2)`), as for any call.
    */
   private async construct(type: TypeValue, args: CallArgs, call: CallSite): Promise<RecordValue> {
     const scope = new Environment(type.closure);
@@ -1046,7 +1036,6 @@ export class Interpreter {
       return NONE;
     }
 
-    // SPEC-GAP: map-methods — the spec names no map methods or properties.
     // A map has .length, .is_empty, .keys and .values like a list's facts,
     // and the methods has(key) and remove(key).
     const { entries } = target as MapValue; // methodArg only lets lists and maps through
@@ -1061,9 +1050,8 @@ export class Interpreter {
    * `rect.area()`: a method of the record's type, which gets the record as
    * `self`. A field holding a function can be called the same way.
    *
-   * SPEC-GAP: record-methods — the spec shows `self` in methods but not
-   * what a method may do with it. `self` is a copy that can't change, so a
-   * method gives back a new value (`self with { … }`) instead.
+   * `self` is a copy that can't change, so a method gives back a new value
+   * (`self with { … }`) instead. The checker warns when nothing keeps it.
    */
   private callRecordMethod(
     record: RecordValue,

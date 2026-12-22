@@ -18,6 +18,7 @@ Tide grows in small versions. Each one ships when its goal works end to end.
 
 ## Later
 
+- **Pulling values out in a `match`:** a case like `Circle(r) => r * r` that checks a record and names its fields.
 - **Tide for AI agents:** a guide that lets AI coding tools write correct Tide, so you can ask for a script and read exactly what it does.
 
 What has already changed is in the [changelog](../changelog/).

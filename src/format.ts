@@ -10,11 +10,10 @@
 // statement, so never adding or removing one (except blank lines) is also
 // what keeps a program's meaning the same.
 //
-// SPEC-GAP: fmt-style — the spec asks for one official style without saying
-// what it is. The choices are the ones the spec's own examples make: two
-// spaces per level, one space around operators, comments lined up. Long
-// lines aren't split, and names aren't changed to snake_case, since renaming
-// something can break the code that uses it.
+// The style is the one the spec's own examples use: two spaces per level, one
+// space around operators, comments lined up. Long lines aren't split, and
+// names aren't changed to snake_case, since renaming something can break the
+// code that uses it.
 
 import { tokenize, type Token } from "./lexer.js";
 import { parse } from "./parser.js";

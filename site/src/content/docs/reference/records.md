@@ -55,3 +55,21 @@ print(r.scaled(2).area())
 ```
 
 `self` can't change inside a method: give back a changed copy with `self with { … }` instead. A field that holds a function can be called like a method: `button.on_click()`.
+
+So calling a method never changes the record. Use `=` to keep what it gives back:
+
+```tide
+type Cart {
+  items = []
+  add(item) = self with { items: self.items + [item] }
+}
+var cart = Cart()
+cart = cart.add("tea")
+print(cart.items)
+```
+
+```text title="Output"
+["tea"]
+```
+
+`cart.add("tea")` on its own would leave the cart empty. [`tide check`](../checking/) warns about that.

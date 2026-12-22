@@ -459,6 +459,113 @@ describe("what keeps a program from starting", () => {
   });
 });
 
+describe("warnings about a changed copy nobody keeps", () => {
+  const CART = `type Cart {
+  items = []
+  add(item) = self with { items: self.items + [item] }
+  fill() {
+    var copy = self
+    copy.items.add("x")
+    return copy
+  }
+  same() {
+    print(self.items)
+    self
+  }
+  maybe(ok) = if ok { self } else { self.fill() }
+  either(ok) { if ok { return self } else { self } }
+  pick(n) = match n {
+    1 => self
+    _ => self
+  }
+  size() = self.items.length
+  sell(ok) = if ok { self.fill() } else { none }
+  open() = Shop(cart: self)
+}
+type Shop {
+  cart = Cart()
+  on_add = () => none
+  first() = self.cart
+}
+var cart = Cart()
+let fixed = Cart()
+`;
+  const lines = CART.split("\n").length - 1;
+  /** The warnings for code after CART, with lines counted from its start. */
+  const lost = (code: string, tests = false) =>
+    findings(CART + code, tests)
+      .filter(({ error }) => error.code === "E301")
+      .map(({ error, kind }) => {
+        expect(kind).toBe("warning");
+        return `${error.span.line - lines}: ${error.message} ${error.hint}`;
+      });
+
+  it("says what to write instead", () => {
+    const start = "1: 'add' doesn't change";
+    expect(lost('cart.add("tea")')).toEqual([
+      `${start} cart: it gives back a new Cart, and nothing keeps it. To keep it, write: cart = cart.add(…)`,
+    ]);
+    expect(lost('fixed.add(item: "tea")')).toEqual([
+      `${start} fixed: it gives back a new Cart, and nothing keeps it. To keep it, write: let changed = fixed.add(…)`,
+    ]);
+    expect(lost("cart.fill()\nprint(1)")).toEqual([
+      "1: 'fill' doesn't change cart: it gives back a new Cart, and nothing keeps it. To keep it, write: cart = cart.fill()",
+    ]);
+    expect(lost("cart with { items: [1] }")).toEqual([
+      "1: 'with' doesn't change cart: it gives back a new Cart, and nothing keeps it. To keep it, write: cart = cart with { … }",
+    ]);
+    expect(lost("Cart().fill()")).toEqual([
+      "1: 'fill' gives back a new Cart, and nothing keeps it. Give the new one a name to keep it: let changed = …",
+    ]);
+    expect(lost('"tea" then cart.add()')).toHaveLength(1);
+  });
+
+  it("finds it wherever the value goes nowhere", () => {
+    for (const code of [
+      "repeat 2 { cart.fill() }",
+      "while cart.items.is_empty { cart.fill() }",
+      "while true { cart.fill() }",
+      "for x in [1] { cart.fill() }",
+      "if cart.size() == 0 { cart.fill() }",
+      "if cart.size() == 0 { print(1) } else { cart.fill() }",
+      "match 1 { 1 => cart.fill() }",
+      "f() { cart.fill()\n 1 }",
+      "cart.maybe(true)",
+      "type T { cart = Cart()\n m() { var c = Cart()\n c.fill()\n c.size() } }",
+    ]) {
+      expect(lost(code), code).toHaveLength(1);
+    }
+    const inTest = 'test "a" { cart.fill() }';
+    expect([lost(inTest).length, lost(inTest, true).length]).toEqual([0, 1]);
+  });
+
+  it("is quiet when the copy is used, or there's nothing to lose", () => {
+    for (const code of [
+      "cart = cart.fill()",
+      "print(cart.fill().size())",
+      "f() = cart.fill()",
+      "f() { return cart.fill() }",
+      "let bigger = if true { cart.fill() } else { cart }",
+      "let all = together for x in [1] { cart.fill() }",
+      "cart.same()",
+      "cart.either(true)",
+      "cart.pick(1)",
+      "cart.size()",
+      "cart.open()", // a Shop, which isn't a changed Cart
+      "cart.sell(true)", // might be none, so it may be for something else
+      "var some = Cart()\nsome = Shop()\nsome with { cart: 1 }", // a Cart or a Shop
+      "var some = Cart()\nsome = Shop()\nsome.fill()", // the same, where only a Cart has fill
+      "Shop().first()", // could be anything
+      "Shop().on_add()",
+      "f(c) { c.fill()\n 1 }", // c could be anything
+      "f(c) { c with { items: [] }\n 1 }",
+      "cart.items.add(1)",
+    ]) {
+      expect(lost(code), code).toEqual([]);
+    }
+  });
+});
+
 describe("warnings about none", () => {
   const ages = 'let ages = ["Sam": 30]\n';
 

@@ -261,9 +261,9 @@ export function anotherStandIn(kind: "int" | "decimal" | "string" | "bool"): Val
  * The text a map stores a key under, or null for a value that can't be a
  * key. The kind goes in front, so the key 1 and the key "1" stay apart.
  *
- * SPEC-GAP: map-keys — the spec's maps use String keys; Ints are allowed
- * too (`squares[3]`). Decimals, lists and other values can't be keys, which
- * avoids deciding whether the key 2 and the key 2.0 are the same.
+ * Keys are Strings or Ints (`squares[3]`). Decimals, lists and other values
+ * can't be keys, which avoids deciding whether the key 2 and the key 2.0 are
+ * the same.
  */
 export function mapKeyId(key: Value): string | null {
   if (key.kind === "string") return "s" + key.value;

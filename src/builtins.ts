@@ -423,10 +423,9 @@ export const BUILTINS = new Map<string, Builtin>(
     // and decimal, it's named for what the text holds, and text that isn't
     // JSON is an expected failure, since it usually comes from outside.
     //
-    // SPEC-GAP: json-values — the spec lists JSON in the standard library
-    // without details. json(text) gives a Map for {…}, a List for […], none
-    // for null, an Int for a whole number and an exact Decimal for any
-    // other. Writing JSON comes later.
+    // json(text) gives a Map for {…}, a List for […], none for null, an Int
+    // for a whole number and an exact Decimal for any other. Writing JSON
+    // comes later.
     json: {
       kind: "builtin",
       params: ["text"],
@@ -459,9 +458,8 @@ export const BUILTINS = new Map<string, Builtin>(
     // items of any List. A range is a List here, so random needs no rules
     // of its own about where it ends: 1 to 6 includes 6, 1 until 6 doesn't.
     //
-    // SPEC-GAP: random-builtins — the spec asks for random numbers without
-    // naming a function. random(1 to 6) reads aloud and says whether the
-    // end is included; pick(items) chooses from any List.
+    // random(1 to 6) reads aloud and says whether the end is included;
+    // pick(items) chooses from any List.
     random: {
       kind: "builtin",
       params: ["numbers"],
@@ -502,9 +500,7 @@ export const BUILTINS = new Map<string, Builtin>(
     // wait pauses for some seconds. On its own it just slows a program
     // down; with `start` and `together`, other tasks run while one waits.
     //
-    // SPEC-GAP: wait-builtin — the spec's async examples wait on fetch and
-    // name no way to pause. wait(seconds) is the simplest, and lets
-    // examples show tasks overlapping without the network.
+    // It also lets examples show tasks overlapping without the network.
     wait: {
       kind: "builtin",
       params: ["seconds"],
@@ -541,10 +537,9 @@ export const BUILTINS = new Map<string, Builtin>(
     // fetch gets a web page. The program waits for it like for anything
     // else (no async or await to write), and other tasks run meanwhile.
     //
-    // SPEC-GAP: fetch-results — the spec shows `page.status` but not the
-    // rest. fetch gives a Response record with status, ok (status 200 to
-    // 299) and text. Any answer counts, even 404 (check .ok); only no answer
-    // at all is a failure for else err. json(page.text) reads a JSON answer.
+    // fetch gives a Response record with status, ok (status 200 to 299) and
+    // text. Any answer counts, even 404 (check .ok); only no answer at all is
+    // a failure for else err. json(page.text) reads a JSON answer.
     fetch: {
       kind: "builtin",
       params: ["url"],
@@ -587,9 +582,6 @@ export const BUILTINS = new Map<string, Builtin>(
 
     // fail lets a program's own functions fail the way int("abc") does:
     // the caller can handle it with `else err`, or the program stops.
-    //
-    // SPEC-GAP: fail-builtin — the spec has errors as values but doesn't
-    // say how a program makes one. fail(message) is the simplest way.
     fail: {
       kind: "builtin",
       params: ["message"],

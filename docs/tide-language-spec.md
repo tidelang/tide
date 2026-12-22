@@ -132,6 +132,28 @@ type Rect {
 }
 ```
 
+**Details of how it works**
+
+- **Making a record** works like a call: values go by name (`Item(name: "Tea", price: 3)`) or in order (`Point(1, 2)`), with the same defaults and type checks as parameters.
+- **A record's fields** can change in place when the record is in a `var` (`point.x = 5`), as a list's items can. In a `let` they can't. A field with a type is checked on every change.
+- **A method can't change its record.** `self` is a copy that can't change, so a method gives back a new record: `add(item) = self with { items: self.items + [item] }`. To keep it, put it back: `cart = cart.add("tea")`. `cart.add("tea")` alone runs and does nothing useful, so `tide check` warns about it (`E301`). A field that holds a function can be called like a method.
+- **A type's name** starts with a capital and can't be a built-in type's name, so `: Point` and a misspelled `: strng` can be told apart. A type can be used in annotations before the line that makes it.
+- **Map keys** are Strings or Ints, kept apart: `1` and `"1"` are different keys. Nothing else can be a key, which avoids deciding whether `2` and `2.0` are the same one.
+- **What a map can do:** `.length`, `.is_empty`, `.keys` and `.values` (copies, in the order the keys were added), `has(key)`, and `remove(key)`, which does nothing for a missing key. `ages["Kim"] = 41` adds or changes a key.
+- **Loops over a map:** `for name in ages` goes through the keys and `for name, age in ages` gives each value too, in the order the keys were added.
+- **`??`** binds tighter than comparisons and looser than ranges and arithmetic: `count ?? 0 == 0` is `(count ?? 0) == 0`, and `a ?? b + 1` is `a ?? (b + 1)`. The right side is worked out only when the left is `none`.
+- **A `match` case** is `_`, a range, or a value compared with `==`. A name in a case is a value to compare with, never a new variable. A range of whole numbers also fits the decimals inside it (`89.5` fits `80 until 90`). Cases are tried from top to bottom, and only as needed. A case after `_` is an error, and so is a value no case fits.
+- **`else err`** catches an expected failure anywhere in the value before it, even inside functions it calls. The block's last line becomes the value, and the name is optional: `int(text) else { 0 }`. `err` shows as its message, which is also `err.message`. Bugs, like `items[0]` or a wrong type, are never caught.
+- **`fail(message)`** makes a program's own expected failure, handled the same way as `int("abc")`. `fail(err)` passes a failure on.
+- **An error inside a function** lists the calls that led there, innermost first: `'average' was called from line 5.` The same call many times in a row is one line, and a list of more than 10 is cut in the middle.
+
+**Built-ins for chance, waiting and the web**
+
+- **`random(1 to 6)`** gives a random number from a range, or from any List of numbers. **`pick(items)`** gives a random item from any List. An empty List is an error.
+- **`wait(seconds)`** pauses for 0 to 86,400 seconds (a day), as an Int or a Decimal, while other tasks run.
+- **`fetch(url)`** gives a `Response` with `status`, `ok` (true for 200 to 299) and `text`. Any answer counts, even a 404. Only no answer is an expected failure: no connection, a bad address, or 30 seconds without a reply. The address starts with `https://` or `http://`.
+- **`json(text)`** reads JSON, like the text of a web API's answer: a Map for `{…}`, a List for `[…]`, `none` for `null`, an Int for a whole number and an exact Decimal for any other. When a key comes twice, the last one wins. Text that isn't JSON is an expected failure, and so is JSON nested more than 200 levels deep or with an exponent past 1,000. Writing JSON comes later.
+
 ## Core semantics
 
 Tide is garbage-collected and strongly typed with gradual checking, and every value behaves like a copy. These choices shape the interpreter from its first line.
@@ -167,7 +189,7 @@ frozen.add(3)       # error: frozen was made with let; use var to change it
 
 ## Async and concurrency (v0.2)
 
-Tide has no `async` or `await`: any function can wait, and two words, `start` and `together`, run things at the same time. Exact details get settled when v0.2 begins.
+Tide has no `async` or `await`: any function can wait, and two words, `start` and `together`, run things at the same time.
 
 ```
 # No async, no await: waiting just happens
@@ -177,7 +199,8 @@ print(page.status)
 # Start work in the background, use it when ready
 let weather = start fetch(weather_url)
 let news = start fetch(news_url)
-print("Today: {weather.result.temp}")   # waits only if not done yet
+let today = json(weather.result.text)   # waits only if not done yet
+print("Today: {today["temp"]}")
 
 # Run every loop at the same time; results come back in order
 let pages = together for url in urls { fetch(url) }
@@ -187,6 +210,8 @@ let pages = together for url in urls { fetch(url) }
 - **`start`** runs a call in the background and returns a task; `task.result` waits only if the task isn't finished.
 - **`together for`** runs every iteration at once and returns the results in their original order.
 - **Safe by default:** because values behave like copies, tasks can't change each other's data, so there are no locks to learn.
+- **Tasks take turns:** one runs until it waits (`wait`, `fetch`, a `.result`, `together`), so code between two waits is never interrupted. Values are copied into and out of a task. A started function can still change the outer `var`s it sees, as any function can. `input()` pauses everything, so two tasks never ask at once.
+- **A program waits for its tasks:** it ends (as a test does) only when every task it started is done, so nothing they print is lost. A task that failed with nobody reading its `.result` then stops the program with its error. `return` inside `together` is an error.
 - **Failed tasks** hand their error to `else err` when you read `.result`.
 - **Built on the pausable interpreter:** Tide switches between paused tasks itself, with no threads needed.
 
@@ -196,14 +221,25 @@ Under the hood: integers use JavaScript `BigInt`, and decimals are stored as exa
 
 These come after the core works; each is a small, satisfying feature to build.
 
-- **`then` pipelines (signature feature):** `text then trim then lower then split(" ")` passes each result to the next step, reading top to bottom instead of inside out. It replaces the `|>` symbol other languages use, in keeping with Tide's words-over-symbols rule and its tagline, Code that flows.
+- **`then` pipelines (signature feature):** `text then trim then lower then split(" ")` passes each result to the next step, reading top to bottom instead of inside out. It replaces the `|>` symbol other languages use, in keeping with Tide's words-over-symbols rule and its tagline, Code that flows. `then` binds loosest of all, even below `or`. A step is one function or call: a name, a call, an arrow, or something like `steps[1]`. A step written as a call gets the value in front of its own values. An operator after a step (`text then trim == ""`) is an error asking for brackets: `(text then trim) == ""`.
 - **`tide explain` (signature feature):** turns any line of Tide into plain English. See the next section.
-- **Built-in tests:** `test "adds numbers" { assert add(2, 3) == 5 }` blocks sit next to the code and run with `tide test`.
+- **Built-in tests:** `test "adds numbers" { assert add(2, 3) == 5 }` blocks sit next to the code and run with `tide test`. See "Tests" below.
 - **Challenges:** small exercises in Tidepool, checked by hidden `test` blocks. See "Challenges" below.
 - **Error codes:** every error has a short code, and `tide explain E201` tells its whole story. See "Error codes" below.
 - **Copy with changes:** `let moved = point with { x: 5 }` makes an updated copy without changing the original.
 - **One-word imports:** `use math` or `use "./helpers.tide"`. No paths to configure and no `import * from` variations.
-- **One formatter:** `tide fmt` settles style debates for good, like Go's `gofmt`. One naming style too: `snake_case` for names, `PascalCase` for types.
+- **One formatter:** `tide fmt` settles style debates for good, like Go's `gofmt`. One naming style too: `snake_case` for names, `PascalCase` for types. See "Formatting" below.
+
+## Tests
+
+- **Where they go:** at the top level only, each with a different name in plain text.
+- **How they run:** `tide test` runs the program first, then each test in order. A test has its own block inside the program's, so it sees the program's names. A change it makes to a program `var` is seen by the tests after it. A test is found even after an early `return`, and a `return` inside a test ends it as passed.
+- **Exit code:** 1 if a test fails, the program has an error or there are no tests.
+- **`assert`** needs a true or false. When a comparison fails, the message shows each side that isn't written out as a value: a call or pipeline "gave" its value, and anything else "is" it, as in `assert total(cart) == 9.00, but total(cart) gave 8.50.` Any other check says "but it was false". `assert` works outside tests too, where a failure stops the program.
+
+## Formatting
+
+`tide fmt` keeps your line breaks, since a new line can end a statement, and fixes the space around things: two spaces per level, one space around operators, at most one blank line in a row, and comments on neighboring lines lined up. It has no settings. It doesn't split long lines, rename anything (that could break code using the name) or touch the inside of strings. It rewrites the files it's given, and leaves one with a mistake alone.
 
 ## tide explain
 
@@ -220,6 +256,8 @@ then adds those together and returns the sum.
 
 - `tide explain file.tide` explains every line; `tide explain file.tide:4` explains one line.
 - Each kind of syntax-tree node gets one English template ("Defines a function named …", "Repeats … 3 times"), filled in from the tree.
+- A line that starts a block explains only itself, since the lines inside have their own explanations. A line that's part of something longer (a list's item, a `then` step, a `}`) says what part it is. Comments and blank lines are left out when explaining a whole file.
+- Where only running the code would tell (is it a list or a map?), the words fit both.
 - Error messages end with a hint to run `tide explain` on their error code (see "Error codes").
 - Explaining lines ships in v0.3, once the syntax is stable; explaining error codes comes first, in v0.2.
 
@@ -238,7 +276,7 @@ Hint: Did you mean 'total'?
 More: tide explain E201
 ```
 
-- **Shape:** `E` and three digits, grouped by when the mistake is found: `E1xx` while reading the code (a missing `}`, `//` used as a comment) and `E2xx` while running it (an unknown name, `items[0]`, `"5" + 1`). Later groups can follow, such as `E3xx` for the type checker.
+- **Shape:** `E` and three digits, grouped by when the mistake is found: `E1xx` while reading the code (a missing `}`, `//` used as a comment) and `E2xx` while running it (an unknown name, `items[0]`, `"5" + 1`). The type checker finds many `E2xx` mistakes before running and gives them the same codes. `E3xx` is for what only the checker can find, because the program runs without an error, like a changed copy nobody keeps (`E301`).
 - **Permanent:** a code is never reused or renumbered. If an error goes away, its code stays retired and its page says what replaced it.
 - **One code, one mistake:** errors that share a cause share a code, even when the wording differs to fit the situation; the message and hint still name the exact problem.
 - **`tide explain E201`** prints the longer story: what went wrong, why Tide works this way (often the rule it protects, like no hidden conversions), a short example that causes it and the same example fixed. It works offline, from text bundled with Tide.
@@ -352,6 +390,20 @@ Tide uses gradual typing: annotations like `: Int` are allowed from day one but 
 2. **v0.2:** `?` values and `match` are enforced at runtime, so a missed `none` fails loudly.
 3. **v0.3:** a type checker runs before the program and catches unhandled `none`, wrong argument types and missing `match` cases without running anything. It never stops a program that would have worked. Item types (`List[Int]`, `Map[String, Int]`) and return types (`add(a: Int, b: Int): Int = a + b`) arrive with it, and stay optional.
 
+**What the checker says**
+
+- **It stops a program** only for a mistake on a line that's sure to run: not in a function, an `if` or after a `return`. `tide run` shows that mistake and doesn't start. `tide check` shows every mistake, inside functions and `test` blocks too. When it isn't sure, it says nothing. The REPL doesn't check first, since it sees one line at a time.
+- **Warnings** appear only in `tide check`, and don't change its exit code. A warning that's usually wrong would teach people to ignore them all, so each one is careful:
+  - **A `none` nobody handled**, used where `none` wouldn't work. Asking about it earlier (`x == none`, `ages.has("Kim")`) or giving it a value ends the warnings. A key from a loop, a parameter or a `var` never gets one.
+  - **A `match` with a missing case.** It needs a `_` unless every possible value is known: `true` and `false`, or up to 20 values written in the code, like `random(1 to 6)`. For a parameter without a type, the cases show which kind of value is meant.
+  - **A changed copy nobody keeps:** a method or `with` that gives back a new record of the same type, on a line that does nothing with it.
+
+**Types for lists, maps and results**
+
+- `List[Int]` says what a list holds. `Map[String, Int]` gives the keys' type, then the values'. They can hold each other, and a plain `List` holds anything.
+- The type belongs to the variable, parameter or field, so everything put in it later is checked. A copy in a place without a type can hold anything.
+- A return type goes after the brackets, before `=` or `{`: `add(a: Int, b: Int): Int = a + b`. Arrows can't have one.
+
 ## Roadmap
 
 v0.1 is the goal for the first few weekends: enough to write real programs and feel the difference. Each version ships when its done-line holds.
@@ -363,6 +415,8 @@ v0.1 is the goal for the first few weekends: enough to write real programs and f
 | **v0.1 · Foundations** | Lexer, parser, interpreter · `let` / `var`, `if` / `else`, loops · functions and closures · interpolation and ranges · named arguments · no coercion, no truthiness · friendly errors and a REPL | FizzBuzz and loops run |
 | **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · `then` pipelines · exact decimals, big integers · record copies using `with` · built-in `test` blocks · error codes and `tide explain E201` · async: `start` and `together` | The tour program runs |
 | **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` for lines of code · challenges in Tidepool | Errors caught before running |
+
+**Later:** pulling values out in a `match` case, like `Circle(r) => r * r`, so a case can both check a record and name its fields.
 
 v0.1 ships as the `tide` command on npm. The docs site and Tidepool launch after it, then grow with each release.
 

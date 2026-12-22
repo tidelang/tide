@@ -245,7 +245,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   function withCodeLinks(text: string): DocumentFragment {
     const pieces = document.createDocumentFragment();
     let last = 0;
-    for (const match of text.matchAll(/(?<=Error |tide explain )E[12]\d\d\b/g)) {
+    for (const match of text.matchAll(/(?<=Error |tide explain )E[123]\d\d\b/g)) {
       pieces.append(text.slice(last, match.index));
       const link = document.createElement("a");
       link.href = ERRORS_PAGE + match[0].toLowerCase() + "/";

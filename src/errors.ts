@@ -132,10 +132,10 @@ const LAST_CALLS = 3;
  *   'average' was called from line 6.
  *   'report' was called from line 9.
  *
- * SPEC-GAP: error-calls — the spec's errors show only where the problem
- * is. Inside a function that's often not the line to fix, so the calls
- * that led there follow the code. The same call many times in a row (a
- * function calling itself) is one line, and a long list is cut in the middle.
+ * Inside a function, the place where the problem shows is often not the line
+ * to fix, so the calls that led there follow the code. The same call many
+ * times in a row (a function calling itself) is one line, and a long list is
+ * cut in the middle.
  */
 function formatCalls(calls: CallStep[]): string[] {
   const runs: { step: CallStep; times: number }[] = [];

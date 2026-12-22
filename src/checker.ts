@@ -30,24 +30,23 @@
 // each function could give back. A `var` can change anywhere, so what it
 // holds is everything the whole program ever puts in it.
 //
-// SPEC-GAP: check-certain — the spec says the checker catches wrong types
-// before running, but not what happens when it can't tell. There are three
-// kinds of finding, and only the first keeps a program from starting:
+// There are three kinds of finding, and only the first keeps a program from
+// starting, so a program that would have worked is never stopped:
 //   "stops"    a mistake on a line that's sure to run: the program would fail
 //   "mistake"  can't work, but its line may never run (in a function, an if)
-//   "warning"  a value here might be none and that wouldn't work, or a match
-//              might get a value it has no case for
+//   "warning"  a value here might be none and that wouldn't work, a match
+//              might get a value it has no case for, or a changed copy of a
+//              record is thrown away
 // `tide check` shows them all. `tide run` shows only a mistake that stops it.
 //
-// SPEC-GAP: none-warnings — the spec wants a warning for a none nobody
-// handled, but not when. Asking about it anywhere before (`x == none`,
-// `ages.has("Kim")`) or giving it a value is enough to end the warnings,
-// and a key held in a var, a parameter or a loop variable gets the benefit
-// of the doubt: a warning that's usually wrong teaches people to ignore them.
+// Warnings about none are careful. Asking about it anywhere before (`x ==
+// none`, `ages.has("Kim")`) or giving it a value is enough to end them, and a
+// key held in a var, a parameter or a loop variable gets the benefit of the
+// doubt: a warning that's usually wrong teaches people to ignore them.
 //
-// SPEC-GAP: check-codes — the spec suggests E3xx codes for the checker, but
-// also says one mistake has one code. Its mistakes are the interpreter's,
-// found earlier, so they keep the same codes and words (E201, E202, …).
+// Most of its mistakes are the interpreter's, found earlier, so they keep
+// the same codes and words (E201, E202, …): one mistake has one code. E3xx
+// codes are for what only the checker can find.
 
 import type * as ast from "./ast.js";
 import { BUILTINS, RESPONSE, eachWho, requireAnswer, type Builtin, type BuiltinSite } from "./builtins.js";
@@ -232,7 +231,7 @@ export interface CheckOptions {
 export interface Finding {
   /** What to show, and where. It's worded like the error the program would stop with. */
   error: TideError;
-  /** How sure it is (see check-certain at the top). Only "stops" keeps a program from running. */
+  /** How sure it is (see the top of this file). Only "stops" keeps a program from running. */
   kind: "stops" | "mistake" | "warning";
 }
 
@@ -266,6 +265,8 @@ class Learned {
   readonly functions = new Map<ast.Expr | ast.FunctionStmt | ast.TypeStmt, Callable>();
   /** Functions written right inside a map or filter, like `n => n * 2`: they only ever get the list's items. */
   readonly forItems = new Set<Callable>();
+  /** Methods that can give back something other than the very record they were called on. */
+  readonly makesNew = new Set<FunctionValue>();
   /** Where each function and type was made: their annotations look names up from there. */
   readonly homes = new Map<Callable, Scope>();
 
@@ -316,18 +317,21 @@ class Checker {
   private inside: FunctionValue | null = null;
   /** Whether the code being checked is sure to run: 0 means it isn't inside anything that might be skipped. */
   private maybes = 0;
-  /** The names, keys and fields the program has asked about, or given a value (see none-warnings). */
+  /** The names, keys and fields the program has asked about, or given a value (see the top of this file). */
   private readonly trusted = new Set<string>();
+  /** Statements that make a changed copy of a record, with the warning to give if nothing uses it. */
+  private readonly copies = new Map<ast.Stmt, TideError>();
 
   constructor(private readonly learned: Learned) {}
 
   program(program: ast.Program, tests: boolean): void {
     const globals = new Scope(null);
     this.statements(program.statements, globals);
+    this.unused(program.statements.at(-1));
     // Tests run after the whole program, so they come after it here too.
     this.maybes++;
     for (const stmt of program.statements) {
-      if (tests && stmt.kind === "Test") this.statements(stmt.body.statements, new Scope(globals));
+      if (tests && stmt.kind === "Test") this.unusedBlock(stmt.body, globals);
     }
     for (let body = this.later.shift(); body; body = this.later.shift()) body();
   }
@@ -511,7 +515,11 @@ class Checker {
   /** Checks statements in order, and gives what the last one could give, like executeAll in the interpreter. */
   private statements(statements: ast.Stmt[], scope: Scope): Possible {
     let last: Possible = [NONE];
-    for (const stmt of statements) last = this.statement(stmt, scope);
+    for (const [i, stmt] of statements.entries()) {
+      last = this.statement(stmt, scope);
+      // Only the last one's value goes anywhere.
+      if (i < statements.length - 1) this.unused(stmt);
+    }
     return last;
   }
 
@@ -519,10 +527,66 @@ class Checker {
     return this.statements(block.statements, new Scope(scope));
   }
 
+  /** A block whose value goes nowhere, like a loop's body. */
+  private unusedBlock(block: ast.Block, scope: Scope): void {
+    this.block(block, scope);
+    this.unused(block.statements.at(-1));
+  }
+
+  /**
+   * Nothing uses the value of this statement. That's fine for most, but not
+   * for one that only makes a changed copy: `cart.add("tea")` looks as if
+   * it changes the cart, and quietly does nothing.
+   */
+  private unused(stmt: ast.Stmt | undefined): void {
+    if (stmt?.kind !== "ExprStmt") return;
+    const copy = this.copies.get(stmt);
+    if (copy) this.found.push({ error: copy, kind: "warning" });
+    for (const block of branches(stmt.expr)) this.unused(block.statements.at(-1));
+  }
+
+  /** The warning for a statement that makes a changed copy of a record, or null if it's not sure to be one. */
+  private changedCopy(expr: ast.Expr, scope: Scope): TideError | null {
+    const made = expr.kind === "Pipe" ? expr.step : expr;
+    let target: ast.Expr;
+    let word = "with";
+    let example = " with { … }";
+    if (made.kind === "With") target = made.target;
+    else if (made.kind === "Call" && made.callee.kind === "Member") {
+      target = made.callee.target;
+      word = made.callee.name;
+      example = `.${word}(${made.args.length + made.named.length > 0 ? "…" : ""})`;
+    } else return null;
+
+    const [before, ...others] = this.seen.get(target)!;
+    const [after, ...more] = this.seen.get(expr)!;
+    if (before?.kind !== "record" || after?.kind !== "record" || others.length + more.length > 0) return null;
+    if (before.type !== after.type) return null;
+    // A method that ends with `self` hands back the same record, so there's nothing to lose.
+    if (made.kind === "Call" && !this.learned.makesNew.has(before.type.methods.get(word)!)) return null;
+
+    const it = `gives back a new ${after.type.name}, and nothing keeps it.`;
+    if (target.kind !== "Name") {
+      return new TideError("E301", `'${word}' ${it}`, expr.span, "Give the new one a name to keep it: let changed = …");
+    }
+    const { name } = target;
+    const isVar = scope.find(name).all.every(({ kind }) => kind === "var");
+    return new TideError(
+      "E301",
+      `'${word}' doesn't change ${name}: it ${it}`,
+      expr.span,
+      `To keep it, write: ${isVar ? name : "let changed"} = ${name}${example}`,
+    );
+  }
+
   private statement(stmt: ast.Stmt, scope: Scope): Possible {
     switch (stmt.kind) {
-      case "ExprStmt":
-        return this.expr(stmt.expr, scope);
+      case "ExprStmt": {
+        const could = this.expr(stmt.expr, scope);
+        const copy = this.changedCopy(stmt.expr, scope);
+        if (copy) this.copies.set(stmt, copy);
+        return could;
+      }
 
       case "Let": {
         let start = this.expr(stmt.value, scope);
@@ -559,6 +623,7 @@ class Checker {
 
       case "Return":
         this.givesBack(stmt.value ? this.expr(stmt.value, scope) : [NONE], stmt.span, scope);
+        if (this.inside && stmt.value && !isSelf(stmt.value)) this.learned.makesNew.add(this.inside);
         this.maybes++; // the lines after it may not run
         return []; // and they don't get a value from it
 
@@ -573,20 +638,21 @@ class Checker {
         this.condition(stmt.condition, scope, "A while condition");
         // `while true` never gets past its last line: only return leaves it.
         if (stmt.condition.kind === "Bool" && stmt.condition.value) {
-          this.block(stmt.body, scope);
+          this.unusedBlock(stmt.body, scope);
           this.maybes++;
           return [];
         }
-        this.maybe(() => this.block(stmt.body, scope));
+        this.maybe(() => this.unusedBlock(stmt.body, scope));
         return [NONE];
 
       case "Repeat":
         this.each(this.expr(stmt.count, scope), (count) => void requireRepeatCount(count, stmt.count));
-        this.body(stmt.count.kind === "Int" && stmt.count.value > 0n, () => this.block(stmt.body, scope));
+        this.body(stmt.count.kind === "Int" && stmt.count.value > 0n, () => this.unusedBlock(stmt.body, scope));
         return [NONE];
 
       case "For":
         this.loop(stmt, scope);
+        this.unused(stmt.body.statements.at(-1));
         return [NONE];
     }
   }
@@ -679,9 +745,7 @@ class Checker {
    * (`_`) is needed unless every value it could be is known: true and
    * false, or the ones written in the code (`var screen = "menu"`).
    *
-   * SPEC-GAP: match-cases — the spec's roadmap has missing-case warnings,
-   * but not when a match is complete. It's a warning because the other
-   * values may never turn up.
+   * It's a warning, not a mistake, because the other values may never turn up.
    */
   private missingCases(expr: ast.MatchExpr, value: Possible): void {
     const patterns = expr.cases.flatMap((matchCase) => matchCase.patterns);
@@ -869,6 +933,7 @@ class Checker {
       }
       if (self) this.set(scope, "self", { kind: "parameter", could: () => [self] });
       const { statements, span } = fn.body;
+      if (!endsWithSelf(fn.body)) this.learned.makesNew.add(fn);
       this.givesBack(this.statements(statements, scope), statements.at(-1)?.span ?? span, home);
     });
   }
@@ -1508,6 +1573,25 @@ function either(a: Value, b: Value): Value {
   if (!x || !y) return some(x ? b : a);
   const put = x.put && y.put && new Set([...x.put, ...y.put]);
   return holding(a.kind as "list" | "map" | "task", merge(x.items, y.items), merge(x.keys, y.keys), put);
+}
+
+/** The blocks an expression gets its value from: those of an if or a match. */
+function branches(expr: ast.Expr): ast.Block[] {
+  if (expr.kind === "If") return expr.otherwise ? [expr.then, expr.otherwise] : [expr.then];
+  return expr.kind === "Match" ? expr.cases.map(({ body }) => body) : [];
+}
+
+/** Whether it's sure to be the record a method was called on: `self`, or an if or match that always ends with it. */
+function isSelf(expr: ast.Expr): boolean {
+  if (expr.kind === "Name") return expr.name === "self";
+  const blocks = branches(expr);
+  return blocks.length > 0 && blocks.every(endsWithSelf);
+}
+
+function endsWithSelf(block: ast.Block): boolean {
+  const last = block.statements.at(-1);
+  // What a return gives back is looked at where it's written.
+  return last?.kind === "Return" || (last?.kind === "ExprStmt" && isSelf(last.expr));
 }
 
 /** Whether `after`, which has everything in `before`, has nothing more. */

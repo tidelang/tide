@@ -21,7 +21,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     ))
   }
   <h2>Example</h2>
-  <p>This gives the error:</p>
+  <p>This gives the {e.code.startsWith("E3") ? "warning" : "error"}:</p>
   <Code code={e.shown ?? e.broken} lang="tide" />
   <p>And this works:</p>
   <Code code={e.fixed} lang="tide" />

@@ -104,6 +104,33 @@ match random(1 to 6) {
 
 Without the last case, the warning says `This match has no case for 6`. A match needs a `_` unless its cases cover every value it could get: `true` and `false`, or a few values written in the code, like the numbers of a dice roll.
 
+## Warnings about lost changes
+
+A [method](../records/) can't change the record it's called on: it gives back a changed copy. `tide check` warns when nothing keeps that copy:
+
+```tide
+type Cart {
+  items = []
+  add(item) = self with { items: self.items + [item] }
+}
+var cart = Cart()
+cart.add("tea")
+print(cart.items)
+```
+
+The cart is still empty at the end, so this prints `[]`. The warning says what to write instead:
+
+```text
+Warning E301 on line 6, column 1 in cart.tide
+'add' doesn't change cart: it gives back a new Cart, and nothing keeps it.
+
+  6 | cart.add("tea")
+    | ^^^^^^^^^^^^^^^
+
+Hint: To keep it, write: cart = cart.add(…)
+More: tide explain E301
+```
+
 ## It never gets in the way
 
 Tide keeps a program from starting only when it would have failed anyway: something can't work, and its line is sure to run. A mistake inside a function or an `if` doesn't stop the program from starting, because that line may never run. `tide check` shows it, and so does Tide if the program gets there.

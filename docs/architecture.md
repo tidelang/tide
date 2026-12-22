@@ -35,7 +35,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
 | `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, and `random` (so tests can fix the dice). The core's only door to the outside world |
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
-| `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
+| `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running, E3xx only from the checker) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
 | `src/format.ts` | `tide fmt`: rewrites code in the one official style, from the tokens and the comments between them (the tree has forgotten the comments) |
 | `src/explain.ts` | `tide explain cart.tide:4`: decides which lines have something to say, and writes a sentence for each kind of statement |
 | `src/english.ts` | Puts expressions into English for `explain.ts`: as a value, a yes-or-no, something done, or the steps of a pipeline |
@@ -103,7 +103,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **Errors carry a span and an optional hint.** Every stage throws `TideError`. A `TideFailure` (a subclass) is an expected failure, like `int("abc")`: `else err` catches only those, so a bug is never handled by accident. `incomplete: true` marks errors caused only by the code ending early (unclosed `{`, a line ending in `+`); the REPL uses it to ask for another line.
 
-**Every error has a permanent code.** `TideError`'s first argument is an `ErrorCode` (`E1xx` found while reading, `E2xx` while running), typed from the catalog in `src/explanations.ts`, so a code without an explanation doesn't compile. One code covers one kind of mistake, not one message. `tide explain` and the docs site's pages per code (`site/src/pages/errors/`) read the same catalog, and `tests/explanations.test.ts` runs each code's broken and fixed examples. A code is never reused or renumbered.
+**Every error has a permanent code.** `TideError`'s first argument is an `ErrorCode` (`E1xx` found while reading, `E2xx` while running, `E3xx` only by the checker), typed from the catalog in `src/explanations.ts`, so a code without an explanation doesn't compile. One code covers one kind of mistake, not one message. `tide explain` and the docs site's pages per code (`site/src/pages/errors/`) read the same catalog, and `tests/explanations.test.ts` runs each code's broken and fixed examples. A code is never reused or renumbered.
 
 **Errors collect their calls on the way out.** When a `TideError` leaves a function, `callFunction` adds that call to `error.calls` (`noteCall`), and `formatError` lists them. No call stack is kept while a program runs well. A task's error can be read more than once, so `.result` throws a `copy()`.
 

@@ -7,11 +7,10 @@
 // have something to say and writes the sentences; english.ts puts the
 // expressions inside them into words.
 //
-// SPEC-GAP: explain-lines — the spec shows the explanation of one line.
-// It doesn't say what to do with a line that's only part of something: the
-// middle of a list, a `}`, a step of a pipeline. Those say what part they
-// are, and the header of a block (`if …{`, `for …{`) explains only itself,
-// since the lines inside have their own explanations.
+// A line can be only part of something: the middle of a list, a `}`, a step of
+// a pipeline. Those say what part they are, and the header of a block (`if
+// …{`, `for …{`) explains only itself, since the lines inside have their own
+// explanations.
 
 import type * as ast from "./ast.js";
 import { English, joinSteps, joinWords, onlyExpression } from "./english.js";

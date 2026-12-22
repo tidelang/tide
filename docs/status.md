@@ -44,6 +44,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Type checker, part 1: names, operators, conditions, calls, fields, annotations, `let`; `tide check` | ✅ | `tests/checker.test.ts`, `examples/errors/checked_first.tide` |
 | Type checker, part 2: what lists and maps hold, what functions give back, warnings for a `none` nobody handled | ✅ | `tests/checker.test.ts` |
 | Type checker, part 3: warnings for missing `match` cases, naming the values where they're known | ✅ | `tests/checker.test.ts` |
+| Type checker: a warning for a changed copy of a record that nothing keeps, `cart.add("tea")` (`E301`) | ✅ | `tests/checker.test.ts` |
 | Item types `List[Int]` and `Map[String, Int]`; return types `f(x): Int = …` | ✅ | `examples/typed_lists.tide`, `examples/errors/list_wrong_item.tide`, `examples/errors/wrong_result.tide` |
 | `test "name" { … }` blocks and `assert`, with messages showing what each side gave | ✅ | `examples/tests/cart.tide` |
 | Tasks: `start f(x)`, `task.result`, `together for`; tasks take turns (`src/tasks.ts`); a program waits for its tasks | ✅ | `examples/tasks.tide` |
@@ -66,7 +67,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide check file.tide …`: shows every mistake and warning found without running; exit code 1 if there are mistakes | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
-| Error codes (`E101`–`E124` while reading, `E201`–`E227` while running), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| Error codes (`E101`–`E124` while reading, `E201`–`E227` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
@@ -106,4 +107,5 @@ In order; the first item is next.
 3. **A better Tidepool:** Tour examples you can edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
 4. **Publish the VS Code extension** and add it to the docs site so people can find it. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
 5. **v0.3 · Types and tools:** challenges in Tidepool, which finish this version. The type checker is done.
-6. **Tide for AI agents:** a skill, `llms.txt`, `tide check --json` and a scorecard. The plan is in `docs/agents.md`.
+6. **Pulling values out in a `match` case**, like `Circle(r) => r * r` (the spec's Roadmap, "Later").
+7. **Tide for AI agents:** a skill, `llms.txt`, `tide check --json` and a scorecard. The plan is in `docs/agents.md`.

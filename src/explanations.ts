@@ -5,9 +5,10 @@
 //
 // E1xx errors are found while reading the code, before anything runs;
 // E2xx errors are found while running it, and many of them already by the
-// checker (src/checker.ts), just before. One code stands for one kind of
-// mistake: errors that share a cause share a code, even when the wording
-// differs to fit the situation.
+// checker (src/checker.ts), just before. E3xx is for what only the checker
+// can find, since the program runs without an error. One code stands for
+// one kind of mistake: errors that share a cause share a code, even when
+// the wording differs to fit the situation.
 //
 // Codes are permanent. Never reuse or renumber one; if an error goes away,
 // keep its entry and say what replaced it. tests/explanations.test.ts
@@ -448,6 +449,20 @@ export const EXPLANATIONS = [
     broken: 'print(json("[1, 2,]"))',
     fixed: 'print(json("[1, 2]"))',
   },
+
+  // ---------------------------------------------------------------------------
+  // E3xx: found only by the checker
+  // ---------------------------------------------------------------------------
+  {
+    code: "E301",
+    title: "A changed copy nobody keeps",
+    what: "A method or `with` made a changed copy of a record, and nothing keeps the copy. The record itself is still the same. `tide check` warns about this; the program runs, but the line does nothing useful.",
+    why: "Values in Tide behave like copies, so a method can't change the record it's called on: it gives back a new one. That way a record never changes without an `=` to show it. To keep the new one, give it a name, or put it back in the same `var`.",
+    broken:
+      'type Cart {\n  items = []\n  add(item) = self with { items: self.items + [item] }\n}\nvar cart = Cart()\ncart.add("tea")\nprint(cart.items)',
+    fixed:
+      'type Cart {\n  items = []\n  add(item) = self with { items: self.items + [item] }\n}\nvar cart = Cart()\ncart = cart.add("tea")\nprint(cart.items)',
+  },
 ] as const satisfies readonly Explanation[];
 
 /** Every error code, like "E201". */
@@ -475,7 +490,7 @@ export function formatExplanation(e: Explanation): string {
     "",
     plain(e.why),
     "",
-    "For example, this gives the error:",
+    `For example, this gives the ${e.code.startsWith("E3") ? "warning" : "error"}:`,
     "",
     indent(e.shown ?? e.broken),
     "",

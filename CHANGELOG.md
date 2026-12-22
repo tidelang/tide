@@ -6,6 +6,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 - Tide now looks for mistakes before it runs a program: unknown names, values that don't mix (`"5" + 1`), wrong calls, missing fields, changes to a `let`, and values that don't fit a type. When one is on a line that's sure to run, the program doesn't start, so it prints nothing first. A program that would have worked is never stopped.
 - `tide check cart.tide` shows every mistake found, inside functions and `test` blocks too, without running anything. It also warns about a value that might be `none` where that wouldn't work, like `ages["Kim"] + 1`, and about a `match` with a missing case, like `6` for a dice roll.
+- `tide check` warns about a changed copy of a record that nothing keeps, like `cart.add("tea")` instead of `cart = cart.add("tea")` (new code `E301`).
 - Types can say what a list or a map holds, `List[Int]` and `Map[String, Int]`, and what a function gives back: `add(a: Int, b: Int): Int = a + b`. Everything put in the list later is checked too.
 - Tide no longer needs any other package to run. Its exact decimals are its own code now, instead of decimal.js.
 - Fixed: `//` and `%` could give a wrong answer for Decimals when the exact one needed more than 34 digits to work out.

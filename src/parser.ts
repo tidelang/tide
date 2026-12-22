@@ -348,9 +348,8 @@ class Parser {
           ` To define a function, list names: ${shape}`,
       );
     });
-    // SPEC-GAP: return-types — the spec says return types arrive with the
-    // type checker but doesn't show one. `add(a: Int, b: Int): Int = a + b`
-    // puts it after the brackets, written like every other type.
+    // The type of what it gives back comes after the brackets, written like
+    // every other type: `add(a: Int, b: Int): Int = a + b`.
     const returns = this.checkOp(":") ? this.parseType() : null;
     let body: ast.Block;
     if (this.checkOp("=")) {
@@ -380,9 +379,8 @@ class Parser {
     // One naming style (from the spec): types are PascalCase. It also lets
     // a `: Point` annotation be told apart from a misspelt built-in type.
     //
-    // SPEC-GAP: type-names — the spec's style is PascalCase for types, but
-    // says it through `tide fmt`. Tide requires it, so any capitalized name
-    // in an annotation may be a type, checked when the program runs.
+    // The capital is a rule, not just a style, so any capitalized name in an
+    // annotation may be a type, checked when the program runs.
     if (!/^[A-Z]/.test(name.text)) {
       const fixed = name.text[0].toUpperCase() + name.text.slice(1);
       throw this.error("E118", name, "A type's name starts with a capital letter.", `For example: type ${fixed} { … }`);
@@ -553,7 +551,6 @@ class Parser {
    * The `[Int]` in `List[Int]`, or the `[String, Int]` in `Map[String, Int]`.
    * Adds the types to `of` and gives the span of the `]`.
    *
-   * SPEC-GAP: item-types — the spec names `List[Int]` but no form for maps.
    * `Map[String, Int]` gives the key's type, then the value's. They're
    * optional, like every type: a plain `List` holds anything.
    */
@@ -684,9 +681,8 @@ class Parser {
    * is it comparing the step or the result? Brackets make it clear,
    * `(text then trim) == ""`, so anything more after a step is an error.
    *
-   * SPEC-GAP: then-steps — the spec shows `then` chains but not how
-   * tightly `then` binds or what a step may be; this is the simplest rule
-   * that keeps every chain in the spec working.
+   * `then` binds loosest of all, so everything before it is worked out first
+   * and a chain needs no brackets.
    */
   private parsePipe(): ast.Expr {
     let value = this.parseOr();
@@ -853,8 +849,7 @@ class Parser {
    * `ages["Kim"] ?? 0`: a fallback for a missing value. It sits just above
    * the comparisons, so `count ?? 0 == 0` compares the result of `??`.
    *
-   * SPEC-GAP: fallback-precedence — the spec shows `??` but not where it
-   * sits among the operators; this is where Swift puts it.
+   * Swift puts it in the same place.
    */
   private parseFallback(): ast.Expr {
     let left = this.parseRange();
