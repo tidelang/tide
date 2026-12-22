@@ -6,6 +6,14 @@
   "version": "0.2.0",
   "configurations": [
     {
+      // Opens a second VS Code window with the extension from vscode/ loaded.
+      // After changing it, press Cmd+R in that window.
+      "name": "Tide: try the VS Code extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/vscode", "${workspaceFolder}/examples"]
+    },
+    {
       "name": "Tide: run the open .tide file",
       "type": "node",
       "request": "launch",

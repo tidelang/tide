@@ -3,7 +3,7 @@
 // some are functions, and the <Code> component on the error-code pages
 // (src/pages/errors/) can only read them from here.
 import { defineEcConfig } from "@astrojs/starlight/expressive-code";
-// One grammar and two themes, shared with the future VS Code extension (see
+// One grammar and two themes, shared with the VS Code extension (see
 // "Syntax highlighting" in the spec). They live in ../syntax/ for that
 // reason. They're imported, not read from disk, because this file is also
 // bundled into the build, where paths relative to it would change.

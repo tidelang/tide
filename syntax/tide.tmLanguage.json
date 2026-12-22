@@ -42,7 +42,9 @@
       "match": "\\\\[nt\"\\\\{}]"
     },
     "interpolation": {
+      "comment": "meta.embedded is the name other themes know: it stops them painting {name} the colour of the text around it",
       "name": "meta.interpolation.tide",
+      "contentName": "meta.embedded.line.tide",
       "begin": "\\{",
       "end": "\\}",
       "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.tide" } },

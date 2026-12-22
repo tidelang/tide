@@ -4,6 +4,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- A VS Code extension, in `vscode/`: syntax highlighting, comment toggling, bracket closing, indenting, and the Tide Dark and Tide Light themes. It installs from this repository for now (`docs/vscode.md`).
 - A new, simpler logo: one bold wave, shaped like a tilde (`~`).
 - Random numbers: `random(1 to 6)` gives a number from a range, and `pick(["red", "green"])` an item from any list.
 - `json(text)` turns JSON, like a web API's answer, into maps and lists: `json(page.text)`. Numbers stay exact, `null` becomes `none`, and text that isn't JSON is a failure for `else err` (new code `E227`).

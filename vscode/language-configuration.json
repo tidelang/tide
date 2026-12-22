@@ -1,0 +1,28 @@
+{
+  // How the editor behaves in a .tide file: Cmd+/ comments a line, brackets
+  // match, and what you open gets closed for you.
+  "comments": { "lineComment": "#" },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"]
+  ],
+  "autoClosingPairs": [
+    // { closes inside text too, since every string can hold {name}.
+    { "open": "{", "close": "}" },
+    { "open": "[", "close": "]", "notIn": ["string", "comment"] },
+    { "open": "(", "close": ")", "notIn": ["string", "comment"] },
+    { "open": "\"", "close": "\"", "notIn": ["string", "comment"] }
+  ],
+  "surroundingPairs": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""]
+  ],
+  "indentationRules": {
+    // A line ending in an open bracket indents the next one, comment or not.
+    "increaseIndentPattern": "[{\\[(]\\s*(#.*)?$",
+    "decreaseIndentPattern": "^\\s*[}\\])]"
+  }
+}

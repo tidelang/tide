@@ -68,7 +68,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
 | Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 15-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
-| VS Code extension (using the same grammar) | ❌ v0.3 in the roadmap |
+| VS Code extension (`vscode/`, see `docs/vscode.md`): highlighting, comment toggling, bracket closing, indenting, the two Tide themes | ✅ works locally; not packaged or published yet. `tests/vscode.test.ts` |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
 | Tidepool (`site/src/content/docs/tidepool.mdx`, `hosts/browser.ts`): editor, Run, Stop, `input()`, examples from `examples/`, share links; runs in a Web Worker and stops after 5,000 lines of output | ✅ `tests/browser-host.test.ts` |
 | Tidepool highlights code as you type, in the docs' colours (`src/highlight.ts`) | ✅ `tests/highlight.test.ts` |

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "tide",
+  "displayName": "Tide",
+  "scopeName": "source.tide",
+  "fileTypes": ["tide"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#function-definition" },
+    { "include": "#pipeline" },
+    { "include": "#keywords" },
+    { "include": "#logic" },
+    { "include": "#constants" },
+    { "include": "#numbers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.documentation.tide", "match": "##.*$" },
+        { "name": "comment.line.number-sign.tide", "match": "#.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.tide",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [{ "include": "#escapes" }, { "include": "#interpolation" }]
+        },
+        {
+          "name": "string.quoted.double.tide",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [{ "include": "#escapes" }, { "include": "#interpolation" }]
+        }
+      ]
+    },
+    "escapes": {
+      "name": "constant.character.escape.tide",
+      "match": "\\\\[nt\"\\\\{}]"
+    },
+    "interpolation": {
+      "comment": "meta.embedded is the name other themes know: it stops them painting {name} the colour of the text around it",
+      "name": "meta.interpolation.tide",
+      "contentName": "meta.embedded.line.tide",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.tide" } },
+      "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.tide" } },
+      "patterns": [{ "include": "$self" }]
+    },
+    "function-definition": {
+      "comment": "A definition is a name, its parameters, then = or { on the same line: total(items) = …",
+      "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\([^()]*\\)\\s*(?:=(?![=>])|\\{))",
+      "captures": { "1": { "name": "entity.name.function.tide" } }
+    },
+    "pipeline": {
+      "name": "keyword.control.pipeline.tide",
+      "match": "\\b(then)\\b"
+    },
+    "keywords": {
+      "name": "keyword.control.tide",
+      "match": "\\b(let|var|if|else|while|repeat|for|in|to|until|match|return|type|use|test|assert|with|start|together)\\b"
+    },
+    "logic": {
+      "name": "keyword.operator.logical.tide",
+      "match": "\\b(and|or|not)\\b"
+    },
+    "constants": {
+      "name": "constant.language.tide",
+      "match": "\\b(true|false|none)\\b"
+    },
+    "numbers": {
+      "name": "constant.numeric.tide",
+      "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?\\b"
+    }
+  }
+}

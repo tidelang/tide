@@ -1,0 +1,18 @@
+{
+  "name": "Tide Dark",
+  "type": "dark",
+  "colors": {
+    "editor.background": "#0F1A21",
+    "editor.foreground": "#D5DDE3"
+  },
+  "tokenColors": [
+    { "scope": ["comment"], "settings": { "foreground": "#7D8C98", "fontStyle": "italic" } },
+    { "scope": ["comment.line.documentation"], "settings": { "foreground": "#98A6B1", "fontStyle": "italic" } },
+    { "scope": ["keyword", "storage"], "settings": { "foreground": "#93B4DE" } },
+    { "scope": ["keyword.control.pipeline"], "settings": { "foreground": "#5ED6C6", "fontStyle": "bold" } },
+    { "scope": ["entity.name.function"], "settings": { "foreground": "#E3C07E" } },
+    { "scope": ["string", "constant.character.escape"], "settings": { "foreground": "#A9CF94" } },
+    { "scope": ["meta.interpolation"], "settings": { "foreground": "#F0957F" } },
+    { "scope": ["constant.language", "constant.numeric"], "settings": { "foreground": "#D3A6CB" } }
+  ]
+}

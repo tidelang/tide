@@ -1,0 +1,18 @@
+{
+  "name": "Tide Light",
+  "type": "light",
+  "colors": {
+    "editor.background": "#FAF8F3",
+    "editor.foreground": "#24313A"
+  },
+  "tokenColors": [
+    { "scope": ["comment"], "settings": { "foreground": "#636D76", "fontStyle": "italic" } },
+    { "scope": ["comment.line.documentation"], "settings": { "foreground": "#4F5A63", "fontStyle": "italic" } },
+    { "scope": ["keyword", "storage"], "settings": { "foreground": "#3D5A80" } },
+    { "scope": ["keyword.control.pipeline"], "settings": { "foreground": "#0B7A75", "fontStyle": "bold" } },
+    { "scope": ["entity.name.function"], "settings": { "foreground": "#9A6212" } },
+    { "scope": ["string", "constant.character.escape"], "settings": { "foreground": "#4A7A43" } },
+    { "scope": ["meta.interpolation"], "settings": { "foreground": "#B5472F" } },
+    { "scope": ["constant.language", "constant.numeric"], "settings": { "foreground": "#8A4C7A" } }
+  ]
+}

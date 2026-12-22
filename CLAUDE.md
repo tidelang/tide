@@ -88,6 +88,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/commits.md`: the commit message format (Conventional Commits).
 - `docs/releasing.md`: publishing a version to npm (the owner does this by hand).
 - `docs/security.md`: the security guardrails and the owner's settings checklist.
+- `docs/vscode.md`: the VS Code extension in `vscode/`: trying it, installing it locally, what publishing needs.
 - `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
 - `CHANGELOG.md`: what changed, newest first.
 
@@ -98,7 +99,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | If you… | Update |
 | --- | --- |
 | Add, remove or change a language feature, built-in or CLI command | `docs/status.md` (tables and "Suggested next steps"), `CHANGELOG.md` under **Unreleased**, `README.md` if user-facing usage changed, and the docs site's reference and tour pages (`docs/site.md`) |
-| Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer) |
+| Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer), then copy it to `vscode/syntaxes/` |
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
 | Learn something non-obvious a future session would need (a trap, a convention) | This file, in the relevant section |

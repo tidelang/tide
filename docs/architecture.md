@@ -61,6 +61,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
 | `tests/site.test.ts` | Runs every Tide code block on the docs site and compares it with the page's Output block; checks the highlighting grammar's keywords against the lexer's (see `docs/site.md`) |
 | `tests/explanations.test.ts` | Each error code's broken example gives that code and its fix runs; every code is used; `tide explain`'s text |
+| `tests/vscode.test.ts` | The VS Code extension: its copies match the originals, and every file it names exists |
 | `tests/security.test.ts` | Supply-chain guardrails: lockfile sources, `.npmrc`, what the package publishes, pinned CI actions, Claude Code permissions (see `docs/security.md`) |
 | `tests/run.ts` | Shared helpers (`MemoryHost`, `runToText`); `npm run examples:update` rewrites the `.out` files |
 
@@ -69,6 +70,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 - **Node:** requires Node 24 or newer (`engines` in `package.json`); development uses Node 26, the active LTS (`.nvmrc`). `@types/node` tracks the minimum (24) so code can't use newer APIs by accident.
 - **CI:** `.github/workflows/ci.yml` runs `npm run check`, the build and a CLI smoke test on Linux and Windows with Node 24 and 26. It runs on pushes to `main` and on pull requests, with read-only permissions, and cancels superseded pull-request runs. `.github/workflows/site.yml` builds the docs site and deploys it to GitHub Pages.
 - **Docs site:** `site/` is a separate private package (Starlight), with highlighting from `syntax/`. Its pages, tested code blocks and deployment are described in `docs/site.md`.
+- **VS Code extension:** `vscode/` holds only settings files and copies of the grammar, themes and logo. See `docs/vscode.md`.
 - **Debugging:** `.vscode/launch.json` runs the CLI or vitest from source through `node --import tsx`, so breakpoints in `.ts` files work.
 - **Claude Code:** `.claude/settings.json` blocks git writes and runs `.claude/hooks/check-on-stop.sh` (which runs `npm run check`) whenever Claude finishes a turn; project skills live in `.claude/skills/`.
 

@@ -1,0 +1,67 @@
+{
+  "name": "tide",
+  "displayName": "Tide",
+  "description": "Syntax highlighting for Tide, a small, friendly programming language. Code that flows.",
+  "version": "0.1.0",
+  "publisher": "tidelang",
+  "private": true,
+  "license": "MIT",
+  "homepage": "https://tidelang.github.io/tide/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tidelang/tide.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Themes"
+  ],
+  "icon": "images/tide.png",
+  "contributes": {
+    "languages": [
+      {
+        "id": "tide",
+        "aliases": [
+          "Tide"
+        ],
+        "extensions": [
+          ".tide"
+        ],
+        "firstLine": "^#!.*\\btide\\b",
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./images/tide.svg",
+          "dark": "./images/tide.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tide",
+        "scopeName": "source.tide",
+        "path": "./syntaxes/tide.tmLanguage.json"
+      }
+    ],
+    "themes": [
+      {
+        "label": "Tide Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/tide-dark.json"
+      },
+      {
+        "label": "Tide Light",
+        "uiTheme": "vs",
+        "path": "./themes/tide-light.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[tide]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
+    }
+  }
+}
