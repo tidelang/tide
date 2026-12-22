@@ -3,6 +3,7 @@
 //   tide run hello.tide    run a program
 //   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
 //   tide test cart.tide    run a program, then its test blocks
+//   tide check hello.tide    find mistakes without running anything
 //   tide fmt cart.tide     tidy a program into the one official style
 //   tide explain cart.tide:4  what a line of code does, in English
 //   tide explain E201      the story behind an error code
@@ -22,12 +23,15 @@ import {
   Interpreter,
   TideError,
   VERSION,
+  check,
+  type Finding,
   explain,
   explainLine,
   format,
   formatError,
   formatLine,
   formatProgram,
+  parseSource,
   repr,
   run,
   runTests,
@@ -70,6 +74,7 @@ Usage:
   tide run <file.tide>   Run a program
   tide <file.tide>       Run a program (same as tide run)
   tide test <file.tide>  Run a program, then its test blocks
+  tide check <file.tide> Find mistakes without running the program
   tide fmt <file.tide>   Tidy a program into Tide's one style
   tide explain <file>    Say what code does in plain English: a whole file, or one line (cart.tide:4)
   tide explain E201      Explain an error code (tide explain lists them all)
@@ -77,7 +82,7 @@ Usage:
   tide --version         Show the installed version
   tide --help            Show this help`;
 
-const COMMANDS = ["run", "test", "fmt", "explain", "repl", "--version", "--help"];
+const COMMANDS = ["run", "test", "check", "fmt", "explain", "repl", "--version", "--help"];
 
 /** Runs the `tide` command and returns its exit code: 0 ok, 1 an error in the program or arguments, 2 a bug in Tide. */
 export async function main(args: string[], io: CliIO = nodeIO()): Promise<number> {
@@ -117,6 +122,15 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
       return 1;
     }
     return testFile(rest[0], io);
+  }
+  if (command === "check") {
+    if (rest.length === 0) {
+      io.err("Which file should Tide check?\nFor example: tide check cart.tide");
+      return 1;
+    }
+    let exitCode = 0;
+    for (const path of rest) exitCode = Math.max(exitCode, await checkFile(path, io));
+    return exitCode;
   }
   if (command === "fmt") {
     if (rest.length === 0) {
@@ -187,6 +201,39 @@ async function testFile(path: string, io: CliIO): Promise<number> {
 }
 
 /**
+ * Looks for mistakes without running anything, inside functions and test
+ * blocks too, and shows them all. (`tide run` looks as well, but stops only
+ * for a mistake on a line that's sure to run.) Warnings alone still count as
+ * passing: the program may be fine.
+ */
+async function checkFile(path: string, io: CliIO): Promise<number> {
+  const source = await readSource(path, io);
+  if (source === null) return 1;
+  let findings: Finding[];
+  try {
+    findings = check(parseSource(source), { tests: true });
+  } catch (error) {
+    // Code that can't be read stops at the first mistake: what's after it
+    // could mean anything.
+    if (!(error instanceof TideError)) throw error;
+    findings = [{ error, kind: "stops" }];
+  }
+  const warnings = findings.filter(({ kind }) => kind === "warning").length;
+  const mistakes = findings.length - warnings;
+  for (const { error, kind } of findings) {
+    io.err(formatError(error, source, path, kind === "warning" ? "Warning" : "Error") + "\n");
+  }
+  const count = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
+  const also = warnings > 0 ? ` (${count(warnings, "warning")})` : "";
+  if (mistakes === 0) {
+    io.out(`No mistakes found in ${path}${also}.`);
+    return 0;
+  }
+  io.err(`${count(mistakes, "mistake")} found in ${path}${also}.`);
+  return 1;
+}
+
+/**
  * Rewrites a file in Tide's official style. A file with a mistake in it is
  * left exactly as it was, and the mistake is shown.
  */
@@ -233,7 +280,7 @@ async function explainAnything(what: string | undefined, io: CliIO): Promise<num
     io.out("Error codes. Run tide explain <code> for the whole story.\n");
     io.out("Found while reading the code:");
     for (const e of EXPLANATIONS) {
-      if (e.code === "E201") io.out("\nFound while running it:");
+      if (e.code === "E201") io.out("\nFound while checking or running it:");
       io.out(`  ${e.code}  ${e.title}`);
     }
     io.out("\nTo explain code instead, name a file, like: tide explain hello.tide");

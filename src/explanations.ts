@@ -4,7 +4,8 @@
 // docs site has a page for each one, made from the same text.
 //
 // E1xx errors are found while reading the code, before anything runs;
-// E2xx errors are found while running it. One code stands for one kind of
+// E2xx errors are found while running it, and many of them already by the
+// checker (src/checker.ts), just before. One code stands for one kind of
 // mistake: errors that share a cause share a code, even when the wording
 // differs to fit the situation.
 //
@@ -166,7 +167,7 @@ export const EXPLANATIONS = [
   {
     code: "E117",
     title: "Not supported yet",
-    what: "The code uses something Tide has planned but doesn't do yet, like `use` to import code, or item types like `List[Int]`.",
+    what: "The code uses something Tide has planned but doesn't do yet, like `use` to import code.",
     why: "These words are reserved now so programs written today keep working when the feature arrives. The roadmap on the docs site says when each is planned.",
     broken: "use math",
     fixed: 'print("math comes later")',
@@ -306,7 +307,7 @@ export const EXPLANATIONS = [
   {
     code: "E210",
     title: "A value of the wrong type",
-    what: "A value doesn't match the type it was given with `:`, like a String for `count: Int`.",
+    what: "A value doesn't match the type it was given with `:`, like a String for `count: Int`, a String in a `List[Int]`, or a function that gives back something else than its type says.",
     why: "A type says what a name may hold, so a wrong value is caught where it arrives instead of causing trouble later.",
     broken: 'var count: Int = 0\ncount = "many"',
     fixed: "var count: Int = 0\ncount = 3",

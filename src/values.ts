@@ -6,9 +6,9 @@
 // `none` can never be confused with `undefined`.
 
 import { Decimal } from "decimal.js";
-import type { Block, Param, TypeName } from "./ast.js";
+import type { Block, Param, TypeAnnotation, TypeName } from "./ast.js";
 import type { Builtin } from "./builtins.js";
-import type { Environment } from "./environment.js";
+import { Environment } from "./environment.js";
 
 /**
  * Exact decimals with about 34 significant digits, as the spec asks.
@@ -61,6 +61,26 @@ export interface BoolValue {
 export interface ListValue {
   kind: "list";
   items: Value[];
+  holds?: Holds;
+}
+
+/**
+ * What a list or map in a typed place may hold: `var ages: List[Int]` stays
+ * a list of Ints, so `.add` and `[…] =` check what they put in it. It
+ * belongs to the variable or field, not the value, so a copy stored in a
+ * place without a type may hold anything.
+ */
+export interface Holds {
+  type: TypeAnnotation;
+  /** Finds a type made with `type`, from where the annotation is written. */
+  made: MadeTypes;
+}
+
+/** How a type annotation finds a type made with `type`, by name. */
+export interface MadeTypes {
+  find(name: string): Value | undefined;
+  /** Every type that can be seen from there, for suggestions. */
+  names(): string[];
 }
 export interface NoneValue {
   kind: "none";
@@ -77,6 +97,7 @@ export interface NoneValue {
 export interface MapValue {
   kind: "map";
   entries: Map<string, { key: Value; value: Value }>;
+  holds?: Holds;
 }
 
 /**
@@ -147,6 +168,7 @@ export interface FunctionValue {
   kind: "function";
   name: string | null;
   params: Param[];
+  returns: TypeAnnotation | null;
   body: Block;
   closure: Environment;
 }
@@ -188,6 +210,62 @@ export function decimalFromText(text: string): DecimalValue {
 export const str = (value: string): StringValue => ({ kind: "string", value });
 export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
 export const list = (items: Value[]): ListValue => ({ kind: "list", items });
+
+/** An environment for values the checker makes, whose code is never run. */
+export const NOWHERE = new Environment(null);
+
+/**
+ * Stand-ins for values the checker (src/checker.ts) knows the kind of, but
+ * not the value: "some Int". They're real values that every rule accepts
+ * (1 is a fine position, count and number to divide by), so the checker can
+ * try the interpreter's own rules on them. Messages show only their kind.
+ */
+export const SOME = {
+  int: int(1n),
+  decimal: decimalFromText("1.5"),
+  string: str("text"),
+  bool: { kind: "bool", value: true },
+  list: list([]),
+  map: { kind: "map", entries: new Map() },
+  record: {
+    kind: "record",
+    type: { kind: "type", name: "Record", fields: [], methods: new Map(), closure: NOWHERE },
+    fields: new Map(),
+  },
+  function: {
+    kind: "function",
+    name: null,
+    params: [],
+    returns: null,
+    body: { statements: [], span: { line: 0, column: 0, length: 0 } },
+    closure: NOWHERE,
+  },
+  error: { kind: "error", message: "" },
+  task: {
+    kind: "task",
+    state: { done: true, value: NONE, failed: false, error: null, read: true, settled: Promise.resolve() },
+  },
+  none: NONE,
+} as const satisfies Partial<Record<Value["kind"], Value>>;
+
+/**
+ * A none that's possible only because nothing is known, like for a
+ * parameter without a type. The checker never warns about it.
+ */
+export const UNLIKELY_NONE: Value = { kind: "none" };
+
+const STAND_INS = new WeakSet<Value>([...Object.values(SOME), UNLIKELY_NONE]);
+
+export function isStandIn(value: Value): boolean {
+  return STAND_INS.has(value);
+}
+
+/** Another stand-in of the same kind, so the checker can note something about just this one. */
+export function anotherStandIn(kind: "int" | "decimal" | "string" | "bool"): Value {
+  const value = { ...SOME[kind] };
+  STAND_INS.add(value);
+  return value;
+}
 
 /**
  * The text a map stores a key under, or null for a value that can't be a
@@ -248,7 +326,11 @@ export function describeType(value: Value): string {
 
 /** "an Int (5)", "a String ("hi")", "none": a value described for error messages. */
 export function showValue(value: Value): string {
-  if (["none", "list", "map", "record", "error", "task"].includes(value.kind) || isCallable(value)) {
+  if (
+    ["none", "list", "map", "record", "error", "task"].includes(value.kind) ||
+    isCallable(value) ||
+    isStandIn(value)
+  ) {
     return describeType(value);
   }
   return `${describeType(value)} (${repr(value)})`;
@@ -430,7 +512,27 @@ export function copyValue(value: Value): Value {
     return { kind: "map", entries };
   }
   if (value.kind === "record") {
-    return { kind: "record", type: value.type, fields: new Map([...value.fields].map(([n, f]) => [n, copyValue(f)])) };
+    // A field's type is part of its record's type, so the copy keeps it.
+    const fields = new Map([...value.fields].map(([name, field]) => [name, sameHolds(copyValue(field), field)]));
+    return { kind: "record", type: value.type, fields };
+  }
+  return value;
+}
+
+/** Marks a copy as holding what the original may hold. */
+function sameHolds(copy: Value, original: Value): Value {
+  const holds = original.kind === "list" || original.kind === "map" ? original.holds : undefined;
+  return holds ? withHolds(copy, holds.type, holds.made) : copy;
+}
+
+/** Marks a list or map as holding only what `type` says, and those inside it too (`List[List[Int]]`). */
+export function withHolds(value: Value, type: TypeAnnotation, made: MadeTypes): Value {
+  const inside = type.of.at(-1);
+  if (!inside || (value.kind !== "list" && value.kind !== "map")) return value;
+  value.holds = { type, made };
+  if (inside.of.length > 0) {
+    const items = value.kind === "list" ? value.items : [...value.entries.values()].map((entry) => entry.value);
+    for (const item of items) withHolds(item, inside, made);
   }
   return value;
 }

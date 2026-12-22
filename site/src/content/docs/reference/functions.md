@@ -23,6 +23,8 @@ A definition is a name, its parameters, then `=` or `{` **on the same line**. A 
 - `return value` leaves straight away with that value; `return` on its own gives back `none`. `return` outside a function ends the program.
 - Functions can call themselves, up to 10,000 calls inside each other. Past that, Tide stops with an error, which usually means the function never reaches the case that stops it.
 
+- A type after the brackets says what a function gives back, and Tide checks it: `add(a: Int, b: Int): Int = a + b`. It's optional, like every [type](../types/).
+
 ## Calling
 
 - Values given in order come first, then values given by name, in any order: `resize(photo, keep_ratio: true, width: 800)`.

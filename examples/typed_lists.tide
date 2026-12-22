@@ -1,0 +1,24 @@
+# A type can say what a list or a map holds, and what a function gives back.
+
+average(scores: List[Int]): Decimal = sum(scores) / scores.length
+print(average([80, 90, 100]))
+
+# The first name that starts with a letter, or none.
+find(names: List[String], letter: String): String? {
+  for name in names {
+    if split(name, "")[1] == letter { return name }
+  }
+  none
+}
+let names = ["Ana", "Ben", "Cy"]
+print(find(names, "B") ?? "nobody")
+print(find(names, "Z") ?? "nobody")
+
+# Everything put in it later is checked too.
+var ages: Map[String, Int] = ["Ana": 31]
+ages["Ben"] = 27
+for name, age in ages { print("{name} is {age}") }
+
+# Lists can hold lists.
+let grid: List[List[Int]] = [[1, 2], [3, 4]]
+print(grid[2][1])

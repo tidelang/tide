@@ -400,6 +400,11 @@ describe("functions", () => {
       "Defines a function named add that takes a, b (an Int) and c (1 if left out).",
       "It returns a plus b.",
     ],
+    [
+      "total(xs: List[Int], m: Map[String, List[Int?]]?): Decimal? = 1.5",
+      "Defines a function named total that takes xs (a List of Ints) and m (a Map of Strings to Lists of Ints (or none) or none) and gives back a Decimal or none.",
+      "It returns 1.5.",
+    ],
     ["f() { }", "Defines a function named f that takes no values.", "Its code runs each time it's called."],
     ["f() {\n1\n}", "Defines a function named f that takes no values.", "Its code runs each time it's called."],
     ["f() { 1 }", "Defines a function named f that takes no values.", "It returns 1."],

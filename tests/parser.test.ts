@@ -1,4 +1,5 @@
 // The parser: the shape of the trees it builds, and its friendly errors.
+import type { LetStmt } from "../src/ast.js";
 import { describe, expect, it } from "vitest";
 import { TideError } from "../src/errors.js";
 import type { Token } from "../src/lexer.js";
@@ -234,7 +235,47 @@ describe("parser", () => {
     expect(parseSource("let x: Zebra = 1").statements[0]).toMatchObject({ type: { name: "Zebra" } });
     expect(parseError("let x: = 1").message).toBe("Expected a type after the colon.");
     expect(parseError("let x: dict = [:]").hint).toBe("Tide calls it Map.");
-    expect(parseError("let x: List[Int] = []").message).toBe("Types for the items in a list aren't supported yet.");
+  });
+
+  it("parses what a list or map holds", () => {
+    const type = (text: string) => (parseSource(`let x: ${text} = y`).statements[0] as LetStmt).type;
+    expect(type("List")).toMatchObject({ name: "List", of: [], optional: false });
+    expect(type("List[Int]")).toMatchObject({ of: [{ name: "Int", of: [] }], span: { column: 8, length: 9 } });
+    expect(type("List[Int?]?")).toMatchObject({ optional: true, of: [{ optional: true }], span: { length: 11 } });
+    expect(type("Map[String, List[Item]]")).toMatchObject({
+      name: "Map",
+      of: [{ name: "String" }, { name: "List", of: [{ name: "Item" }] }],
+    });
+    for (const [text, message] of [
+      ["List[]", "Expected the type of what the List holds."],
+      ["List[int]", "Unknown type 'int'."],
+      ["List[Int", "This [ is never closed."],
+      ["List[Int, Int]", "Expected ] at the end of this type."],
+      ["Map[String]", "A Map's type needs two types: the keys', then the values'."],
+      ["Map[String, ]", "Expected the type of the Map's values."],
+      ["Int[String]", "Int doesn't take types in [ ]."],
+    ]) {
+      expect(parseError(`let x: ${text} = y`).message, text).toBe(message);
+    }
+    expect(parseError("let x: " + "List[".repeat(250) + "Int" + "]".repeat(250)).message).toContain(
+      "nested too deeply",
+    );
+  });
+
+  it("parses what a function gives back", () => {
+    expect(parseSource("add(a, b): Int = a + b").statements[0]).toMatchObject({
+      kind: "Function",
+      returns: { name: "Int", span: { column: 12, length: 3 } },
+    });
+    expect(parseSource("names(): List[String] {\n  []\n}").statements[0]).toMatchObject({ returns: { name: "List" } });
+    expect(parseSource("type T {\n  x\n  double(): Int = self.x * 2\n}").statements[0]).toMatchObject({
+      methods: [{ returns: { name: "Int" } }],
+    });
+    expect(parseSource("add(a, b) = a + b").statements[0]).toMatchObject({ returns: null });
+    const nothing = parseError("add(a, b): Int");
+    expect(nothing.message).toBe("Expected = or { after the type add gives back.");
+    expect(nothing.hint).toBe("For example: add(…): Int = … or add(…): Int { … }");
+    expect(parseError("add(1): Int = 2").message).toBe("A function's parameters must be names.");
   });
 
   it("stops code that nests too deeply, with a friendly error", () => {

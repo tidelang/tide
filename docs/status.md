@@ -1,6 +1,6 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-21 (random numbers, `json` and calls in errors, after 0.2.0).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-22 (the type checker is complete, after 0.2.0).
 
 **Roadmap position:** v0.1 · Foundations and v0.2 · Safety are complete; version 0.2.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.3 · Types and tools.
 
@@ -34,14 +34,17 @@ Where the implementation stands against the spec. Update this with every change 
 | Arguments and results are copies; parameters can't be reassigned | ✅ | `examples/errors/functions_change_parameter.tide` |
 | Built-ins as values (`let shout = upper`, `map(words, upper)`) | ✅ | `examples/pipelines.tide` |
 | Named arguments (`resize(img, width: 800)`) and default values (`f(a, b = 2)`), for functions, arrows, built-ins and methods | ✅ | `examples/named_arguments.tide` |
-| Type annotations `: Int` on `let`, `var`, parameters and arrows, checked while running | ✅ | `examples/types.tide` |
+| Type annotations `: Int` on `let`, `var`, parameters and arrows, checked before and while running | ✅ | `examples/types.tide` |
 | Maps `["k": v]`, `[:]`: lookup (missing key gives `none`), `m[k] = v`, `.has`, `.remove`, `.keys`, `.values`, loops | ✅ | `examples/maps.tide` |
 | `??` fallbacks and optional types `Int?` | ✅ | `examples/maps.tide` |
 | Errors as values: `else err { … }`, `fail(message)`, `Error` values; `int`, `decimal` and `input` fail in expected ways | ✅ | `examples/failures.tide` |
 | `match` with values, ranges, several patterns per case and `_`; no case fitting is an error | ✅ | `examples/match.tide` |
 | `type` records with fields, defaults, methods and `self`; `with` copies; field changes in a `var`; types in annotations | ✅ | `examples/records.tide` |
 | `then` pipelines: `text then trim then split(" ")` | ✅ | `examples/pipelines.tide` |
-| Return types, `Int?`, `List[Int]`; the type checker | ❌ v0.3 | `Int?` and `List[Int]` get an error saying they aren't supported yet; a return type (`f(x): Int = …`) gets a plain "Unexpected ':'" |
+| Type checker, part 1: names, operators, conditions, calls, fields, annotations, `let`; `tide check` | ✅ | `tests/checker.test.ts`, `examples/errors/checked_first.tide` |
+| Type checker, part 2: what lists and maps hold, what functions give back, warnings for a `none` nobody handled | ✅ | `tests/checker.test.ts` |
+| Type checker, part 3: warnings for missing `match` cases, naming the values where they're known | ✅ | `tests/checker.test.ts` |
+| Item types `List[Int]` and `Map[String, Int]`; return types `f(x): Int = …` | ✅ | `examples/typed_lists.tide`, `examples/errors/list_wrong_item.tide`, `examples/errors/wrong_result.tide` |
 | `test "name" { … }` blocks and `assert`, with messages showing what each side gave | ✅ | `examples/tests/cart.tide` |
 | Tasks: `start f(x)`, `task.result`, `together for`; tasks take turns (`src/tasks.ts`); a program waits for its tasks | ✅ | `examples/tasks.tide` |
 | `wait(seconds)` and `fetch(url)` (a `Response` with `status`, `ok`, `text`) | ✅ | `examples/fetch.tide` |
@@ -60,6 +63,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide repl` (keeps variables, multi-line input for unclosed blocks) | ✅ |
 | `tide --version`, `tide --help` | ✅ |
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
+| `tide check file.tide …`: shows every mistake and warning found without running; exit code 1 if there are mistakes | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
 | Error codes (`E101`–`E124` while reading, `E201`–`E227` while running), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
@@ -67,13 +71,14 @@ Where the implementation stands against the spec. Update this with every change 
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 17-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 18-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (`vscode/`, see `docs/vscode.md`): highlighting, comment toggling, bracket closing, indenting, the two Tide themes | ✅ works locally; not published yet (steps in `docs/vscode.md`). `tests/vscode.test.ts` |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
 | Tidepool (`site/src/content/docs/tidepool.mdx`, `hosts/browser.ts`): editor, Run, Stop, `input()`, examples from `examples/`, share links; runs in a Web Worker and stops after 5,000 lines of output | ✅ `tests/browser-host.test.ts` |
 | Tidepool highlights code as you type, in the docs' colours (`src/highlight.ts`) | ✅ `tests/highlight.test.ts` |
-| Tidepool: Explain button, editable Tour examples | ❌ |
+| Tidepool: line numbers | ✅ |
+| Tidepool: editable Tour examples | ❌ |
 | Tidepool's Test button runs a program's `test` blocks and shows the report | ✅ `tests/browser-host.test.ts` |
 | Tidepool links an error's code to its docs page | ✅ |
 | Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.3 |
@@ -82,7 +87,7 @@ Where the implementation stands against the spec. Update this with every change 
 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
-- Tidepool's editor is a text box with colours behind it: no line numbers, auto-indent or bracket matching.
+- Tidepool's editor is a text box with colours behind it: no auto-indent or bracket matching.
 - In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.
 - In Tidepool, `fetch` only gets sites that let browser pages read them (most don't). A browser reports that the same way as no connection, so the error names both.
 
@@ -96,8 +101,9 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors, `tide fmt` and `tide explain` for code. The docs site already describes them (`docs/releasing.md`).
+1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors, `tide fmt`, `tide explain` for code and the type checker. The docs site already describes them (`docs/releasing.md`).
 2. **The rest of the list helpers** above, then files and writing JSON.
-3. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
+3. **A better Tidepool:** Tour examples you can edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
 4. **Publish the VS Code extension** and add it to the docs site so people can find it. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
-5. **v0.3 · Types and tools:** the type checker first (it can read the annotations already checked while running), then challenges in Tidepool.
+5. **v0.3 · Types and tools:** challenges in Tidepool, which finish this version. The type checker is done.
+6. **Tide for AI agents:** a skill, `llms.txt`, `tide check --json` and a scorecard. The plan is in `docs/agents.md`.

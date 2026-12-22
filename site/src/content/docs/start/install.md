@@ -54,6 +54,14 @@ Shows "Hello, {name}!" on its own line.
 The {…} is replaced with the value of name.
 ```
 
+## Find mistakes
+
+Tide looks for mistakes before it runs a program. `tide check` only looks: it shows every mistake it finds, warns about values that might be missing, and runs nothing. See [Checking before running](../../reference/checking/).
+
+```sh
+tide check hello.tide
+```
+
 ## Tidy your code
 
 `tide fmt` fixes a program's spacing and indenting, so you don't have to. It never changes what the program does. See [Formatting](../../reference/formatting/) for the style.
@@ -86,6 +94,7 @@ chmod +x hello.tide
 | `tide run hello.tide` | Runs a program |
 | `tide hello.tide` | The same, used by scripts that start with `#!/usr/bin/env tide` |
 | `tide test cart.tide` | Runs a program, then its `test` blocks (see [Tests](../../reference/tests/)) |
+| `tide check cart.tide` | Finds mistakes without running the program (see [Checking before running](../../reference/checking/)) |
 | `tide fmt cart.tide` | Tidies a program into Tide's one style (see [Formatting](../../reference/formatting/)) |
 | `tide explain cart.tide:4` | Says what line 4 does in plain English; without `:4`, every line (see [Explaining code](../../reference/explain/)) |
 | `tide explain E201` | Explains an error code |

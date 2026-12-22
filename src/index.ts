@@ -1,8 +1,9 @@
 // The public face of the Tide core: everything a host program (the CLI,
 // Tidepool, the tests) needs, with the whole pipeline in one function.
 //
-//   source text → tokenize → parse → Interpreter.run → output via the Host
+//   source text → tokenize → parse → check → Interpreter.run → output via the Host
 
+import { check } from "./checker.js";
 import { TideError, formatError } from "./errors.js";
 import type { Host } from "./host.js";
 import { Interpreter, type InterpreterOptions, type TestResult } from "./interpreter.js";
@@ -10,6 +11,7 @@ import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
 import type { Value } from "./values.js";
 
+export { check, type CheckOptions, type Finding } from "./checker.js";
 export { TideError, formatError } from "./errors.js";
 export { explain, explainLine, formatLine, formatProgram, type LineExplanation } from "./explain.js";
 export { format } from "./format.js";
@@ -27,6 +29,12 @@ export interface RunOptions {
   /** Reuse an interpreter to keep variables between runs (the REPL does). */
   interpreter?: Interpreter;
   interpreterOptions?: InterpreterOptions;
+  /**
+   * Look for mistakes before running (see src/checker.ts). It does by
+   * default, except when an interpreter is reused, as in the REPL: the
+   * checker would only see the new code, not the names made before it.
+   */
+  check?: boolean;
 }
 
 export type RunResult = { ok: true; value: Value } | { ok: false; error: TideError; message: string };
@@ -36,11 +44,19 @@ export type RunResult = { ok: true; value: Value } | { ok: false; error: TideErr
  * `items[0]`, …) doesn't throw: it comes back as `{ ok: false, message }`
  * with the friendly message ready to show. Anything else that throws is a
  * bug in Tide itself, so it's allowed to propagate.
+ *
+ * A mistake the checker finds on a line that's sure to run stops the
+ * program before it starts, so nothing is printed or asked first. Only the
+ * first is given, like any error; `tide check` shows everything it finds.
  */
 export async function run(source: string, options: RunOptions): Promise<RunResult> {
   const interpreter = options.interpreter ?? new Interpreter(options.host, options.interpreterOptions);
   try {
     const program = parse(tokenize(source));
+    if (options.check ?? !options.interpreter) {
+      const mistake = check(program).find((finding) => finding.kind === "stops");
+      if (mistake) throw mistake.error;
+    }
     const value = await interpreter.run(program);
     return { ok: true, value };
   } catch (error) {
@@ -62,7 +78,7 @@ export type TestRunResult =
  */
 export async function runTests(source: string, options: RunOptions): Promise<TestRunResult> {
   const interpreter = new Interpreter(options.host, options.interpreterOptions);
-  const ran = await run(source, { ...options, interpreter });
+  const ran = await run(source, { check: true, ...options, interpreter });
   if (!ran.ok) return ran;
   const results = await interpreter.runTests();
   return {

@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { run, runTests, type Host } from "../src/index.js";
+import { check as checkProgram, parseSource, run, runTests, type Host } from "../src/index.js";
 import type { WebPage } from "../src/host.js";
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../examples/", import.meta.url));
@@ -106,20 +106,33 @@ export class MemoryHost implements Host {
   }
 }
 
+/** Programs that run fine, with a mistake the checker finds on a line they never reach. */
+export const NEVER_REACHED = "# never reached";
+
 /**
  * Runs Tide source and returns everything it printed, plus any error
  * message. With `tests`, it runs the way `tide test` does, and the test
  * report comes after the program's output.
+ *
+ * The program runs without the checker, so the interpreter's own errors are
+ * tested too. Then the checker looks at the same program: if the program
+ * ran without an error, the checker must find nothing. That makes every
+ * program in the tests a check for false alarms.
  */
 export async function runToText(
   source: string,
   fileName: string,
   answers: string[] = [],
   tests = false,
+  check = false,
 ): Promise<string> {
   const host = new MemoryHost(answers);
-  const options = { host, fileName };
+  const options = { host, fileName, check };
   const result = tests ? await runTests(source, options) : await run(source, options);
+  if (result.ok && !source.includes(NEVER_REACHED)) {
+    const alarms = checkProgram(parseSource(source)).map(({ error }) => error.message);
+    if (alarms.length > 0) throw new Error(`This program runs, but the checker says: ${alarms.join(" ")}\n\n${source}`);
+  }
   const lines = [...host.output];
   if (!result.ok) lines.push(result.message);
   else if ("report" in result) lines.push(result.report);
@@ -138,7 +151,7 @@ export async function runExample(relativePath: string): Promise<string> {
     (text) => text.split(/\r?\n/).slice(0, -1),
     () => [],
   );
-  return runToText(source, basename(relativePath), answers, relativePath.split(/[\\/]/)[0] === "tests");
+  return runToText(source, basename(relativePath), answers, relativePath.split(/[\\/]/)[0] === "tests", true);
 }
 
 // `tsx tests/run.ts` regenerates the .out files.

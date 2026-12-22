@@ -201,13 +201,14 @@ export interface NamedArg {
 }
 
 /**
- * A type written after a name: the `Int` in `let count: Int = 0`. In v0.1
- * it's checked while the program runs; the v0.3 type checker will read the
- * same annotations before running anything.
+ * A type written after a name: the `Int` in `let count: Int = 0`. The
+ * checker reads it before the program runs, and the interpreter while it runs.
  */
 export interface TypeAnnotation {
   /** A built-in type (a TypeName) or one made with `type`, like `Item`. */
   name: string;
+  /** What it holds: the `Int` in `List[Int]`, or the key and value in `Map[String, Int]`. Empty when it isn't said. */
+  of: TypeAnnotation[];
   /** `Int?`: the value may also be none. */
   optional: boolean;
   span: Span;
@@ -378,6 +379,8 @@ export interface FunctionStmt {
   kind: "Function";
   name: string;
   params: Param[];
+  /** The `Int` in `add(a, b): Int = a + b`: what it has to give back. */
+  returns: TypeAnnotation | null;
   body: Block;
   span: Span;
 }

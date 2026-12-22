@@ -1,0 +1,2 @@
+var scores: List[Int] = [80, 90]
+scores.add("100")

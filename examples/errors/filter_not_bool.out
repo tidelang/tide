@@ -1,5 +1,5 @@
 Error E203 on line 2, column 27 in filter_not_bool.tide
-The function given to filter must give true or false, but it gave an Int (1).
+The function given to filter must give true or false, but it gave an Int.
 
   2 | let odd = filter(numbers, n => n % 2)
     |                           ^^^^^^^^^^

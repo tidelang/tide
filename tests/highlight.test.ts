@@ -153,6 +153,7 @@ describe("highlight", () => {
     expect(show("add(a, b) = a + b")).toEqual(["function:add", "(a, b) = a + b"]);
     expect(show("  greet(name) {")).toEqual(["  ", "function:greet", "(name) {"]);
     expect(show("f(x: Int, y = 2) = x")).toEqual(["function:f", "(x: Int, y = ", "value:2", ") = x"]);
+    expect(show("add(a, b): Int = a")).toEqual(["function:add", "(a, b): Int = a"]);
     // Calls and comparisons aren't definitions.
     expect(show("print(add(1, 2))")).toEqual(["print(add(", "value:1", ", ", "value:2", "))"]);
     expect(show("f(x) == 3")).toEqual(["f(x) == ", "value:3"]);

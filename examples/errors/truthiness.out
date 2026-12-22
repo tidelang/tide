@@ -1,5 +1,5 @@
 Error E203 on line 2, column 4 in truthiness.tide
-An if condition must be true or false, but this is an Int (2).
+An if condition must be true or false, but this is an Int.
 
   2 | if items.length {
     |    ^^^^^^^^^^^^

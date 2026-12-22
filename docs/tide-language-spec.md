@@ -350,7 +350,7 @@ Tide uses gradual typing: annotations like `: Int` are allowed from day one but 
 
 1. **v0.1:** annotations are optional; wrong types fail at runtime with a clear message. They can go on `let` and `var` (`var count: Int = 0`; every later change is checked too), on parameters (`add(a: Int, b: Int) = a + b`, `(x: Int) => x * 2`) and together with defaults (`width: Int = 800`). The types are `Int`, `Decimal`, `String`, `Bool`, `List` and `Function`; a `Decimal` also accepts an `Int`, since the two mix in arithmetic. Return types, `Int?` and item types like `List[Int]` wait for the type checker.
 2. **v0.2:** `?` values and `match` are enforced at runtime, so a missed `none` fails loudly.
-3. **v0.3:** a type checker runs before the program and catches unhandled `none`, wrong argument types and missing `match` cases without running anything.
+3. **v0.3:** a type checker runs before the program and catches unhandled `none`, wrong argument types and missing `match` cases without running anything. It never stops a program that would have worked. Item types (`List[Int]`, `Map[String, Int]`) and return types (`add(a: Int, b: Int): Int = a + b`) arrive with it, and stay optional.
 
 ## Roadmap
 

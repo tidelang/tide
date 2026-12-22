@@ -137,10 +137,10 @@ describe("tide command (in-process)", () => {
   });
 
   it("reports a Tide error on stderr with exit code 1, after the output so far", async () => {
-    const fake = fakeIO({ files: { "bad.tide": 'print("first")\nprint([1][0])' } });
+    const fake = fakeIO({ files: { "bad.tide": 'print("first")\nprint([1][2])' } });
     expect(await main(["run", "bad.tide"], fake.io)).toBe(1);
     expect(fake.out).toEqual(["first"]);
-    expect(fake.err.join("\n")).toContain("Error E205 on line 2, column 11 in bad.tide\nThere is no item 0.");
+    expect(fake.err.join("\n")).toContain("Error E205 on line 2, column 11 in bad.tide\nThere is no item 2:");
     expect(fake.closedCount()).toBe(1);
   });
 
@@ -206,8 +206,65 @@ describe("tide command (in-process)", () => {
     expect(await main(["explain"], fake.io)).toBe(0);
     const text = fake.out.join("\n");
     expect(text).toContain("Found while reading the code:\n  E101  Something is never closed");
-    expect(text).toContain("Found while running it:\n  E201  Unknown name");
-    expect(text.indexOf("E124")).toBeLessThan(text.indexOf("Found while running it"));
+    expect(text).toContain("Found while checking or running it:\n  E201  Unknown name");
+    expect(text.indexOf("E124")).toBeLessThan(text.indexOf("Found while checking or running it"));
+  });
+
+  it("checks files without running them, and shows every mistake", async () => {
+    const files = {
+      "good.tide": 'print("hi")',
+      "bad.tide": 'print("hi")\nprint(nope)\ntest "t" { assert 1 }',
+      "one.tide": "nope",
+      "broken.tide": "let = 5",
+    };
+    const good = fakeIO({ files });
+    expect(await main(["check", "good.tide"], good.io)).toBe(0);
+    expect(good.out).toEqual(["No mistakes found in good.tide."]);
+
+    const bad = fakeIO({ files });
+    expect(await main(["check", "bad.tide", "good.tide"], bad.io)).toBe(1);
+    const text = bad.err.join("\n");
+    expect(text).toContain("Error E201 on line 2, column 7 in bad.tide");
+    expect(text).toContain("Error E203 on line 3, column 19 in bad.tide");
+    expect(text).toContain("\n2 mistakes found in bad.tide.");
+    expect(bad.out).toEqual(["No mistakes found in good.tide."]);
+
+    for (const [file, code] of [
+      ["one.tide", "E201"],
+      ["broken.tide", "E109"],
+    ]) {
+      const { io, err } = fakeIO({ files });
+      expect(await main(["check", file], io)).toBe(1);
+      expect(err.join("\n")).toContain(`Error ${code} on line 1`);
+      expect(err.at(-1)).toBe(`1 mistake found in ${file}.`);
+    }
+  });
+
+  it("shows warnings, which don't count as mistakes", async () => {
+    const lookup = 'let ages = ["Sam": 30]\nprint(ages["Kim"] + 1)';
+    const files = { "a.tide": lookup, "b.tide": `${lookup}\nages["Lee"] + 1\nprint(nope)` };
+    const one = fakeIO({ files });
+    expect(await main(["check", "a.tide"], one.io)).toBe(0);
+    expect(one.err.join("\n")).toContain("Warning E202 on line 2, column 19 in a.tide\nA value here might be none,");
+    expect(one.out).toEqual(["No mistakes found in a.tide (1 warning)."]);
+    const both = fakeIO({ files });
+    expect(await main(["check", "b.tide"], both.io)).toBe(1);
+    expect(both.err.at(-1)).toBe("1 mistake found in b.tide (2 warnings).");
+  });
+
+  it("says what's missing when there's nothing to check, and passes on a bug in the checker", async () => {
+    const nothing = fakeIO();
+    expect(await main(["check"], nothing.io)).toBe(1);
+    expect(nothing.err.join("\n")).toContain("Which file should Tide check?");
+    const missing = fakeIO();
+    expect(await main(["check", "nope.tide"], missing.io)).toBe(1);
+    expect(missing.err.join("\n")).toContain("Can't open the file 'nope.tide'");
+    const { io, err } = fakeIO({ files: { "a.tide": "print(1)" } });
+    vi.spyOn(Array.prototype, "sort").mockImplementationOnce(() => {
+      throw new Error("a bug");
+    });
+    expect(await main(["check", "a.tide"], io)).toBe(2);
+    expect(err[0]).toContain("this is a bug in Tide");
   });
 
   it("says when there's no such code, and suggests explain for a typo", async () => {

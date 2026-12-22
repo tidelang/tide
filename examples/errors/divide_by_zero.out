@@ -2,7 +2,7 @@ Before the error
 Error E207 on line 3, column 10 in divide_by_zero.tide
 Can't divide by zero.
 
-  3 | print(10 / zero)
+  3 | print(10 / scores.length)
     |          ^
 
 Hint: Check that the number on the right isn't 0 first.

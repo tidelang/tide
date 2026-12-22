@@ -1,0 +1,8 @@
+Error E210 on line 2, column 12 in list_wrong_item.tide
+Each item in this List[Int] should be an Int, but this is a String ("100").
+
+  2 | scores.add("100")
+    |            ^^^^^
+
+Hint: To turn text into a whole number, use int: int(…)
+More: tide explain E210

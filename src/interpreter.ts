@@ -22,34 +22,65 @@
 // the loops below are the natural place to count steps.
 
 import type * as ast from "./ast.js";
-import { BUILTINS, PIPED_HINT, type Builtin, type BuiltinCall } from "./builtins.js";
+import { BUILTINS, type Builtin, type BuiltinCall } from "./builtins.js";
 import { Environment, type Binding, type BindingKind } from "./environment.js";
-import { TideError, TideFailure, countRange, didYouMean, type Span } from "./errors.js";
+import { TideError, TideFailure, type Span } from "./errors.js";
 import type { Host } from "./host.js";
 import { Turns } from "./tasks.js";
-import { NONE_HINT, applyBinary, type ValueOp } from "./operators.js";
+import { applyBinary, type ValueOp } from "./operators.js";
+import {
+  alreadyExists,
+  builtinSpans,
+  byPosition,
+  calledAs,
+  fieldOf,
+  mapKey,
+  matchArgs,
+  methodArg,
+  needs,
+  fitsRange,
+  givenBy,
+  heldBy,
+  named,
+  negate,
+  noCase,
+  notAMethod,
+  readProperty,
+  requireBool,
+  requireCallable,
+  requireField,
+  requireList,
+  requireLoopable,
+  requireMutable,
+  requireNotProperty,
+  requirePosition,
+  requireRangeEnd,
+  requireRecordToChange,
+  requireRecordToCopy,
+  requireRepeatCount,
+  requireStep,
+  requireType,
+  rootName,
+  unknownFunction,
+  unknownName,
+  unknownTarget,
+  type Asked,
+  type CallSite,
+  type Given,
+} from "./rules.js";
 import {
   NONE,
   bool,
   copyValue,
-  describeType,
+  withHolds,
+  type MadeTypes,
   display,
-  hasType,
   int,
   list,
-  showValue,
   str,
-  stringLength,
-  typeName,
-  withArticle,
-  decimal,
   decimalFromText,
   isCallable,
-  isNumber,
-  mapKeyId,
   repr,
-  TideDecimal,
-  toDecimal,
   valuesEqual,
   type Callable,
   type FunctionValue,
@@ -58,10 +89,8 @@ import {
   type BoolValue,
   type TaskState,
   type TaskValue,
-  type ErrorValue,
   type RecordValue,
   type TypeValue,
-  BUILTIN_TYPES,
   type Value,
 } from "./values.js";
 
@@ -103,30 +132,8 @@ interface Piped {
   span: Span;
 }
 
-/** The values a call passes: in order, then by name. */
-interface CallArgs {
-  values: Value[];
-  named: { arg: ast.NamedArg; value: Value }[];
-}
-
-/**
- * Where a call to a Tide function happens, for its error messages: the
- * call's span, where each value was written, and how to name the function
- * ("'greet'", or "The function given to map").
- */
-interface CallSite {
-  span: Span;
-  argSpans: Span[];
-  who: string;
-  /** True when a `then` pipeline put the first value in, so a count error can say so. */
-  piped?: boolean;
-}
-
-/** Values like `true` aren't variables, but are worth suggesting for typos like `True`. */
-const LITERAL_WORDS = ["true", "false", "none"];
-
-/** Words from other languages that mean "nothing". Tide has only `none`. */
-const NULL_WORDS = new Set(["null", "nil", "undefined", "None", "NULL", "Nothing"]);
+/** The values a call passes, already worked out. */
+type CallArgs = Given<Value>;
 
 /** How one `test` block went: `error` is what stopped it, or null if it passed. */
 export interface TestResult {
@@ -352,8 +359,8 @@ export class Interpreter {
 
       case "Let": {
         const value = await this.evaluate(stmt.value, env);
-        if (stmt.type) this.requireType(value, stmt.type, stmt.value.span, stmt.name, env);
-        this.declare(env, stmt.name, copyValue(value), stmt.mutable ? "var" : "let", stmt.span, stmt.type);
+        const stored = this.toStore(value, stmt.type, named(stmt.name, stmt.value.span), env);
+        this.declare(env, stmt.name, stored, stmt.mutable ? "var" : "let", stmt.span, stmt.type);
         return NONE;
       }
 
@@ -366,6 +373,7 @@ export class Interpreter {
           kind: "function",
           name: stmt.name,
           params: stmt.params,
+          returns: stmt.returns,
           body: stmt.body,
           closure: env,
         };
@@ -387,7 +395,7 @@ export class Interpreter {
         // in; `self` is added each time one is called (see callMethod).
         const methods = new Map<string, FunctionValue>();
         for (const m of stmt.methods) {
-          methods.set(m.name, { kind: "function", name: m.name, params: m.params, body: m.body, closure: env });
+          methods.set(m.name, { ...m, kind: "function", closure: env });
         }
         const type: TypeValue = { kind: "type", name: stmt.name, fields: stmt.fields, methods, closure: env };
         this.declare(env, stmt.name, type, "type", stmt.span);
@@ -402,24 +410,14 @@ export class Interpreter {
         return NONE;
 
       case "While":
-        while (this.requireBool(await this.evaluate(stmt.condition, env), stmt.condition, "A while condition")) {
+        while (requireBool(await this.evaluate(stmt.condition, env), stmt.condition, "A while condition")) {
           await this.executeBlock(stmt.body, env);
         }
         return NONE;
 
       case "Repeat": {
-        const count = await this.evaluate(stmt.count, env);
-        if (count.kind !== "int" || count.value < 0n) {
-          throw new TideError(
-            "E211",
-            `repeat needs a whole number that isn't negative, but this is ${showValue(count)}.`,
-            stmt.count.span,
-            "For example: repeat 3 { … }",
-          );
-        }
-        for (let i = 0n; i < count.value; i++) {
-          await this.executeBlock(stmt.body, env);
-        }
+        const count = requireRepeatCount(await this.evaluate(stmt.count, env), stmt.count);
+        for (let i = 0n; i < count; i++) await this.executeBlock(stmt.body, env);
         return NONE;
       }
 
@@ -465,7 +463,7 @@ export class Interpreter {
       return;
     }
 
-    const iterable = await this.evaluate(stmt.iterable, env);
+    const iterable = requireLoopable(await this.evaluate(stmt.iterable, env), stmt.iterable);
     // Loop over a snapshot, so changing the list or map inside the loop
     // can't confuse the loop itself.
     if (iterable.kind === "map") {
@@ -478,14 +476,6 @@ export class Interpreter {
       for (const { key, value } of [...iterable.entries.values()]) await runIteration(key, value);
       return;
     }
-    if (iterable.kind !== "list") {
-      throw new TideError(
-        "E211",
-        `A for loop can go through a List, a Map or a range, but this is ${describeType(iterable)}.`,
-        stmt.iterable.span,
-        "For example: for x in [1, 2, 3] { … } or for i in 1 to 10 { … }",
-      );
-    }
     const items = [...iterable.items];
     for (let i = 0; i < items.length; i++) await runIteration(items[i], int(BigInt(i + 1)));
   }
@@ -494,16 +484,8 @@ export class Interpreter {
   private async rangeBounds(range: ast.RangeExpr, env: Environment): Promise<{ from: bigint; to: bigint }> {
     const start = await this.evaluate(range.start, env);
     const end = await this.evaluate(range.end, env);
-    for (const [value, node] of [
-      [start, range.start],
-      [end, range.end],
-    ] as const) {
-      if (value.kind !== "int") {
-        throw new TideError("E211", `A range needs whole numbers (Int), but this is ${showValue(value)}.`, node.span);
-      }
-    }
-    const from = (start as { value: bigint }).value;
-    const last = (end as { value: bigint }).value;
+    const from = requireRangeEnd(start, range.start);
+    const last = requireRangeEnd(end, range.end);
     return { from, to: range.inclusive ? last : last - 1n };
   }
 
@@ -518,40 +500,21 @@ export class Interpreter {
   ): void {
     const existing = env.own(name);
     const redeclareOk = this.options.allowRedeclare && env === this.globals;
-    if (existing && !redeclareOk) {
-      // Making the same name twice in one block is an error (usually a typo
-      // or a missing var); an inner block may reuse a name. The REPL allows
-      // it so retyping a line stays pleasant.
-      throw new TideError(
-        "E215",
-        `'${name}' already exists in this block.`,
-        span,
-        REDECLARE_HINTS[existing.kind](name),
-      );
-    }
+    // The REPL allows making a name again, so retyping a line stays pleasant.
+    if (existing && !redeclareOk) throw alreadyExists(name, existing.kind, span);
     env.declare(name, value, kind, type);
   }
 
   private async assign(stmt: ast.AssignStmt, env: Environment): Promise<void> {
-    const value = copyValue(await this.evaluate(stmt.value, env));
+    const value = await this.evaluate(stmt.value, env);
     const target = stmt.target;
 
     if (target.kind === "Name") {
-      if (!env.lookup(target.name)) {
-        // `x = 1` with no x yet: almost always a missing `var`.
-        const similar = didYouMean(target.name, env.allNames());
-        throw new TideError(
-          "E201",
-          `Unknown name '${target.name}'.`,
-          target.span,
-          similar ?? `To make a new variable, write: var ${target.name} = …`,
-        );
-      }
-      const binding = this.lookupOrFail(target, env);
-      this.requireMutable(target.name, binding, target.span);
+      const binding = env.lookup(target.name);
+      if (!binding) throw unknownTarget(target, env.allNames());
+      requireMutable(target.name, binding.kind, target.span);
       // A `var count: Int` stays an Int: every change is checked too.
-      if (binding.type) this.requireType(value, binding.type, stmt.value.span, target.name, env);
-      binding.value = value;
+      binding.value = this.toStore(value, binding.type, named(target.name, stmt.value.span), env);
       return;
     }
 
@@ -563,17 +526,10 @@ export class Interpreter {
       // changed in place, like a list (`var` values can change); in a let
       // it can't, and `self` can't change inside a method.
       this.requireMutableRoot(target.target, env);
-      const record = await this.evaluate(target.target, env);
-      if (record.kind !== "record") {
-        throw new TideError(
-          "E211",
-          `Only the fields of a record can be changed with =, but this is ${describeType(record)}.`,
-          target.span,
-        );
-      }
-      const field = this.fieldOf(record.type, target.name, target.nameSpan);
-      if (field.type) this.requireType(value, field.type, stmt.value.span, target.name, env);
-      record.fields.set(target.name, value);
+      const record = requireRecordToChange(await this.evaluate(target.target, env), target);
+      const field = fieldOf(record.type, target.name, target.nameSpan);
+      const asked = named(target.name, stmt.value.span);
+      record.fields.set(target.name, this.toStore(value, field.type, asked, record.type.closure));
       return;
     }
 
@@ -584,11 +540,17 @@ export class Interpreter {
     const container = await this.evaluate(target.target, env);
     const index = await this.evaluate(target.index, env);
     if (container.kind === "map") {
-      container.entries.set(this.mapKey(index, target.index), { key: index, value });
+      const id = mapKey(index, target.index.span);
+      if (container.holds) {
+        const { type, made } = container.holds;
+        requireType(index, type.of[0], made, heldBy(type, "key", target.index.span));
+      }
+      container.entries.set(id, { key: index, value: this.toHold(value, container, "value", stmt.value.span) });
       return;
     }
-    const list = this.requireList(container, target.target, "change an item of");
-    list.items[this.listPosition(list, index, target.index)] = value;
+    const list = requireList(container, target.target, "change an item of");
+    const position = listPosition(list, index, target.index);
+    list.items[position] = this.toHold(value, list, "item", stmt.value.span);
   }
 
   // -------------------------------------------------------------------------
@@ -624,7 +586,7 @@ export class Interpreter {
         const entries: MapValue["entries"] = new Map();
         for (const entry of expr.entries) {
           const key = await this.evaluate(entry.key, env);
-          const id = this.mapKey(key, entry.key);
+          const id = mapKey(key, entry.key.span);
           if (entries.has(id)) {
             throw new TideError(
               "E217",
@@ -674,9 +636,9 @@ export class Interpreter {
         // A key that isn't in a map gives none, so `ages["Kim"] ?? 0` can
         // give a fallback. (A list position past the end is an error
         // instead: that's a bug, not a value that might be missing.)
-        if (target.kind === "map") return target.entries.get(this.mapKey(index, expr.index))?.value ?? NONE;
-        const list = this.requireList(target, expr.target, "index");
-        return list.items[this.listPosition(list, index, expr.index)];
+        if (target.kind === "map") return target.entries.get(mapKey(index, expr.index.span))?.value ?? NONE;
+        const list = requireList(target, expr.target, "index");
+        return list.items[listPosition(list, index, expr.index)];
       }
 
       case "Member": {
@@ -724,28 +686,20 @@ export class Interpreter {
 
       case "With": {
         // A changed copy: the original record is left as it was.
-        const target = await this.evaluate(expr.target, env);
-        if (target.kind !== "record") {
-          throw new TideError(
-            "E211",
-            `with makes a changed copy of a record, but this is ${describeType(target)}.`,
-            expr.target.span,
-            "For example: point with { x: 5 }",
-          );
-        }
+        const target = requireRecordToCopy(await this.evaluate(expr.target, env), expr.target);
         const copy = copyValue(target) as RecordValue;
         for (const change of expr.changes) {
-          const field = this.fieldOf(copy.type, change.name, change.span);
+          const field = fieldOf(copy.type, change.name, change.span);
           const value = await this.evaluate(change.value, env);
-          if (field.type) this.requireType(value, field.type, change.value.span, change.name, env);
-          copy.fields.set(change.name, copyValue(value));
+          const asked = named(change.name, change.value.span);
+          copy.fields.set(change.name, this.toStore(value, field.type, asked, copy.type.closure));
         }
         return copy;
       }
 
       case "If": {
         const condition = await this.evaluate(expr.condition, env);
-        if (this.requireBool(condition, expr.condition, "An if condition")) {
+        if (requireBool(condition, expr.condition, "An if condition")) {
           return this.executeBlock(expr.then, env);
         }
         return expr.otherwise ? this.executeBlock(expr.otherwise, env) : NONE;
@@ -754,18 +708,16 @@ export class Interpreter {
       case "Arrow":
         // An arrow is a function value made on the spot. Like a named
         // function, it remembers the scope it was made in.
-        return { kind: "function", name: null, params: expr.params, body: expr.body, closure: env };
+        return { kind: "function", name: null, params: expr.params, returns: null, body: expr.body, closure: env };
     }
   }
 
   private async evaluateUnary(expr: ast.UnaryExpr, env: Environment): Promise<Value> {
     const operand = await this.evaluate(expr.operand, env);
     if (expr.op === "not") {
-      return bool(!this.requireBool(operand, expr.operand, "'not'"));
+      return bool(!requireBool(operand, expr.operand, "'not'"));
     }
-    if (operand.kind === "int") return int(-operand.value);
-    if (operand.kind === "decimal") return decimal(operand.value.neg(), operand.places);
-    throw new TideError("E202", `Can't make ${describeType(operand)} negative.`, expr.span);
+    return negate(operand, expr.span);
   }
 
   private async evaluateBinary(expr: ast.BinaryExpr, env: Environment): Promise<Value> {
@@ -778,51 +730,20 @@ export class Interpreter {
     // `and` / `or` short-circuit: the right side only runs if it's needed,
     // so `i <= items.length and items[i] > 0` never reads past the end.
     if (expr.op === "and" || expr.op === "or") {
-      const left = this.requireBool(await this.evaluate(expr.left, env), expr.left, `The left side of '${expr.op}'`);
+      const left = requireBool(await this.evaluate(expr.left, env), expr.left, `The left side of '${expr.op}'`);
       if (expr.op === "and" ? !left : left) return bool(left);
-      return bool(this.requireBool(await this.evaluate(expr.right, env), expr.right, `The right side of '${expr.op}'`));
+      return bool(requireBool(await this.evaluate(expr.right, env), expr.right, `The right side of '${expr.op}'`));
     }
     const left = await this.evaluate(expr.left, env);
     const right = await this.evaluate(expr.right, env);
     return applyBinary(expr.op, left, right, expr.opSpan);
   }
 
-  /** Facts about a value, read without parentheses: `items.length`, `name.is_empty`. */
+  /** Facts about a value (`items.length`) and the fields of a record (`item.price`). */
   private evaluateMember(expr: ast.MemberExpr, target: Value): Value {
-    if (target.kind === "record") {
-      const field = target.fields.get(expr.name);
-      if (field !== undefined) return field;
-      if (target.type.methods.has(expr.name)) {
-        throw new TideError(
-          "E214",
-          `'${expr.name}' is a method, so it needs brackets.`,
-          expr.nameSpan,
-          `Call it: .${expr.name}()`,
-        );
-      }
-      this.fieldOf(target.type, expr.name, expr.nameSpan); // always throws: there's no such field
-    }
-    const properties = PROPERTIES[target.kind];
-    const read = properties?.get(expr.name);
-    if (read) return read(target);
-
-    const known = [...(properties?.keys() ?? [])];
-    const typeLabel = typeName(target);
-    if (known.length === 0) {
-      throw new TideError(
-        "E213",
-        `${capitalize(describeType(target))} has no properties.`,
-        expr.nameSpan,
-        target.kind === "none" ? NONE_HINT : undefined,
-      );
-    }
-    throw new TideError(
-      "E213",
-      `Unknown property '${expr.name}' on ${describeType(target)}.`,
-      expr.nameSpan,
-      didYouMean(expr.name, [...known, ...(METHODS[target.kind] ?? [])]) ??
-        `${typeLabel} values have: ${known.join(", ")}.`,
-    );
+    if (target.kind !== "record") return readProperty(expr, target);
+    // A record has a value for every field, so a missing one isn't a field: that always throws.
+    return target.fields.get(expr.name) ?? (requireField(target.type, expr) as never);
   }
 
   /**
@@ -859,7 +780,7 @@ export class Interpreter {
     // JavaScript's own stack before Tide's friendlier limit is reached).
     const fn = await this.resolveCallee(callee, env);
     const args = await this.evaluateArgs(call, env, piped);
-    const who = callee.kind === "Name" ? `'${callee.name}'` : fn.name ? `'${fn.name}'` : "This function";
+    const who = calledAs(fn, callee);
     return () => this.callValue(fn, args, { span: call.span, argSpans, who, piped: piped !== undefined });
   }
 
@@ -873,16 +794,8 @@ export class Interpreter {
     const piped: Piped = { value: await this.evaluate(expr.value, env), span: expr.value.span };
     if (expr.step.kind === "Call") return this.evaluateCall(expr.step, env, piped);
 
-    const fn = await this.evaluate(expr.step, env);
-    if (!isCallable(fn)) {
-      throw new TideError(
-        "E212",
-        `then needs a function after it, but this is ${showValue(fn)}.`,
-        expr.step.span,
-        "For example: text then trim, or items then map(x => x * 2)",
-      );
-    }
-    const who = expr.step.kind === "Name" ? `'${expr.step.name}'` : fn.name ? `'${fn.name}'` : "This function";
+    const fn = requireStep(await this.evaluate(expr.step, env), expr.step);
+    const who = calledAs(fn, expr.step);
     return this.callValue(
       fn,
       { values: [piped.value], named: [] },
@@ -903,12 +816,7 @@ export class Interpreter {
         if (await this.fits(value, pattern, env)) return this.executeBlock(matchCase.body, env);
       }
     }
-    throw new TideError(
-      "E216",
-      `No case in this match fits ${showValue(value)}.`,
-      expr.value.span,
-      "Add a last case with _ to catch everything else: _ => …",
-    );
+    throw noCase(value, expr.value.span);
   }
 
   /**
@@ -922,13 +830,8 @@ export class Interpreter {
   private async fits(value: Value, pattern: ast.Pattern, env: Environment): Promise<boolean> {
     if (pattern.kind === "Wildcard") return true;
     if (pattern.kind === "Range") {
-      // A range fits the numbers inside it, decimals too: 89.5 fits
-      // `80 until 90`. Like ==, a value of another type just doesn't fit.
       const { from, to } = await this.rangeBounds(pattern, env);
-      if (!isNumber(value)) return false;
-      const n = toDecimal(value);
-      const end = new TideDecimal((pattern.inclusive ? to : to + 1n).toString());
-      return n.gte(from.toString()) && (pattern.inclusive ? n.lte(end) : n.lt(end));
+      return fitsRange(value, from, pattern.inclusive ? to : to + 1n, pattern.inclusive);
     }
     return valuesEqual(value, await this.evaluate(pattern, env));
   }
@@ -942,12 +845,8 @@ export class Interpreter {
 
   /** Runs a built-in, with each value moved to its parameter's position. */
   private callBuiltin(fn: Builtin, args: CallArgs, call: CallSite): Promise<Value> {
-    const values = this.byPosition(fn.params, args, fn.name);
-    // Where each value was written, by parameter: in order, by name, or
-    // (for one left out) the call as a whole.
-    const argSpans = fn.params.map(
-      (param, i) => call.argSpans[i] ?? args.named.find(({ arg }) => arg.name === param)?.arg.value.span ?? call.span,
-    );
+    const values = byPosition(fn.params, args, fn.name);
+    const argSpans = builtinSpans(fn.params, args, call);
     const context: BuiltinCall = {
       span: call.span,
       argSpans,
@@ -959,7 +858,8 @@ export class Interpreter {
       callFunction: (f, items, who) =>
         this.callValue(f, { values: items, named: [] }, { span: call.span, argSpans: [argSpans[0]], who }),
     };
-    return fn.run(values, context);
+    fn.check(values, context);
+    return fn.run(values as Value[], context);
   }
 
   /** Works out a call's values, left to right: first those given in order, then those given by name. */
@@ -971,73 +871,18 @@ export class Interpreter {
     return { values, named };
   }
 
-  /**
-   * For built-ins and methods: puts each value given by name in its
-   * parameter's place, so `split(text, by: ",")` is the same as
-   * `split(text, ",")`. A place left empty is `undefined`. Counting and
-   * checking the values is left to the built-in, which knows the
-   * friendliest message.
-   */
-  private byPosition(params: string[], args: CallArgs, who: string): (Value | undefined)[] {
-    const values: (Value | undefined)[] = [...args.values];
-    for (const { arg, value } of args.named) values[this.namedPosition(params, arg, values, who)] = value;
-    return values;
-  }
-
-  /** Where a value given by name goes, or a friendly error if it has nowhere to go. */
-  private namedPosition(params: string[], arg: ast.NamedArg, given: unknown[], who: string): number {
-    const position = params.indexOf(arg.name);
-    if (position === -1) {
-      throw new TideError(
-        "E209",
-        `${who} has no parameter named '${arg.name}'.`,
-        arg.span,
-        didYouMean(arg.name, params) ?? `Its parameters: (${params.join(", ")})`,
-      );
-    }
-    if (given[position] !== undefined) {
-      throw new TideError(
-        "E209",
-        `'${arg.name}' is given twice: once in order and once by name.`,
-        arg.span,
-        "Give each value once.",
-      );
-    }
-    return position;
-  }
-
   /** The function a call refers to: one made in Tide, or a built-in like `print`. */
   private async resolveCallee(callee: ast.Expr, env: Environment): Promise<Callable> {
-    if (callee.kind !== "Name") {
-      // `make_counter()()`, `actions[1](x)`, `(x => x * 2)(4)`
-      const value = await this.evaluate(callee, env);
-      if (isCallable(value)) return value;
-      throw new TideError("E212", `${capitalize(describeType(value))} can't be called like a function.`, callee.span);
-    }
+    // `make_counter()()`, `actions[1](x)`, `(x => x * 2)(4)`
+    if (callee.kind !== "Name") return requireCallable(await this.evaluate(callee, env), callee);
 
     // Names made in Tide come first, so a program may use a built-in's name
     // for its own things: `var sum = 0` is a common name for a running total.
     const binding = env.lookup(callee.name);
-    if (binding && isCallable(binding.value)) return binding.value;
-    if (binding) {
-      throw new TideError(
-        "E212",
-        `'${callee.name}' is ${describeType(binding.value)}, not a function.`,
-        callee.span,
-        BUILTINS.has(callee.name)
-          ? `This '${callee.name}' hides the built-in ${callee.name}. Give it a different name.`
-          : undefined,
-      );
-    }
+    if (binding) return requireCallable(binding.value, callee);
     const builtin = BUILTINS.get(callee.name);
     if (builtin) return builtin;
-    throw new TideError(
-      "E201",
-      `Unknown function '${callee.name}'.`,
-      callee.span,
-      didYouMean(callee.name, [...env.allNames(), ...BUILTINS.keys()]) ??
-        "Tide reads from top to bottom: define a function, like greet(name) { … }, above the line that calls it.",
-    );
+    throw unknownFunction(callee, env.allNames());
   }
 
   /** Runs a function made in Tide (named or arrow) with argument values already worked out. */
@@ -1064,17 +909,24 @@ export class Interpreter {
     let inside = false;
     this.callDepth++;
     try {
-      await this.bindArgs(fn.params, args, call, scope, `It needs: ${signature(fn.name ?? "", fn.params)}`);
+      await this.bindArgs(fn.params, args, call, scope, needs(fn.name, fn.params));
       // A method gets the value it was called on as `self`, without
       // listing it as a parameter. It's a copy, like any argument.
       if (self) scope.declare("self", copyValue(self), "parameter");
       inside = true;
-      const result = await this.executeAll(fn.body.statements, scope);
+      let result: Value;
+      let span = fn.body.statements.at(-1)?.span ?? fn.body.span;
+      try {
+        result = await this.executeAll(fn.body.statements, scope);
+      } catch (signal) {
+        if (!(signal instanceof ReturnSignal)) throw signal;
+        ({ value: result, span } = signal);
+      }
+      if (fn.returns) requireType(result, fn.returns, typesFrom(fn.closure), givenBy(fn, span));
       // The result is copied too: `get_items().add(4)` must not reach into
       // a list the function holds on to.
       return copyValue(result);
     } catch (signal) {
-      if (signal instanceof ReturnSignal) return copyValue(signal.value);
       // A mistake in the call itself (too few values, a wrong type) already
       // points at the call. One from inside notes where the call was.
       if (inside) noteCall(signal, call);
@@ -1119,7 +971,7 @@ export class Interpreter {
       const but = parts.length > 0 ? parts.join(" and ") : "it was false";
       throw new TideError("E220", `assert ${stmt.text}, but ${but}.`, stmt.span);
     }
-    const value = this.requireBool(await this.evaluate(condition, env), condition, "What assert checks");
+    const value = requireBool(await this.evaluate(condition, env), condition, "What assert checks");
     if (!value) throw new TideError("E220", `assert ${stmt.text}, but it was false.`, stmt.span);
   }
 
@@ -1134,34 +986,9 @@ export class Interpreter {
     args: CallArgs,
     call: CallSite,
     scope: Environment,
-    needs: string,
+    hint: string,
   ): Promise<void> {
-    const who = call.who;
-    const required = params.filter((p) => p.default === null).length;
-    const given = args.values.length;
-    if (given > params.length || (given < required && args.named.length === 0)) {
-      const takes = countRange(required, params.length);
-      throw new TideError(
-        "E208",
-        `${who} takes ${takes}, but got ${given}.`,
-        call.span,
-        call.piped ? PIPED_HINT : needs,
-      );
-    }
-
-    // Match every value to its parameter: in order first, then by name.
-    // Where each value came from is kept, so a type error can point at it.
-    const values: (Value | undefined)[] = [...args.values];
-    const spans: Span[] = [...call.argSpans];
-    const names = params.map((p) => p.name);
-    for (const { arg, value } of args.named) {
-      const position = this.namedPosition(names, arg, values, who);
-      values[position] = value;
-      spans[position] = arg.value.span;
-    }
-    const missing = params.find((p, i) => values[i] === undefined && p.default === null);
-    if (missing) throw new TideError("E208", `${who} is missing a value for '${missing.name}'.`, call.span, needs);
-
+    const { values, spans } = matchArgs(params, args, call, hint);
     for (const [i, param] of params.entries()) {
       let value = values[i];
       if (value === undefined) {
@@ -1170,16 +997,16 @@ export class Interpreter {
         const fallback = param.default as ast.Expr;
         try {
           value = await this.evaluate(fallback, scope);
-          if (param.type) this.requireType(value, param.type, fallback.span, param.name, scope, needs);
+          value = this.toStore(value, param.type, named(param.name, fallback.span, hint), scope);
         } catch (error) {
           // The default is written with the function, away from the call.
           noteCall(error, call);
           throw error;
         }
-      } else if (param.type) {
-        this.requireType(value, param.type, spans[i], param.name, scope, needs);
+      } else {
+        value = this.toStore(value, param.type, named(param.name, spans[i], hint), scope);
       }
-      scope.declare(param.name, copyValue(value), "parameter", param.type);
+      scope.declare(param.name, value, "parameter", param.type);
     }
   }
 
@@ -1193,23 +1020,9 @@ export class Interpreter {
    */
   private async construct(type: TypeValue, args: CallArgs, call: CallSite): Promise<RecordValue> {
     const scope = new Environment(type.closure);
-    await this.bindArgs(type.fields, args, call, scope, `It needs: ${signature(type.name, type.fields)}`);
+    await this.bindArgs(type.fields, args, call, scope, needs(type.name, type.fields));
     const fields = new Map(type.fields.map((field) => [field.name, (scope.own(field.name) as Binding).value]));
     return { kind: "record", type, fields };
-  }
-
-  /** The field `name` of a type, or a friendly error naming the fields it does have. */
-  private fieldOf(type: TypeValue, name: string, span: Span): ast.Param {
-    const field = type.fields.find((f) => f.name === name);
-    if (field) return field;
-    const fields = type.fields.map((f) => f.name);
-    throw new TideError(
-      "E213",
-      `${type.name} has no field '${name}'.`,
-      span,
-      didYouMean(name, [...fields, ...type.methods.keys()]) ??
-        (fields.length > 0 ? `Its fields: ${fields.join(", ")}.` : `${type.name} has no fields.`),
-    );
   }
 
   /** Methods change or ask something of a value: `items.add(4)`. */
@@ -1221,61 +1034,26 @@ export class Interpreter {
     env: Environment,
     site: CallSite,
   ): Promise<Value> {
-    if (PROPERTIES[target.kind]?.has(callee.name)) {
-      throw new TideError(
-        "E214",
-        `'${callee.name}' is a property, not a method.`,
-        callee.nameSpan,
-        `Read it without parentheses: .${callee.name}`,
-      );
-    }
-
+    requireNotProperty(target, callee);
     if (target.kind === "record") return this.callRecordMethod(target, callee, given, site);
+    const arg = methodArg(target, call, callee, given);
+    const argSpan = site.argSpans[0] ?? call.named[0].value.span;
 
-    if (target.kind === "list" && callee.name === "add") {
-      const args = this.byPosition(["item"], given, "add");
-      if (args.length !== 1) {
-        throw new TideError(
-          "E208",
-          `add takes exactly one value, but got ${args.length}.`,
-          call.span,
-          "For example: items.add(4)",
-        );
-      }
+    if (target.kind === "list") {
       this.requireMutableRoot(callee.target, env);
-      target.items.push(copyValue(args[0] as Value));
+      target.items.push(this.toHold(arg, target, "item", argSpan));
       return NONE;
     }
 
     // SPEC-GAP: map-methods — the spec names no map methods or properties.
     // A map has .length, .is_empty, .keys and .values like a list's facts,
     // and the methods has(key) and remove(key).
-    if (target.kind === "map" && (callee.name === "has" || callee.name === "remove")) {
-      const args = this.byPosition(["key"], given, callee.name);
-      if (args.length !== 1) {
-        throw new TideError(
-          "E208",
-          `${callee.name} takes exactly one value, but got ${args.length}.`,
-          call.span,
-          `For example: ages.${callee.name}("Sam")`,
-        );
-      }
-      const keyNode = call.args[0] ?? call.named[0].value;
-      const id = this.mapKey(args[0] as Value, keyNode);
-      if (callee.name === "has") return bool(target.entries.has(id));
-      this.requireMutableRoot(callee.target, env);
-      target.entries.delete(id);
-      return NONE;
-    }
-
-    const methods = METHODS[target.kind] ?? [];
-    throw new TideError(
-      "E213",
-      `Unknown method '${callee.name}' on ${describeType(target)}.`,
-      callee.nameSpan,
-      didYouMean(callee.name, methods) ??
-        (methods.length > 0 ? `${typeName(target)} methods: ${methods.join(", ")}.` : undefined),
-    );
+    const { entries } = target as MapValue; // methodArg only lets lists and maps through
+    const id = mapKey(arg, argSpan);
+    if (callee.name === "has") return bool(entries.has(id));
+    this.requireMutableRoot(callee.target, env);
+    entries.delete(id);
+    return NONE;
   }
 
   /**
@@ -1296,22 +1074,7 @@ export class Interpreter {
     if (method) return this.callFunction(method, args, site, record);
     const field = record.fields.get(callee.name);
     if (field !== undefined && isCallable(field)) return this.callValue(field, args, site);
-    if (field !== undefined) {
-      throw new TideError(
-        "E214",
-        `'${callee.name}' is a field, not a method.`,
-        callee.nameSpan,
-        `Read it without brackets: .${callee.name}`,
-      );
-    }
-    const methods = [...record.type.methods.keys()];
-    throw new TideError(
-      "E213",
-      `${record.type.name} has no method '${callee.name}'.`,
-      callee.nameSpan,
-      didYouMean(callee.name, [...methods, ...record.fields.keys()]) ??
-        (methods.length > 0 ? `Its methods: ${methods.join(", ")}.` : `${record.type.name} has no methods.`),
-    );
+    throw notAMethod(record.type, callee);
   }
 
   // -------------------------------------------------------------------------
@@ -1322,125 +1085,26 @@ export class Interpreter {
     const binding = env.lookup(expr.name);
     if (binding) return binding;
 
-    let hint: string | undefined;
-    if (NULL_WORDS.has(expr.name)) {
-      hint = 'Tide has no null. Use none for "nothing here".';
-    } else if (BUILTINS.has(expr.name)) {
-      // `print = 5` with no variable named print: built-ins can't be changed.
-      hint = `${expr.name} is a built-in function, so it can't change. To make a variable, give it its own name: var my_${expr.name} = …`;
-    } else {
-      hint = didYouMean(expr.name, [...env.allNames(), ...LITERAL_WORDS, ...BUILTINS.keys()]);
-    }
-    throw new TideError("E201", `Unknown name '${expr.name}'.`, expr.span, hint);
+    throw unknownName(expr, env.allNames());
   }
 
-  /**
-   * Checks a value against a type annotation like `: Int`, while the
-   * program runs. `fallbackHint` is shown when there's no more specific one.
-   */
-  private requireType(
-    value: Value,
-    type: ast.TypeAnnotation,
-    span: Span,
-    name: string,
-    env: Environment,
-    fallbackHint?: string,
-  ): void {
-    if (type.optional && value.kind === "none") return;
-    const builtin = BUILTIN_TYPES.find((t) => t === type.name);
-    if (builtin) {
-      if (hasType(value, builtin)) return;
-    } else {
-      // A type made with `type`: look it up now, since it may be defined
-      // after the annotation was written. Types match by name: an Item fits
-      // `: Item`, but a Product with the same fields doesn't.
-      const made = env.lookup(type.name)?.value;
-      if (made?.kind !== "type") {
-        const types = env.allNames().filter((n) => env.lookup(n)?.value.kind === "type");
-        throw new TideError(
-          "E221",
-          `Unknown type '${type.name}'.`,
-          type.span,
-          didYouMean(type.name, [...BUILTIN_TYPES, ...types]) ??
-            `Make it with type, like: type ${type.name} { … }, above the line that uses it.`,
-        );
-      }
-      if (value.kind === "record" && value.type === made) return;
-    }
-    let hint = fallbackHint;
-    if (value.kind === "none") {
-      hint = `If it may be missing, add ? to its type: ${type.name}?`;
-    } else if (value.kind === "string" && type.name === "Int") {
-      hint = `To turn text into a whole number, use int: int(…)`;
-    } else if (type.name === "String") {
-      hint = 'To put a value inside text, use interpolation: "{…}"';
-    }
-    const expected = withArticle(type.name) + (type.optional ? " or none" : "");
-    throw new TideError("E210", `'${name}' should be ${expected}, but this is ${showValue(value)}.`, span, hint);
+  /** A copy of a value, ready to store in a place that may have a type. Stops with an error if it doesn't fit. */
+  private toStore(value: Value, type: ast.TypeAnnotation | null, asked: Asked, env: Environment): Value {
+    const copy = copyValue(value);
+    if (!type) return copy;
+    const made = typesFrom(env);
+    requireType(copy, type, made, asked);
+    return withHolds(copy, type, made);
   }
 
-  /** No truthiness: conditions must be real Bools. */
-  private requireBool(value: Value, node: ast.Expr, what: string): boolean {
-    if (value.kind === "bool") return value.value;
-    throw new TideError(
-      "E203",
-      `${what} must be true or false, but this is ${showValue(value)}.`,
-      node.span,
-      isCallable(value)
-        ? `To use the answer a function gives, call it with brackets: ${node.kind === "Name" ? node.name : "f"}()`
-        : 'Tide doesn\'t treat 0, "" or [] as false. Compare instead, like count > 0 or items.is_empty.',
-    );
-  }
-
-  /** Only `var`s can change. The message says why this name can't. */
-  private requireMutable(name: string, binding: Binding, span: Span): void {
-    const copyHint = `To change a copy, make one with a new name: var my_${name} = ${name}`;
-    switch (binding.kind) {
-      case "var":
-        return;
-      case "let":
-        throw new TideError(
-          "E204",
-          `'${name}' was made with let, so it can't change.`,
-          span,
-          `If it needs to change, make it with var: var ${name} = …`,
-        );
-      case "parameter":
-        if (name === "self") {
-          // A method gets a copy of the record, so changing it would vanish.
-          throw new TideError(
-            "E204",
-            "self can't change inside a method.",
-            span,
-            "To give back a changed copy, use with: self with { x: 5 }",
-          );
-        }
-        // Parameters behave like let. They're copies, so changing one could
-        // never change the caller's value; an error says so instead of
-        // letting the change silently vanish.
-        throw new TideError(
-          "E204",
-          `'${name}' is a parameter, so it can't change.`,
-          span,
-          `${copyHint}. To change the caller's value, return the new value instead.`,
-        );
-      case "loop variable":
-        throw new TideError("E204", `'${name}' is a loop variable, so it can't change.`, span, copyHint);
-      case "function":
-        throw new TideError(
-          "E204",
-          `'${name}' is a function, so it can't change.`,
-          span,
-          "Give the new value its own name.",
-        );
-      case "type":
-        throw new TideError(
-          "E204",
-          `'${name}' is a type, so it can't change.`,
-          span,
-          "Give the new value its own name.",
-        );
-    }
+  /** The same, for something put in a list or map, which may say what it holds. */
+  private toHold(value: Value, container: ListValue | MapValue, what: "item" | "value", span: Span): Value {
+    const copy = copyValue(value);
+    if (!container.holds) return copy;
+    const { type, made } = container.holds;
+    const held = type.of.at(-1)!;
+    requireType(copy, held, made, heldBy(type, what, span));
+    return withHolds(copy, held, made);
   }
 
   /**
@@ -1448,108 +1112,30 @@ export class Interpreter {
    * the variable it lives in and check that it was made with `var`.
    */
   private requireMutableRoot(expr: ast.Expr, env: Environment): void {
-    let root = expr;
-    while (root.kind === "Index" || root.kind === "Member") root = root.target;
-    if (root.kind !== "Name") return; // a temporary value; changing it affects nothing
-    this.requireMutable(root.name, this.lookupOrFail(root, env), root.span);
-  }
-
-  private requireList(value: Value, node: ast.Expr, action: string): ListValue {
-    if (value.kind === "list") return value;
-    throw new TideError(
-      "E206",
-      `Can only ${action} a List or a Map, but this is ${describeType(value)}.`,
-      node.span,
-      value.kind === "none" ? NONE_HINT : undefined,
-    );
-  }
-
-  /** The text a map stores this key under, or an error for a value that can't be a key. */
-  private mapKey(key: Value, node: ast.Expr): string {
-    const id = mapKeyId(key);
-    if (id !== null) return id;
-    throw new TideError(
-      "E206",
-      `A map key must be a String or an Int, but this is ${showValue(key)}.`,
-      node.span,
-      'For example: ages["Sam"] or squares[3]',
-    );
-  }
-
-  /**
-   * Turns a Tide position (1-based, negatives count from the end) into a
-   * JavaScript array index (0-based), or explains what's wrong.
-   */
-  private listPosition(list: ListValue, index: Value, node: ast.Expr): number {
-    if (index.kind !== "int") {
-      throw new TideError(
-        "E206",
-        `A list position must be a whole number (Int), but this is ${showValue(index)}.`,
-        node.span,
-      );
-    }
-    const n = index.value;
-    if (n === 0n) {
-      throw new TideError(
-        "E205",
-        "There is no item 0.",
-        node.span,
-        "Lists start at 1 in Tide: items[1] is the first item and items[-1] is the last.",
-      );
-    }
-    const length = BigInt(list.items.length);
-    const position = n > 0n ? n - 1n : length + n;
-    if (position < 0n || position >= length) {
-      const size = length === 1n ? "1 item" : `${length} items`;
-      throw new TideError(
-        "E205",
-        `There is no item ${n}: the list has ${size}.`,
-        node.span,
-        length === 0n ? "The list is empty." : `Use a position from 1 to ${length}, or -1 to -${length} from the end.`,
-      );
-    }
-    return Number(position);
+    const root = rootName(expr);
+    if (root) requireMutable(root.name, this.lookupOrFail(root, env).kind, root.span);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Properties and methods of each kind of value
-// ---------------------------------------------------------------------------
-
-// Maps, like BUILTINS, so names such as `constructor` are never found by accident.
-const PROPERTIES: Partial<Record<Value["kind"], Map<string, (v: any) => Value>>> = {
-  error: new Map<string, (v: ErrorValue) => Value>([["message", (v: ErrorValue) => str(v.message)]]),
-  map: new Map<string, (v: MapValue) => Value>([
-    ["length", (v: MapValue) => int(BigInt(v.entries.size))],
-    ["is_empty", (v: MapValue) => bool(v.entries.size === 0)],
-    // Copies, so changing the list can't reach into the map.
-    ["keys", (v: MapValue) => list([...v.entries.values()].map(({ key }) => key))],
-    ["values", (v: MapValue) => list([...v.entries.values()].map(({ value }) => copyValue(value)))],
-  ]),
-  list: new Map<string, (v: ListValue) => Value>([
-    ["length", (v: ListValue) => int(BigInt(v.items.length))],
-    ["is_empty", (v: ListValue) => bool(v.items.length === 0)],
-  ]),
-  string: new Map<string, (v: { value: string }) => Value>([
-    ["length", (v: { value: string }) => int(BigInt(stringLength(v.value)))],
-    ["is_empty", (v: { value: string }) => bool(v.value.length === 0)],
-  ]),
-};
-
-const METHODS: Partial<Record<Value["kind"], string[]>> = {
-  list: ["add"],
-  map: ["has", "remove"],
-};
-
-/** What to suggest when a name already exists in a block, by how it was made. */
-const REDECLARE_HINTS: Record<BindingKind, (name: string) => string> = {
-  let: (name) => `To change it, make it with var and then write ${name} = …`,
-  var: (name) => `To change it, leave out var: ${name} = …`,
-  parameter: (name) => `It's a parameter. Give the new one its own name, like: var my_${name} = ${name}`,
-  "loop variable": (name) => `It's the loop variable. Give the new one its own name, like: var my_${name} = ${name}`,
-  function: () => "It's a function. Give one of them a different name.",
-  type: () => "It's a type. Give one of them a different name.",
-};
+/**
+ * Turns a Tide position (1-based, negatives count from the end) into a
+ * JavaScript array index (0-based), or explains what's wrong.
+ */
+function listPosition(list: ListValue, index: Value, node: ast.Expr): number {
+  const n = requirePosition(index, node);
+  const length = BigInt(list.items.length);
+  const position = n > 0n ? n - 1n : length + n;
+  if (position < 0n || position >= length) {
+    const size = length === 1n ? "1 item" : `${length} items`;
+    throw new TideError(
+      "E205",
+      `There is no item ${n}: the list has ${size}.`,
+      node.span,
+      length === 0n ? "The list is empty." : `Use a position from 1 to ${length}, or -1 to -${length} from the end.`,
+    );
+  }
+  return Number(position);
+}
 
 /** Adds a call to the ones an error shows it came through (see formatCalls in src/errors.ts). */
 function noteCall(error: unknown, { who, span }: CallSite): void {
@@ -1599,15 +1185,10 @@ function isWrittenValue(expr: ast.Expr): boolean {
   return ["Int", "Decimal", "Bool", "None"].includes(expr.kind);
 }
 
-/** How a function is called (or a record made), for hints: `resize(img, width: Int = …)`. */
-function signature(name: string, params: ast.Param[]): string {
-  const shown = params.map(
-    (p) =>
-      p.name + (p.type ? `: ${p.type.name}${p.type.optional ? "?" : ""}` : "") + (p.default === null ? "" : " = …"),
-  );
-  return `${name}(${shown.join(", ")})`;
-}
-
-function capitalize(text: string): string {
-  return text[0].toUpperCase() + text.slice(1);
+/** The types made with `type` that can be seen from `env`. */
+function typesFrom(env: Environment): MadeTypes {
+  return {
+    find: (name) => env.lookup(name)?.value,
+    names: () => env.allNames().filter((n) => env.lookup(n)?.value.kind === "type"),
+  };
 }

@@ -324,13 +324,13 @@ class Parser {
   }
 
   /**
-   * If a function definition starts here (`name(…) =` or `name(…) {`),
-   * returns the `=` or `{` after its `)`, without moving.
+   * If a function definition starts here (`name(…) =`, `name(…) {` or
+   * `name(…): Type`), returns the `=`, `{` or `:` after its `)`, without moving.
    */
   private definitionFollows(): Token | null {
     if (!this.check("name") || !this.isOpAt(this.pos + 1, "(")) return null;
     const after = this.tokenAfterParens(this.pos + 1);
-    return isOpToken(after, "=", "{") ? after : null;
+    return isOpToken(after, "=", "{", ":") ? after : null;
   }
 
   /** `add(a, b) = a + b` or `greet(name) { … }`. */
@@ -348,14 +348,25 @@ class Parser {
           ` To define a function, list names: ${shape}`,
       );
     });
+    // SPEC-GAP: return-types — the spec says return types arrive with the
+    // type checker but doesn't show one. `add(a: Int, b: Int): Int = a + b`
+    // puts it after the brackets, written like every other type.
+    const returns = this.checkOp(":") ? this.parseType() : null;
     let body: ast.Block;
-    if (usesBlock) {
+    if (this.checkOp("=")) {
+      this.advance();
+      body = this.expressionBody();
+    } else if (this.checkOp("{")) {
       body = this.parseBlock("function");
     } else {
-      this.advance(); // the =
-      body = this.expressionBody();
+      throw this.error(
+        "E112",
+        this.current(),
+        `Expected = or { after the type ${name.text} gives back.`,
+        `For example: ${name.text}(…): Int = … or ${name.text}(…): Int { … }`,
+      );
     }
-    return { kind: "Function", name: name.text, params, body, span: join(spanOf(name), body.span) };
+    return { kind: "Function", name: name.text, params, returns, body, span: join(spanOf(name), body.span) };
   }
 
   /**
@@ -498,18 +509,23 @@ class Parser {
     return params;
   }
 
-  /**
-   * A type after a `:`, like the `Int` in `let count: Int = 0`. A name
-   * starting with a capital might be a type made with `type`, which may be
-   * defined later (or on an earlier REPL line), so it's checked when the
-   * program runs. Other names are caught here, with a hint when they're
-   * another language's word for a Tide type (`int`, `string`).
-   */
+  /** A type after a `:`, like the `Int` in `let count: Int = 0`. */
   private parseType(): ast.TypeAnnotation {
     this.advance(); // the :
+    return this.nested(() => this.parseTypeName("Expected a type after the colon."));
+  }
+
+  /**
+   * `Int`, `Item?` or `List[Int]`. A name starting with a capital might be a
+   * type made with `type`, which may be defined later (or on an earlier
+   * REPL line), so it's checked after parsing. Other names are caught here,
+   * with a hint when they're another language's word for a Tide type
+   * (`int`, `string`).
+   */
+  private parseTypeName(expected: string): ast.TypeAnnotation {
     const token = this.current();
     const known = `Types you can use: ${TYPE_NAMES.join(", ")}, or one made with type.`;
-    if (token.kind !== "name") throw this.error("E109", token, "Expected a type after the colon.", known);
+    if (token.kind !== "name") throw this.error("E109", token, expected, known);
     this.advance();
     const other = OTHER_TYPE_WORDS.get(token.text.toLowerCase());
     if (other && other !== token.text) {
@@ -519,22 +535,56 @@ class Parser {
       throw this.error("E116", token, `Unknown type '${token.text}'.`, didYouMean(token.text, TYPE_NAMES) ?? known);
     }
     const name = token.text;
+    let end = spanOf(token);
+    const of: ast.TypeAnnotation[] = [];
+    if (this.checkOp("[")) {
+      end = this.nested(() => this.parseHeldTypes(token, of));
+    }
     // `Int?` means "an Int, or none": the value may be missing.
     let optional = false;
-    let end = spanOf(token);
     if (this.checkOp("?")) {
       end = spanOf(this.advance());
       optional = true;
     }
-    if (this.checkOp("[")) {
+    return { name, of, optional, span: join(spanOf(token), end) };
+  }
+
+  /**
+   * The `[Int]` in `List[Int]`, or the `[String, Int]` in `Map[String, Int]`.
+   * Adds the types to `of` and gives the span of the `]`.
+   *
+   * SPEC-GAP: item-types — the spec names `List[Int]` but no form for maps.
+   * `Map[String, Int]` gives the key's type, then the value's. They're
+   * optional, like every type: a plain `List` holds anything.
+   */
+  private parseHeldTypes(owner: Token, of: ast.TypeAnnotation[]): Span {
+    const example = owner.text === "Map" ? "Map[String, Int]" : "List[Int]";
+    if (owner.text !== "List" && owner.text !== "Map") {
       throw this.error(
-        "E117",
+        "E109",
         this.current(),
-        "Types for the items in a list aren't supported yet.",
-        `Write just ${name} for now.`,
+        `${owner.text} doesn't take types in [ ].`,
+        "Only a List and a Map say what they hold, like List[Int] or Map[String, Int].",
       );
     }
-    return { name, optional, span: join(spanOf(token), end) };
+    this.advance(); // the [
+    of.push(this.parseTypeName(`Expected the type of what the ${owner.text} holds.`));
+    if (owner.text === "Map") {
+      if (!this.checkOp(",")) {
+        throw this.error(
+          "E109",
+          this.current(),
+          "A Map's type needs two types: the keys', then the values'.",
+          `For example: ${example}`,
+        );
+      }
+      this.advance();
+      of.push(this.parseTypeName("Expected the type of the Map's values."));
+    }
+    if (!this.checkOp("]")) {
+      throw this.error("E109", this.current(), "Expected ] at the end of this type.", `For example: ${example}`);
+    }
+    return spanOf(this.advance());
   }
 
   private parseReturn(): ast.ReturnStmt {

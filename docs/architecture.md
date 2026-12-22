@@ -5,8 +5,8 @@ This describes the code as it is **now**. The language itself is defined in `tid
 ## The pipeline
 
 ```
-source text ──► lexer ──► tokens ──► parser ──► syntax tree ──► interpreter ──► output (via Host)
-             src/lexer.ts         src/parser.ts   src/ast.ts   src/interpreter.ts
+source text ──► lexer ──► tokens ──► parser ──► syntax tree ──► checker ──► interpreter ──► output (via Host)
+             src/lexer.ts         src/parser.ts   src/ast.ts   src/checker.ts   src/interpreter.ts
 ```
 
 `run()` in `src/index.ts` does all of it in one call and turns any `TideError` into a friendly message.
@@ -22,8 +22,10 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/lexer.ts` | Text → tokens. Handles string interpolation, the newline/continuation rule, comments, and friendly errors for `&&`, `!`, `'`, `;` |
 | `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
-| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, properties (`.length`, `.is_empty`) and methods (`.add`). Calls built-ins with each value in its parameter's place |
-| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `json`, `wait`, `fetch`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`), with shared checks for their values |
+| `src/checker.ts` | The type checker: walks the tree with *possible* values ("some Int") instead of real ones, and reports what can't work. `run()` calls it before the interpreter; `tide check` shows all it finds |
+| `src/rules.ts` | What each operation needs and the error when it gets something else, once, for both the checker and the interpreter |
+| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, and methods. Calls built-ins with each value in its parameter's place |
+| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `json`, `wait`, `fetch`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`), each split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
 | `src/json.ts` | JSON text → Tide values, for `json(text)`. Its own small parser, because JavaScript's would turn exact numbers into floats |
 | `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
@@ -39,7 +41,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
 | `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
-| `cli/main.ts` | The `tide` command's logic: `run`, `test`, `fmt`, `explain`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
+| `cli/main.ts` | The `tide` command's logic: `run`, `test`, `check`, `fmt`, `explain`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
 | `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
 
@@ -54,6 +56,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/lexer.test.ts` | Tokens, newline continuation, strings and interpolation, lexer errors; lexes every example |
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
 | `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
+| `tests/checker.test.ts` | What the type checker finds, and when it must stay quiet. The bigger test for false alarms is `runToText` (`tests/run.ts`): every program the tests run is checked too, and one that runs fine must have no mistakes or warnings |
 | `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
 | `tests/explain.test.ts` | `tide explain` for code: the words for each kind of expression and statement, the spec's example, and every line of every example |
 | `tests/format.test.ts` | `tide fmt`: spacing, lines and comments, and that every example means the same when tidied and is already tidy |
@@ -81,6 +84,10 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 ## Key design choices
 
+**The checker is an interpreter of possibilities.** An expression's type is a list of values it could be, one per kind, with stand-ins (`SOME` in `src/values.ts`) for "an Int, value unknown". The checker tries the interpreter's own rules (`src/rules.ts`, `src/operators.ts`, a built-in's `check`) on each, and reports a mistake only when all of them fail. So the two can't disagree, and a new rule goes in one place. A `var` can hold different kinds over time, and what a function gives back can depend on functions after it, so the program is checked in rounds until nothing new turns up (`Learned`). What lists, maps and tasks hold is kept beside their stand-ins (`INSIDE`), as possibilities again, and so are the few values something can be when all are written in the code (`WRITTEN`); for a `var` that's everything the program ever puts in it.
+
+**The checker never blocks a working program.** Each finding is "stops" (on a line that's sure to run, so the program would fail anyway), "mistake" (its line may never run) or "warning" (only a `none`, or a value a `match` has no case for, would fail). `run()` acts on the first kind only; `tide check` shows all three.
+
 **The core has no I/O.** `src/` never imports Node or browser APIs (a test enforces it). Output and input go through `Host`, so the same core runs in the terminal (`hosts/node.ts`) and in Tidepool (`hosts/browser.ts`).
 
 **The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()`, `wait`, `fetch`, a task's `.result`) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
@@ -105,7 +112,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **Calls bind values by name.** A `CallExpr` has `args` (in order) and `named` (`width: 800`). `callFunction` matches both to the parameters, fills the gaps from defaults (worked out in the call's own scope, so they can use earlier parameters), then checks type annotations. Built-ins and methods list their parameter names (`Builtin.params` in `src/builtins.ts`); `byPosition` puts each value given by name in its parameter's place, and each built-in checks its own values so its errors can underline the exact value that's wrong.
 
-**Type annotations are checked while running.** The parser only accepts the six type names; `requireType` checks a value when a `let`/`var` is made, when a typed `var` changes (the annotation is kept on its `Binding`), and when a parameter is bound. The v0.3 type checker will read the same annotations before running.
+**Type annotations are checked while running too.** The checker can't always tell, so `requireType` checks each value when it arrives: when a `let`/`var` is made, when a typed `var` changes (the annotation is kept on its `Binding`), when a parameter or field is filled, and when a function with a return type gives a value back. A list or map stored under a type like `List[Int]` carries it (`holds` in `src/values.ts`), so `.add` and `[…] =` can check what's put in. `copyValue` drops it, because the type belongs to the variable and not the value; a record's fields keep theirs.
 
 **Limits keep JavaScript's stack safe.** The lexer and parser call themselves once per level of nesting, and running a tree recurses once per level of depth, so `MAX_NESTING` (200, in `src/lexer.ts`) caps nesting and operators in a row with a friendly error. A `RangeError` while running (stack, BigInt or string size) becomes a `TideError` at the statement that hit it (`tooBigError`).
 

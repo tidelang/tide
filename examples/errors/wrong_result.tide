@@ -1,0 +1,5 @@
+# The mistake is inside a function, so the program starts, and stops when
+# the function gives back the wrong thing.
+double(n: Int): Int = "{n * 2}"
+print("Doubling…")
+print(double(4))

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Interpreter, formatTestResults, repr, run, runTests } from "../src/index.js";
 import { MAX_CALL_DEPTH, tooBigError } from "../src/interpreter.js";
 import { parseSource } from "../src/parser.js";
-import { MemoryHost, runToText } from "./run.js";
+import { MemoryHost, NEVER_REACHED, runToText } from "./run.js";
 
 async function output(source: string): Promise<string> {
   return runToText(source, "test.tide");
@@ -50,7 +50,7 @@ describe("interpreter", () => {
 
   it("short-circuits and / or", async () => {
     expect(await output("let xs = [1]\nprint(xs.length > 5 and xs[9] == 1)")).toBe("false\n");
-    expect(await output("print(true or 1)")).toBe("true\n");
+    expect(await output(`print(true or 1) ${NEVER_REACHED}`)).toBe("true\n");
     expect(await output("print(false or 1)")).toContain("must be true or false");
   });
 
@@ -408,7 +408,88 @@ describe("named arguments and default values", () => {
   });
 });
 
+it("uses a method as a step of a pipeline", async () => {
+  expect(await output('var xs = [1]\n2 then xs.add()\nprint(xs)\nlet m = ["a": 1]\nprint("a" then m.has())')).toBe(
+    "[1, 2]\ntrue\n",
+  );
+  const wrong = await output("let m = [:]\n1.5 then m.has()");
+  expect(wrong).toContain("A map key must be a String or an Int");
+  expect(wrong).toContain("  2 | 1.5 then m.has()\n    | ^^^");
+});
+
 describe("type annotations", () => {
+  it("checks what's in a list or map with item types", async () => {
+    expect(await output('let xs: List[Int] = [1, "2"]')).toContain(
+      "'xs' should be a List[Int], but item 2 is a String (\"2\").",
+    );
+    expect(await output("let xs: List[List[Int]] = [[1], [2, true]]")).toContain(
+      "'xs' should be a List[List[Int]], but item 2 of item 2 is a Bool (true).",
+    );
+    expect(await output("let m: Map[String, Int] = [1: 1]")).toContain("but a key is an Int (1).");
+    expect(await output('let m: Map[String, Int] = ["a": "b"]')).toContain(
+      '\'m\' should be a Map[String, Int], but the value for "a" is a String ("b").',
+    );
+    const missing = await output("let xs: List[Int]? = [none]");
+    expect(missing).toContain("'xs' should be a List[Int] or none, but item 1 is none.");
+    expect(missing).toContain("Hint: If it may be missing, add ? to its type: Int?");
+    expect(await output("let xs: List[Int] = 5")).toContain("'xs' should be a List[Int], but this is an Int (5).");
+    expect(await output("f(xs: List[Int], m: Map[String, Int?]) = 1\nf()")).toContain(
+      "It needs: f(xs: List[Int], m: Map[String, Int?])",
+    );
+    expect(await output("let xs: List[Decimal?]? = [1, 2.5, none]\nlet ys: List[Int]? = none\nprint(xs)")).toBe(
+      "[1, 2.5, none]\n",
+    );
+  });
+
+  it("finds a misspelled item type, even for an empty list", async () => {
+    expect(await output("type Item { name }\nlet xs: List[Itme] = []")).toContain("Unknown type 'Itme'.");
+    expect(await output("let xs: List[List[Itme]] = []")).toContain("Unknown type 'Itme'.");
+    expect(await output("type Item { name }\nlet xs: List[Item] = [Item(1)]\nprint(xs.length)")).toBe("1\n");
+  });
+
+  it("checks everything put in a list or map that says what it holds", async () => {
+    const list = "var xs: List[Int] = [1]\n";
+    expect(await output(`${list}xs.add("a")`)).toContain("Each item in this List[Int] should be an Int");
+    expect(await output(`${list}xs[1] = "a"`)).toContain("Each item in this List[Int] should be an Int");
+    expect(await output(`${list}xs.add(2)\nxs[1] = 5\nprint(xs)`)).toBe("[5, 2]\n");
+    const map = 'var m: Map[String, Int] = ["a": 1]\n';
+    expect(await output(`${map}m["b"] = "c"`)).toContain("Each value in this Map[String, Int] should be an Int");
+    expect(await output(`${map}m[2] = 2`)).toContain("Each key in this Map[String, Int] should be a String");
+    expect(await output(`${map}m["b"] = 2\nprint(m)`)).toBe('["a": 1, "b": 2]\n');
+    // Lists inside them, whether they were there from the start or put in later.
+    const grid = "var g: List[List[Int]] = [[1]]\ng.add([2])\n";
+    expect(await output(`${grid}g[1].add("a")`)).toContain("Each item in this List[Int]");
+    expect(await output(`${grid}g[2].add("a")`)).toContain("Each item in this List[Int]");
+    expect(await output('var m: Map[String, List[Int]] = ["a": [1]]\nm["a"].add("b")')).toContain("Each item in this");
+    // After the var is changed as a whole, too.
+    expect(await output(`${list}xs = [2]\nxs.add("a")`)).toContain("Each item in this List[Int]");
+  });
+
+  it("keeps a field's item type with its record, and a variable's with the variable", async () => {
+    const type = "type Cart { items: List[Int] = [] }\nvar cart = Cart()\n";
+    expect(await output(`${type}cart.items.add("a")`)).toContain("Each item in this List[Int]");
+    expect(await output(`${type}var other = cart\nother.items.add("a")`)).toContain("Each item in this List[Int]");
+    expect(await output(`${type}cart.items = [1]\ncart.items.add("a")`)).toContain("Each item in this List[Int]");
+    expect(await output(`${type}var c = cart with { items: [1] }\nc.items.add("a")`)).toContain("Each item in this");
+    // A copy in a var without a type may hold anything.
+    expect(await output('let xs: List[Int] = [1]\nvar ys = xs\nys.add("a")\nprint(ys)')).toBe('[1, "a"]\n');
+  });
+
+  it("checks what a function gives back", async () => {
+    const last = await output('f(): Int = "a"\nf()');
+    expect(last).toContain("'f' should give an Int, but this is a String (\"a\").");
+    expect(last).toContain('  1 | f(): Int = "a"\n    |            ^^^');
+    expect(last).toContain("'f' was called from line 2.");
+    const early = await output('f(): Int {\n  if true { return "a" }\n  1\n}\nf()');
+    expect(early).toContain('  2 |   if true { return "a" }\n    |             ^^^^^^^^^^');
+    expect(await output("f(): Int { }\nf()")).toContain("'f' should give an Int, but this is none.");
+    expect(await output("f(): List[Int] = [1, true]\nf()")).toContain(
+      "'f' should give a List[Int], but item 2 is a Bool",
+    );
+    expect(await output("type T {\n  x\n  m(): Int = self.x\n}\nT(true).m()")).toContain("'m' should give an Int");
+    expect(await output("f(): Int? = none\ng(): List[Int] = [1]\nprint(f())\nprint(g())")).toBe("none\n[1]\n");
+  });
+
   it("accepts values of the right type", async () => {
     const source = [
       "let a: Int = 1",
@@ -1322,7 +1403,7 @@ describe("the calls that led to an error", () => {
   });
 
   it("shows them under a failing test", async () => {
-    const text = await runToText('a() = 1 / 0\ntest "t" { a() }', "test.tide", [], true);
+    const text = await runToText('a(n) = 1 / n\ntest "t" { a(0) }', "test.tide", [], true);
     expect(text).toContain("\n   'a' was called from line 2.\n");
   });
 });

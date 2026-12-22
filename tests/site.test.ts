@@ -107,7 +107,7 @@ describe("the docs site's Tide code", () => {
         const result = await run(snippet.code, { host: new MemoryHost(snippet.answers), fileName: "main.tide" });
         expect(result.ok ? "" : result.message, "a block with no Output block must run without an error").toBe("");
       } else {
-        const printed = await runToText(snippet.code, "main.tide", snippet.answers, snippet.test);
+        const printed = await runToText(snippet.code, "main.tide", snippet.answers, snippet.test, true);
         expect(printed).toBe(snippet.output + "\n");
       }
     });

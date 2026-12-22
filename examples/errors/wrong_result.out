@@ -1,0 +1,11 @@
+Doubling…
+Error E210 on line 3, column 23 in wrong_result.tide
+'double' should give an Int, but this is a String ("8").
+
+  3 | double(n: Int): Int = "{n * 2}"
+    |                       ^^^^^^^^^
+
+'double' was called from line 5.
+
+Hint: To turn text into a whole number, use int: int(…)
+More: tide explain E210

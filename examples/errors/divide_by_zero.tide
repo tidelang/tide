@@ -1,4 +1,4 @@
 print("Before the error")
-let zero = 0
-print(10 / zero)
+let scores = []
+print(10 / scores.length)
 print("Never printed")

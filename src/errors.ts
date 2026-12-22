@@ -96,10 +96,10 @@ export class TideFailure extends TideError {
   }
 }
 
-/** Builds the full, human-friendly message for an error. */
-export function formatError(error: TideError, source: string, fileName?: string): string {
+/** Builds the full, human-friendly message for an error, or for a warning from the checker (its `label`). */
+export function formatError(error: TideError, source: string, fileName?: string, label = "Error"): string {
   const { line, column, length } = error.span;
-  const where = `Error ${error.code} on line ${line}, column ${column}` + (fileName ? ` in ${fileName}` : "");
+  const where = `${label} ${error.code} on line ${line}, column ${column}` + (fileName ? ` in ${fileName}` : "");
   const lines = [where, error.message];
 
   const sourceLine = source.split(/\r?\n/)[line - 1];

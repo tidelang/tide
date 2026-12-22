@@ -1,0 +1,8 @@
+Error E202 on line 6, column 17 in checked_first.tide
+Can't add a String and an Int.
+
+  6 | print("Total: " + total)
+    |                 ^
+
+Hint: Tide never converts types for you. To put a value inside text, use interpolation: "Total: {total}"
+More: tide explain E202

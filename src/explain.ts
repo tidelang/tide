@@ -341,10 +341,11 @@ class Explainer {
     return [...sentences, "All the rounds run at the same time.", ...this.english.takeNotes()];
   }
 
-  private definition({ name, params, body }: ast.FunctionStmt): string[] {
+  private definition({ name, params, returns, body }: ast.FunctionStmt): string[] {
     const { english } = this;
     const takes = params.length > 0 ? this.params(params) : "no values";
-    const defines = `Defines a function named ${name} that takes ${takes}.`;
+    const gives = returns ? ` and gives back ${typeName(returns)}` : "";
+    const defines = `Defines a function named ${name} that takes ${takes}${gives}.`;
     const only = onlyExpression(body);
     if (this.isLong(body) || !only) return [defines, ...english.takeNotes(), "Its code runs each time it's called."];
 
@@ -465,8 +466,16 @@ class Explainer {
   }
 }
 
-function typeName({ name, optional }: ast.TypeAnnotation): string {
-  return withArticle(name) + (optional ? " or none" : "");
+/** "an Int", "a List of Ints", "a Map of Strings to Ints", "a String or none" */
+function typeName({ name, of, optional }: ast.TypeAnnotation): string {
+  const held = of.length > 0 ? ` of ${of.map(typeNames).join(" to ")}` : "";
+  return withArticle(name) + held + (optional ? " or none" : "");
+}
+
+/** Several of a type: "Ints", "Lists of Ints", "Strings (or none)" */
+function typeNames({ name, of, optional }: ast.TypeAnnotation): string {
+  const held = of.length > 0 ? ` of ${of.map(typeNames).join(" to ")}` : "";
+  return `${name}s${held}${optional ? " (or none)" : ""}`;
 }
 
 function capital(text: string): string {

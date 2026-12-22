@@ -1,6 +1,6 @@
 ---
 title: Types
-description: Optional type annotations, checked while your program runs.
+description: Optional type annotations, checked before and while your program runs.
 sidebar:
   order: 12
 ---
@@ -37,6 +37,19 @@ print(total_price(5, 2))
 
 A `Decimal` accepts a whole number too, since the two mix freely in math. Arrows can have types as well: `(word: String) => "{word}!"`.
 
+## Types for lists and results
+
+`List[Int]` is a list that holds only Ints, and a type after a function's brackets says what it gives back:
+
+```tide
+best(scores: List[Int]): Int = sort(scores)[-1]
+print(best([80, 95, 70]))
+```
+
+```text title="Output"
+95
+```
+
 ## When a type doesn't match
 
 ```tide
@@ -55,4 +68,4 @@ Hint: To turn text into a whole number, use int: int(…)
 More: tide explain E210
 ```
 
-Today, types are checked as the program runs. A later version of Tide will check them before it runs, using the same syntax, so nothing you write now will need to change.
+Tide found this before running anything: it looks for mistakes like this one in the whole program first. `tide check` shows them all at once (see [Checking before running](../../reference/checking/)).

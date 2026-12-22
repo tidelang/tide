@@ -37,11 +37,11 @@ export interface Piece {
 const VALUE_WORDS = new Set(["true", "false", "none"]);
 
 /**
- * A name is a function definition when its parameters and then `=` or `{`
- * follow on the same line: `add(a, b) = …` or `greet(name) {`. The `=` must
- * not be part of `==` or `=>`. This is the same rule as the TextMate grammar.
+ * A name is a function definition when its parameters and then `=`, `{` or
+ * a type follow on the same line: `add(a, b) = …`, `greet(name) {` or
+ * `add(a, b): Int = …`. The `=` must not be part of `==` or `=>`. This is the same rule as the TextMate grammar.
  */
-const DEFINITION_AFTER_NAME = /\([^()\n]*\)[ \t]*(?:=(?![=>])|\{)/y;
+const DEFINITION_AFTER_NAME = /\([^()\n]*\)[ \t]*(?:=(?![=>])|\{|:)/y;
 
 export function highlight(source: string): Piece[] {
   const highlighter = new Highlighter(source);

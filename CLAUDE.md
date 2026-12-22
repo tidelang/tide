@@ -1,6 +1,6 @@
 # Tide
 
-Tide is a small, friendly programming language for learning to code and writing everyday scripts. Tagline: "Code that flows." This repo is its TypeScript implementation: a lexer, parser and tree-walking interpreter shared by a CLI (`tide`) and a browser playground (Tidepool, on the docs site). It also holds the docs site in `site/`, a separate private package (see `docs/site.md`).
+Tide is a small, friendly programming language for learning to code and writing everyday scripts. Tagline: "Code that flows." This repo is its TypeScript implementation: a lexer, parser, type checker and tree-walking interpreter shared by a CLI (`tide`) and a browser playground (Tidepool, on the docs site). It also holds the docs site in `site/`, a separate private package (see `docs/site.md`).
 
 ## Source of truth
 
@@ -19,6 +19,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 - Every `TideError` takes a code from `src/explanations.ts`: reuse the code for that kind of mistake, or add a new one with its story and examples. Codes are permanent: never renumber or reuse one.
 - Throw a `TideFailure` for an expected failure a correct program can meet (bad text given to `int`, input that ended) and a plain `TideError` for a bug: `else err` catches only failures.
 - Never look up a Tide name in a plain object (`table[name]`, `name in table`): objects also answer to `constructor`, `toString` and `__proto__`. Use a `Map` (see `BUILTINS`).
+- What an operation needs, and its error, go in `src/rules.ts` (or a built-in's `check`), so the checker and the interpreter share them. The checker must never report something that could work, and only a mistake on a line that's sure to run (`maybe()` in `src/checker.ts` marks what isn't) may stop a program: `runToText` in the tests fails on a false alarm. If a test needs a mistake on a line that never runs, add `NEVER_REACHED`.
 - A new line ends a statement, except when the line ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.`.
 
 ## Architecture
@@ -91,6 +92,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/commits.md`: the commit message format (Conventional Commits).
 - `docs/releasing.md`: publishing a version to npm (the owner does this by hand).
 - `docs/security.md`: the security guardrails and the owner's settings checklist.
+- `docs/agents.md`: the plan for packaging Tide for AI agents (not built yet).
 - `docs/vscode.md`: the VS Code extension in `vscode/`: trying it, installing it locally, what publishing needs.
 - `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
 - `CHANGELOG.md`: what changed, newest first.
@@ -103,6 +105,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | --- | --- |
 | Add, remove or change a language feature, built-in or CLI command | `docs/status.md` (tables and "Suggested next steps"), `CHANGELOG.md` under **Unreleased**, `README.md` if user-facing usage changed, and the docs site's reference and tour pages (`docs/site.md`) |
 | Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer), then copy it to `vscode/syntaxes/` |
+| Add a built-in, or a kind of expression or statement | What the checker knows about it: a built-in's `check` and `gives`, or a case in `src/checker.ts`; a test in `tests/checker.test.ts` |
 | Add a built-in, or a kind of expression or statement | Its English in `src/english.ts` or `src/explain.ts`, and a case in `tests/explain.test.ts` |
 | Add or change syntax (a keyword, operator, bracket or block) | `src/format.ts` if `tide fmt` needs a rule for it, a messy → tidy case in `tests/format.test.ts`, and the site's `reference/formatting.md` if the style gained a rule |
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
