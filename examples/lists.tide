@@ -2,8 +2,8 @@
 
 let fruits = ["apple", "banana", "cherry",]
 
-print(fruits[1])        # the first item
-print(fruits[-1])       # the last item
+print(fruits[1])  # the first item
+print(fruits[-1]) # the last item
 print(fruits[2])
 print(fruits.length)
 print(fruits.is_empty)

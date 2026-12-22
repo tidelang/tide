@@ -2,7 +2,7 @@
 // they're fast and coverage can see them. The last group runs the real
 // command as a separate process, to check exit codes and the entry point.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
   const err: string[] = [];
   const prompts: string[] = [];
   const lines = [...(options.lines ?? [])];
+  const written = new Map<string, string>();
   let closed = 0;
   const nextLine = async (prompt: string) => {
     prompts.push(prompt);
@@ -30,6 +31,10 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       if (content === undefined) throw new Error(`ENOENT: ${path}`);
       return content;
     },
+    writeFile: async (path, text) => {
+      if (path.startsWith("locked")) throw new Error(`EACCES: ${path}`);
+      written.set(path, text);
+    },
     createHost: () => ({
       print: (text) => out.push(text),
       input: nextLine,
@@ -40,8 +45,62 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       close: () => closed++,
     }),
   };
-  return { io, out, err, prompts, closedCount: () => closed };
+  return { io, out, err, prompts, written, closedCount: () => closed };
 }
+
+describe("tide fmt", () => {
+  it("rewrites a file in Tide's style", async () => {
+    const { io, out, err, written } = fakeIO({ files: { "a.tide": "print( 1+2 )" } });
+    expect(await main(["fmt", "a.tide"], io)).toBe(0);
+    expect(written).toEqual(new Map([["a.tide", "print(1 + 2)\n"]]));
+    expect(out).toEqual(["Tidied a.tide."]);
+    expect(err).toEqual([]);
+  });
+
+  it("doesn't touch a file that's already tidy", async () => {
+    const { io, out, written } = fakeIO({ files: { "a.tide": "print(1)\n" } });
+    expect(await main(["fmt", "a.tide"], io)).toBe(0);
+    expect(out).toEqual(["a.tide is already tidy."]);
+    expect(written.size).toBe(0);
+  });
+
+  it("shows a mistake, leaves that file alone and still tidies the others", async () => {
+    const { io, err, written } = fakeIO({ files: { "bad.tide": "let = 5", "good.tide": "print( 1 )" } });
+    expect(await main(["fmt", "bad.tide", "good.tide"], io)).toBe(1);
+    expect(err.join("\n")).toMatch(/^Error E\d+ on line 1, column 5 in bad\.tide/);
+    expect([...written.keys()]).toEqual(["good.tide"]);
+  });
+
+  it("leaves a file alone when it isn't UTF-8 text", async () => {
+    const { io, err, written } = fakeIO({ files: { "a.tide": 'print( "caf\uFFFD" )' } });
+    expect(await main(["fmt", "a.tide"], io)).toBe(1);
+    expect(err.join("\n")).toContain("Save it as UTF-8 text");
+    expect(written.size).toBe(0);
+  });
+
+  it("says when there's no file name, no such file, or it can't be saved", async () => {
+    const files = { "locked.tide": "print( 1 )" };
+    for (const [args, message] of [
+      [["fmt"], "Which file should Tide tidy?\nFor example: tide fmt cart.tide"],
+      [["fmt", "nope.tide"], "Can't open the file 'nope.tide'. Check the name and that the file exists."],
+      [["fmt", "locked.tide"], "Can't save the file 'locked.tide'. Check that you're allowed to change it."],
+    ] as const) {
+      const { io, err } = fakeIO({ files });
+      expect(await main([...args], io)).toBe(1);
+      expect(err).toEqual([message]);
+    }
+  });
+
+  it("reports a bug in Tide as one, rather than as a mistake in the file", async () => {
+    const { io, err } = fakeIO({ files: { "a.tide": "print(1)" } });
+    const broken = vi.spyOn(String.prototype, "split").mockImplementationOnce(() => {
+      throw new Error("broken");
+    });
+    expect(await main(["fmt", "a.tide"], io)).toBe(2);
+    broken.mockRestore();
+    expect(err[0]).toContain("this is a bug in Tide");
+  });
+});
 
 describe("tide command (in-process)", () => {
   it("shows help with no arguments, --help, -h or help", async () => {
@@ -274,6 +333,15 @@ describe("tide command (in-process)", () => {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "tide-cli-test-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+it("tide fmt saves the real file", async () => {
+  const path = join(scratch, "messy.tide");
+  writeFileSync(path, 'print( "café 🌊" )');
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  expect(await main(["fmt", path])).toBe(0);
+  log.mockRestore();
+  expect(readFileSync(path, "utf8")).toBe('print("café 🌊")\n');
+});
 
 /** Runs `tide <args>` from source, the way `npm run dev` does. */
 function tide(args: string[], stdin = "") {

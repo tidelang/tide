@@ -43,6 +43,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 - `npm run inspect -- tokens "<code>"` / `npm run inspect -- ast "<code>"` shows what the lexer / parser produce (code or a `.tide` path)
 - `npm run dev -- run examples/hello.tide` runs from source without building
 - `npm run examples:update` rewrites every `examples/**/*.out` from current output; review the diff before trusting it
+- `npm run dev -- fmt examples/<name>.tide` tidies an example. Tests require it for all of them except `errors/` and the spec's tour
 - `npm link` then `tide run examples/hello.tide` runs Tide from anywhere
 - `npm run site:dev` / `site:build` / `site:preview` run the docs site from the root, after installing it once with `cd site && npm ci`. Its Tide code blocks are tested by `npm test`
 - Debugging: `.vscode/launch.json` runs the CLI or vitest from source via `node --import tsx`, so breakpoints in `src/*.ts` work without a build. Keep it working when changing the CLI's arguments or the test setup.
@@ -66,6 +67,7 @@ A code change is done only when one full pass of this loop finds nothing to fix.
 3. **Review** every changed and new file (`git status`, `git diff`, untracked files) against this checklist:
    - It matches the spec, and every new `SPEC-GAP` has a row in `docs/decisions.md`.
    - New behavior has an example with a hand-checked `.out`. Every new code path has a test that would *fail if the code broke*, not just one that runs it.
+   - `tide fmt` handles any new syntax (see "Check `tide fmt`" in the `add-feature` skill).
    - Errors are `TideError`s with a span, a friendly message and a hint where one helps.
    - `src/` has no Node or browser imports and no JS `number` for Tide values; stored values go through `copyValue`.
    - Comments explain *why*, for a reader learning how languages work. No leftover `console.log` in `src/`, stray TODOs or commented-out code.
@@ -100,6 +102,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | --- | --- |
 | Add, remove or change a language feature, built-in or CLI command | `docs/status.md` (tables and "Suggested next steps"), `CHANGELOG.md` under **Unreleased**, `README.md` if user-facing usage changed, and the docs site's reference and tour pages (`docs/site.md`) |
 | Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer), then copy it to `vscode/syntaxes/` |
+| Add or change syntax (a keyword, operator, bracket or block) | `src/format.ts` if `tide fmt` needs a rule for it, a messy → tidy case in `tests/format.test.ts`, and the site's `reference/formatting.md` if the style gained a rule |
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
 | Learn something non-obvious a future session would need (a trap, a convention) | This file, in the relevant section |

@@ -32,11 +32,12 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, and `random` (so tests can fix the dice). The core's only door to the outside world |
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
 | `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
+| `src/format.ts` | `tide fmt`: rewrites code in the one official style, from the tokens and the comments between them (the tree has forgotten the comments) |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
 | `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
-| `cli/main.ts` | The `tide` command's logic: `run`, `test`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
+| `cli/main.ts` | The `tide` command's logic: `run`, `test`, `fmt`, `explain`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
 | `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
 
@@ -52,6 +53,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
 | `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
 | `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
+| `tests/format.test.ts` | `tide fmt`: spacing, lines and comments, and that every example means the same when tidied and is already tidy |
 | `tests/json.test.ts` | Reading JSON: exact numbers, every problem and its place, limits, and the `json` built-in |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |

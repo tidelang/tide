@@ -4,6 +4,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- `tide fmt cart.tide` tidies a program into Tide's one official style: spacing, indenting, blank lines and lined-up comments. It never changes what the program does, and leaves a file with a mistake in it alone.
 - A VS Code extension, in `vscode/`: syntax highlighting, comment toggling, bracket closing, indenting, and the Tide Dark and Tide Light themes. It installs from this repository for now (`docs/vscode.md`).
 - A new, simpler logo: one bold wave, shaped like a tilde (`~`).
 - Random numbers: `random(1 to 6)` gives a number from a range, and `pick(["red", "green"])` an item from any list.

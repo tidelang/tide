@@ -23,15 +23,28 @@ Feature: $ARGUMENTS
 | Tree | `src/ast.ts` | New node interface with a `span`, added to the `Expr` or `Stmt` union |
 | Parser | `src/parser.ts` | A parse function at the right precedence level; remove the keyword from `NOT_YET`; friendly errors for likely mistakes |
 | Runtime | `src/interpreter.ts`, `src/operators.ts`, `src/values.ts` | New `case` in `execute` / `evaluate` (TypeScript flags any missing case) |
+| Formatter | `src/format.ts` | Only for new syntax; see "Check `tide fmt`" below |
 | I/O | `src/host.ts`, `hosts/node.ts`, `MemoryHost` in `tests/run.ts` | Only if the feature talks to the outside world; `src/` never imports Node |
 
 Keep the rules in CLAUDE.md: BigInt and decimal.js only (never JS `number` for Tide values), `copyValue` on every store, no truthiness, lists from 1, every error a `TideError` with a span and a hint. `evaluate`/`execute` are async: `await` every call. Comments explain *why*, for a reader learning how languages work.
+
+### Check `tide fmt`
+
+The formatter reads the lexer's tokens, so most new syntax works by itself. For any new keyword, operator, bracket or block, check these in `src/format.ts`:
+
+- An operator gets one space on each side. If it should sit tight (like `?` in `Int?`), add it to `NO_SPACE_BEFORE` or `NO_SPACE_AFTER`. If it can also go in front of a value, like the minus in `-5`, it needs a rule like `isMinusSign`.
+- A keyword with a `{` block later in its statement, like `if` or `while`, goes in `BLOCK_WORDS`.
+- A keyword that is a value, like `none`, goes in `endsValue`.
+- A new bracket goes in `OPENERS` and `CLOSERS`. A new kind of comment or string needs its own look.
+
+Then write the syntax badly spaced, and over several lines, in a scratch file, and run `npm run dev -- fmt <file>`. Add a messy → tidy case to `tests/format.test.ts` for each new piece of syntax, even if the formatter needed no change. If the style itself gains a rule, add it to `site/src/content/docs/reference/formatting.md` and the `fmt-style` row in `docs/decisions.md`.
 
 ## 3. Prove it
 
 - `examples/<feature>.tide` with a hand-written `examples/<feature>.out`, using the feature the way a learner would. Add `examples/errors/<feature>_<mistake>.tide` + `.out` for the most likely mistakes.
 - Write `.out` files from what the spec says should print, then compare. If you use `npm run examples:update`, review every `.out` it changes.
 - Unit tests for every edge case and every error path you added, in the matching `tests/*.test.ts` file (the table in `docs/architecture.md` says which file covers what). CLI changes go in `tests/cli.test.ts`.
+- Use all of the new syntax in the example: `tests/format.test.ts` checks that `tide fmt` leaves every example outside `errors/` as it is, so that is what catches a formatter that spaces it wrongly. If it fails, decide which one is wrong before running `tide fmt` on the example.
 - `npm run inspect -- ast "<snippet>"` to check the tree has the intended shape.
 - `npm run coverage` must stay at 100% of statements, branches, functions and lines. Open `coverage/index.html` to find what's missing. Never lower the thresholds; see "Testing" in CLAUDE.md for the rare unreachable-code case.
 - `npm run check` must pass.

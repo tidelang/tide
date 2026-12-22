@@ -41,7 +41,7 @@ A `#` starts a comment: Tide ignores the rest of the line. Use comments to expla
 
 ```tide
 # Greet everyone in the room.
-print("Hi, all!")   # comments can go at the end of a line too
+print("Hi, all!") # comments can go at the end of a line too
 ```
 
 ```text title="Output"
