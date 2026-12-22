@@ -1,7 +1,8 @@
-Error on line 1, column 14 in null_word.tide
+Error E201 on line 1, column 14 in null_word.tide
 Unknown name 'null'.
 
   1 | var winner = null
     |              ^^^^
 
 Hint: Tide has no null. Use none for "nothing here".
+More: tide explain E201

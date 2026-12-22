@@ -57,9 +57,9 @@ Write `1_000_000` to make long numbers readable; the underscores are ignored. A 
 
 These words have a special meaning and can't be used as names:
 
-`and` `else` `false` `for` `if` `in` `let` `match` `none` `not` `or` `repeat` `return` `test` `then` `to` `true` `type` `until` `use` `var` `while`
+`and` `assert` `else` `false` `for` `if` `in` `let` `match` `none` `not` `or` `repeat` `return` `start` `test` `then` `to` `together` `true` `type` `until` `use` `var` `while` `with`
 
-`match`, `test`, `then`, `type` and `use` are reserved for features coming in later versions.
+`use` is reserved for a feature coming in a later version.
 
 ## Hidden characters
 

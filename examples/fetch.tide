@@ -1,0 +1,22 @@
+# fetch gets a web page. Waiting for it just happens: no async, no await.
+let page = fetch("https://tidelang.github.io/tide/data/hello.txt")
+print(page.status)
+print(trim(page.text))
+
+# A page that isn't there still answers, with a status like 404.
+let missing = fetch("https://tidelang.github.io/tide/data/nothing.txt")
+if not missing.ok {
+  print("Not found: {missing.status}")
+}
+
+# Start two requests at once, then use them when they're ready.
+let weather = start fetch("https://tidelang.github.io/tide/data/weather.txt")
+let news = start fetch("https://tidelang.github.io/tide/data/news.txt")
+print("Weather: {trim(weather.result.text)}")
+print("News: {trim(news.result.text)}")
+
+# No answer at all is a failure, which else err can handle.
+let offline = fetch("https://no-such-site.invalid/") else err {
+  print("Couldn't fetch: {err}")
+  none
+}

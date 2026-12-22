@@ -28,11 +28,14 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
 | `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length and characters |
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
-| `src/host.ts` | The `Host` interface: `print` and async `input`. The core's only door to the outside world |
+| `src/host.ts` | The `Host` interface: `print`, and async `input`, `wait` and `fetch`. The core's only door to the outside world |
+| `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
+| `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
+| `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
-| `cli/main.ts` | The `tide` command's logic: `run`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
+| `cli/main.ts` | The `tide` command's logic: `run`, `test`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
 | `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
 
@@ -42,7 +45,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 | Test file | What it covers |
 | --- | --- |
-| `tests/examples.test.ts` | Runs every `examples/**/*.tide` and compares with its `.out`: whole programs, as a user sees them |
+| `tests/examples.test.ts` | Runs every `examples/**/*.tide` and compares with its `.out`: whole programs, as a user sees them. A `.in` file beside one answers its `input()`s; those in `examples/tests/` run the way `tide test` does |
 | `tests/highlight.test.ts` | The highlighter: agrees with the lexer on every token of every example and docs block, half-typed code, theme colours |
 | `tests/lexer.test.ts` | Tokens, newline continuation, strings and interpolation, lexer errors; lexes every example |
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
@@ -51,10 +54,11 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
 | `tests/browser-host.test.ts` | Tidepool's host: messages in and out for a run, `input()` round trips, errors, share links |
-| `tests/node-host.test.ts` | The terminal host, through in-memory streams |
+| `tests/node-host.test.ts` | The terminal host, through in-memory streams; real waiting and fetching (`hosts/web.ts`) against a web server on 127.0.0.1 |
 | `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
 | `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
 | `tests/site.test.ts` | Runs every Tide code block on the docs site and compares it with the page's Output block; checks the highlighting grammar's keywords against the lexer's (see `docs/site.md`) |
+| `tests/explanations.test.ts` | Each error code's broken example gives that code and its fix runs; every code is used; `tide explain`'s text |
 | `tests/security.test.ts` | Supply-chain guardrails: lockfile sources, `.npmrc`, what the package publishes, pinned CI actions, Claude Code permissions (see `docs/security.md`) |
 | `tests/run.ts` | Shared helpers (`MemoryHost`, `runToText`); `npm run examples:update` rewrites the `.out` files |
 
@@ -70,13 +74,17 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 **The core has no I/O.** `src/` never imports Node or browser APIs (a test enforces it). Output and input go through `Host`, so the same core runs in the terminal (`hosts/node.ts`) and in Tidepool (`hosts/browser.ts`).
 
-**The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()` now; `fetch`, `start`/`together` later) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
+**The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()`, `wait`, `fetch`, a task's `.result`) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
 
 **Values are tagged objects, never raw JS values.** `{ kind: "int", value: 7n }`. Ints are `BigInt`, Decimals are decimal.js (34 significant digits, half-even rounding). This keeps JavaScript's number quirks out. decimal.js treats `9.00` and `9` as the same number, so a Decimal also stores its `places` (how many decimal places it shows); the rules for each operator are in `src/operators.ts`, and `decimal()` in `src/values.ts` keeps places within the 34 exact digits. `places` is a display digit count, not a Tide value, so it's a plain JS `number`.
 
+**Tests are collected, not run, by `run`.** `Interpreter.run` notes the program's top-level `test` blocks before running anything, and running one is a no-op; `runTests()` runs them afterwards in the program's scope. `src/index.ts` wraps both as `runTests(source)` with a ready-made report, used by `tide test` and the docs site's tests.
+
 **Copies happen on store.** `copyValue` (in `values.ts`) runs whenever a value is stored in a variable, a list item or a loop variable, so no two places share a list. In-place changes (`items.add`, `items[i] = …`) only touch the variable's own copy. Copy-on-write would replace this later without changing callers.
 
-**Errors carry a span and an optional hint.** Every stage throws `TideError`. `incomplete: true` marks errors caused only by the code ending early (unclosed `{`, a line ending in `+`); the REPL uses it to ask for another line.
+**Errors carry a span and an optional hint.** Every stage throws `TideError`. A `TideFailure` (a subclass) is an expected failure, like `int("abc")`: `else err` catches only those, so a bug is never handled by accident. `incomplete: true` marks errors caused only by the code ending early (unclosed `{`, a line ending in `+`); the REPL uses it to ask for another line.
+
+**Every error has a permanent code.** `TideError`'s first argument is an `ErrorCode` (`E1xx` found while reading, `E2xx` while running), typed from the catalog in `src/explanations.ts`, so a code without an explanation doesn't compile. One code covers one kind of mistake, not one message. `tide explain` and the docs site's pages per code (`site/src/pages/errors/`) read the same catalog, and `tests/explanations.test.ts` runs each code's broken and fixed examples. A code is never reused or renumbered.
 
 **Newlines are decided in the lexer.** The lexer holds a newline as "pending" and only emits it if the statement really ends (see `continuesAfter` / `continuesBefore`), so the parser only sees meaningful newlines.
 

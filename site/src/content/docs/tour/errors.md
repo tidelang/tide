@@ -2,7 +2,7 @@
 title: When things go wrong
 description: How to read Tide's error messages.
 sidebar:
-  order: 13
+  order: 20
 ---
 
 Everyone's code goes wrong, all the time. Tide's job is to tell you where, what happened, and how to fix it. Every error has the same parts:
@@ -13,13 +13,14 @@ print(totl)
 ```
 
 ```text title="Output"
-Error on line 2, column 7 in main.tide
+Error E201 on line 2, column 7 in main.tide
 Unknown name 'totl'.
 
   2 | print(totl)
     |       ^^^^
 
 Hint: Did you mean 'total'?
+More: tide explain E201
 ```
 
 1. **Where:** the line and column, then the line itself with `^` under the problem.
@@ -36,13 +37,14 @@ print("Items: " + count)
 ```
 
 ```text title="Output"
-Error on line 2, column 17 in main.tide
+Error E202 on line 2, column 17 in main.tide
 Can't add a String and an Int.
 
   2 | print("Items: " + count)
     |                 ^
 
 Hint: Tide never converts types for you. To put a value inside text, use interpolation: "Total: {total}"
+More: tide explain E202
 ```
 
 Habits from other languages get a hint too:
@@ -53,13 +55,14 @@ print(items[0])
 ```
 
 ```text title="Output"
-Error on line 2, column 13 in main.tide
+Error E205 on line 2, column 13 in main.tide
 There is no item 0.
 
   2 | print(items[0])
     |             ^
 
 Hint: Lists start at 1 in Tide: items[1] is the first item and items[-1] is the last.
+More: tide explain E205
 ```
 
 ## Reading an error

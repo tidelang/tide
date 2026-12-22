@@ -44,6 +44,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
       <span class="status" id="tp-status" role="status"></span>
       <button type="button" class="quiet" id="tp-share">Share</button>
       <button type="button" class="quiet" id="tp-stop" disabled>Stop</button>
+      <button type="button" class="quiet" id="tp-test" title="Run the program, then its test blocks">Test</button>
       <button type="button" class="run" id="tp-run">Run</button>
     </div>
   </div>
@@ -83,6 +84,15 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   import text from "../../../examples/text.tide?raw";
   import loops from "../../../examples/loops.tide?raw";
   import functions from "../../../examples/functions.tide?raw";
+  import pipelines from "../../../examples/pipelines.tide?raw";
+  import match from "../../../examples/match.tide?raw";
+  import maps from "../../../examples/maps.tide?raw";
+  import records from "../../../examples/records.tide?raw";
+  import failures from "../../../examples/failures.tide?raw";
+  import tour from "../../../examples/tests/tour.tide?raw";
+  import cartTests from "../../../examples/tests/cart.tide?raw";
+  import tasks from "../../../examples/tasks.tide?raw";
+  import fetching from "../../../examples/fetch.tide?raw";
   import closures from "../../../examples/closures.tide?raw";
   import namedArguments from "../../../examples/named_arguments.tide?raw";
 
@@ -95,6 +105,15 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     ["Sorting, sum, map and filter", listFunctions],
     ["Loops and FizzBuzz", loops],
     ["Functions", functions],
+    ["Pipelines with then", pipelines],
+    ["Choosing with match", match],
+    ["Maps and missing values", maps],
+    ["Your own types", records],
+    ["Handling failures", failures],
+    ["Testing a cart (press Test)", cartTests],
+    ["Doing things at once", tasks],
+    ["Fetching web pages", fetching],
+    ["A shopping cart (the tour)", tour],
     ["Closures", closures],
     ["Named arguments", namedArguments],
   ];
@@ -108,6 +127,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   const output = byId<HTMLPreElement>("tp-output");
   const status = byId<HTMLSpanElement>("tp-status");
   const runButton = byId<HTMLButtonElement>("tp-run");
+  const testButton = byId<HTMLButtonElement>("tp-test");
   const stopButton = byId<HTMLButtonElement>("tp-stop");
   const shareButton = byId<HTMLButtonElement>("tp-share");
   const examples = byId<HTMLSelectElement>("tp-examples");
@@ -169,11 +189,34 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   let pending = document.createDocumentFragment();
   let flushScheduled = false;
 
+  /** Where the error-code pages live: the site's base address, then errors/. */
+  const ERRORS_PAGE = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/errors/`;
+
+  /**
+   * Error text, with each error code (in "Error E201 on line …" and "More:
+   * tide explain E201") made a link to that code's page.
+   */
+  function withCodeLinks(text: string): DocumentFragment {
+    const pieces = document.createDocumentFragment();
+    let last = 0;
+    for (const match of text.matchAll(/(?<=Error |tide explain )E[12]\d\d\b/g)) {
+      pieces.append(text.slice(last, match.index));
+      const link = document.createElement("a");
+      link.href = ERRORS_PAGE + match[0].toLowerCase() + "/";
+      link.target = "_blank";
+      link.textContent = match[0];
+      pieces.append(link);
+      last = match.index + match[0].length;
+    }
+    pieces.append(text.slice(last));
+    return pieces;
+  }
+
   /** Adds a line to the output. Always as text, never as HTML: a program's output is just text. */
   function write(text: string, kind?: "error" | "note" | "echo") {
     if (kind) {
       const line = document.createElement("span");
-      line.textContent = text + "\n";
+      line.append(kind === "error" ? withCodeLinks(text + "\n") : text + "\n");
       line.className = kind;
       pending.append(line);
     } else {
@@ -209,7 +252,8 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     status.textContent = note;
   }
 
-  function run() {
+  /** Runs the program; with `tests`, its test blocks too, like `tide test`. */
+  function run(tests = false) {
     finish();
     clearOutput();
     lines = 0;
@@ -227,7 +271,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     });
     stopButton.disabled = false;
     status.textContent = "Running…";
-    send({ type: "run", source: code.value });
+    send({ type: "run", source: code.value, tests });
   }
 
   function receive(message: ToPage) {
@@ -245,8 +289,21 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
       inputForm.hidden = false;
       status.textContent = "Waiting for your answer";
       answer.focus();
+    } else if (!message.ok) {
+      write(message.message, "error");
+      finish();
+    } else if (message.report !== undefined) {
+      // A failing test's lines (its ❌ line and the indented error under
+      // it, blank lines included) are shown like an error; passing tests
+      // and the count are plain.
+      let failing = false;
+      for (const line of message.report.split("\n")) {
+        if (line.startsWith("❌")) failing = true;
+        else if (line !== "" && !line.startsWith("   ")) failing = false;
+        write(line, failing ? "error" : undefined);
+      }
+      finish(message.passed ? "Tests pass" : "Tests didn't all pass");
     } else {
-      if (!message.ok) write(message.message, "error");
       finish();
     }
   }
@@ -259,7 +316,8 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     send({ type: "answer", text: answer.value });
   });
 
-  runButton.addEventListener("click", run);
+  runButton.addEventListener("click", () => run());
+  testButton.addEventListener("click", () => run(true));
 
   stopButton.addEventListener("click", () => {
     finish();
@@ -456,6 +514,10 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
      scoped this component's styles to the elements written above. */
   .output :global(.error) {
     color: var(--sl-color-red-high);
+  }
+  /* An error code links to its page, in the error's own colour. */
+  .output :global(.error a) {
+    color: inherit;
   }
   .output :global(.note) {
     color: var(--sl-color-gray-3);

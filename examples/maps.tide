@@ -1,0 +1,36 @@
+# A map looks values up by key, with square brackets and colons.
+var ages = ["Sam": 30, "Ana": 28]
+print(ages["Sam"])
+
+# A key that isn't there gives none. ?? gives a fallback instead.
+print(ages["Kim"])
+print(ages["Kim"] ?? 0)
+
+# Add a key, or change one, with =.
+ages["Kim"] = 41
+ages["Sam"] = 31
+print(ages)
+
+# Go through every key and its value, in the order they were added.
+for name, age in ages {
+  print("{name} is {age}")
+}
+
+print("{ages.length} people: {ages.keys}")
+if ages.has("Ana") {
+  ages.remove("Ana")
+}
+print(ages)
+
+# Counting words: start each new word at 0 with ??.
+var counts: Map = [:]
+for word in split("the cat and the hat") {
+  counts[word] = (counts[word] ?? 0) + 1
+}
+print(counts)
+
+# A ? after a type means the value may be none.
+var nickname: String? = none
+print("Hi, {nickname ?? "friend"}!")
+nickname = "Sam"
+print("Hi, {nickname ?? "friend"}!")

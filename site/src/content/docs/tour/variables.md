@@ -30,13 +30,14 @@ max = 20
 ```
 
 ```text title="Output"
-Error on line 2, column 1 in main.tide
+Error E204 on line 2, column 1 in main.tide
 'max' was made with let, so it can't change.
 
   2 | max = 20
     | ^^^
 
 Hint: If it needs to change, make it with var: var max = …
+More: tide explain E204
 ```
 
 Start with `let`, and switch to `var` when a value really needs to change. Code is easier to follow when most names stay put.

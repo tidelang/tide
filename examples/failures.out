@@ -1,0 +1,6 @@
+That's not a number: int can't turn "twelve" into a whole number.
+Count: 0
+Price: 4.50
+Age: 30
+Skipping -4: An age can't be negative.
+Skipping old: int can't turn "old" into a whole number.

@@ -4,7 +4,8 @@
 // core in src/ talks to the outside world only through the Host interface.
 
 import * as readline from "node:readline";
-import type { Host } from "../src/host.js";
+import type { Host, WebPage } from "../src/host.js";
+import { fetchPage, sleep } from "./web.js";
 
 export class NodeHost implements Host {
   private reader: readline.Interface | null = null;
@@ -27,6 +28,14 @@ export class NodeHost implements Host {
 
   async input(prompt: string): Promise<string | null> {
     return this.readLine(prompt);
+  }
+
+  wait(milliseconds: number): Promise<void> {
+    return sleep(milliseconds);
+  }
+
+  fetch(url: string): Promise<WebPage> {
+    return fetchPage(url);
   }
 
   /**

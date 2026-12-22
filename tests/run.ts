@@ -2,24 +2,45 @@
 //
 // Each examples/<name>.tide has an examples/<name>.out holding exactly what
 // the program should print, followed by the friendly error message if it is
-// supposed to fail. Running this file directly rewrites every .out file from
-// the current output (review the diff before committing!):
+// supposed to fail. An optional examples/<name>.in holds the answers to
+// input(), one per line; prompts aren't part of the output, as in the docs.
+// Examples in examples/tests/ run the way `tide test` does: the program,
+// then its test report. Running this file directly rewrites every .out file
+// from the current output (review the diff before committing!):
 //
 //   npm run examples:update
 
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { run, type Host } from "../src/index.js";
+import { run, runTests, type Host } from "../src/index.js";
+import type { WebPage } from "../src/host.js";
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../examples/", import.meta.url));
 
-/** A Host that keeps output in memory and answers input() from a list. */
+/** Where the docs site serves the files in site/public/data/, which examples fetch. */
+export const DATA_URL = "https://tidelang.github.io/tide/data/";
+const DATA_DIR = fileURLToPath(new URL("../site/public/data/", import.meta.url));
+
+/**
+ * A Host that keeps output in memory, answers input() from a list, and has
+ * a fake clock and a fake web, so tests are instant, repeatable and offline.
+ */
 export class MemoryHost implements Host {
   readonly output: string[] = [];
   readonly prompts: string[] = [];
+  readonly fetched: string[] = [];
+  /** The fake clock, in milliseconds since the host was made. */
+  now = 0;
+  private timers: { at: number; order: number; resolve: () => void }[] = [];
+  private made = 0;
+  private ticking = false;
 
-  constructor(private readonly answers: string[] = []) {}
+  constructor(
+    private readonly answers: string[] = [],
+    private readonly pages: Record<string, WebPage> = {},
+  ) {}
 
   print(text: string): void {
     this.output.push(text);
@@ -29,14 +50,65 @@ export class MemoryHost implements Host {
     this.prompts.push(prompt);
     return this.answers.shift() ?? null;
   }
+
+  /**
+   * Fake waiting: the clock jumps straight to the next timer. It only jumps
+   * once everything that can run has run (a setTimeout of 0 comes after all
+   * pending promise work), so tasks see time pass in the right order.
+   */
+  wait(milliseconds: number): Promise<void> {
+    return new Promise((resolve) => {
+      this.timers.push({ at: this.now + milliseconds, order: this.made++, resolve });
+      if (!this.ticking) {
+        this.ticking = true;
+        setTimeout(() => this.tick(), 0);
+      }
+    });
+  }
+
+  private tick(): void {
+    this.timers.sort((a, b) => a.at - b.at || a.order - b.order);
+    const next = this.timers.shift()!;
+    this.now = next.at;
+    next.resolve();
+    if (this.timers.length > 0) setTimeout(() => this.tick(), 0);
+    else this.ticking = false;
+  }
+
+  /**
+   * The fake web: pages given to the constructor, then the docs site's
+   * data files (read synchronously, so the fake clock stays in order).
+   * Anything else can't be reached, like an address that doesn't exist.
+   */
+  async fetch(url: string): Promise<WebPage> {
+    this.fetched.push(url);
+    const page = this.pages[url];
+    if (page) return page;
+    if (url.startsWith(DATA_URL)) {
+      const file = join(DATA_DIR, url.slice(DATA_URL.length));
+      return existsSync(file) ? { status: 200, text: readFileSync(file, "utf8") } : { status: 404, text: "Not found" };
+    }
+    throw new Error("no connection, or the address doesn't exist");
+  }
 }
 
-/** Runs Tide source and returns everything it printed, plus any error message. */
-export async function runToText(source: string, fileName: string): Promise<string> {
-  const host = new MemoryHost();
-  const result = await run(source, { host, fileName });
+/**
+ * Runs Tide source and returns everything it printed, plus any error
+ * message. With `tests`, it runs the way `tide test` does, and the test
+ * report comes after the program's output.
+ */
+export async function runToText(
+  source: string,
+  fileName: string,
+  answers: string[] = [],
+  tests = false,
+): Promise<string> {
+  const host = new MemoryHost(answers);
+  const options = { host, fileName };
+  const result = tests ? await runTests(source, options) : await run(source, options);
   const lines = [...host.output];
   if (!result.ok) lines.push(result.message);
+  else if ("report" in result) lines.push(result.report);
   return lines.length === 0 ? "" : lines.join("\n") + "\n";
 }
 
@@ -48,7 +120,11 @@ export async function listExamples(dir = EXAMPLES_DIR): Promise<string[]> {
 
 export async function runExample(relativePath: string): Promise<string> {
   const source = await readFile(join(EXAMPLES_DIR, relativePath), "utf8");
-  return runToText(source, basename(relativePath));
+  const answers = await readFile(join(EXAMPLES_DIR, relativePath.replace(/\.tide$/, ".in")), "utf8").then(
+    (text) => text.split(/\r?\n/).slice(0, -1),
+    () => [],
+  );
+  return runToText(source, basename(relativePath), answers, relativePath.split(/[\\/]/)[0] === "tests");
 }
 
 // `tsx tests/run.ts` regenerates the .out files.

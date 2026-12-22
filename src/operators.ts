@@ -36,12 +36,12 @@ const VERBS: Record<string, string> = {
 };
 
 /**
- * The operators handled here. `and` / `or` are left out on purpose: they
+ * The operators handled here. `and`, `or` and `??` are left out on purpose: they
  * short-circuit (the right side may never run), so the interpreter handles
  * them itself. Leaving them out of the type means TypeScript guarantees they
  * never arrive here.
  */
-export type ValueOp = Exclude<BinaryOp, "and" | "or">;
+export type ValueOp = Exclude<BinaryOp, "and" | "or" | "??">;
 type ArithmeticOp = Exclude<ValueOp, "==" | "!=" | "<" | "<=" | ">" | ">=">;
 
 /** Runs an arithmetic or comparison operator on two values that are already worked out. */
@@ -74,16 +74,18 @@ function arithmetic(op: ArithmeticOp, left: Value, right: Value, span: Span): Va
   if (!isNumber(left) || !isNumber(right)) {
     const mentionsText = left.kind === "string" || right.kind === "string";
     throw new TideError(
+      "E202",
       `Can't ${VERBS[op]} ${describeType(left)} and ${describeType(right)}.`,
       span,
-      mentionsText
-        ? 'Tide never converts types for you. To put a value inside text, use interpolation: "Total: {total}"'
-        : undefined,
+      noneHint(left, right) ??
+        (mentionsText
+          ? 'Tide never converts types for you. To put a value inside text, use interpolation: "Total: {total}"'
+          : undefined),
     );
   }
 
   if ((op === "/" || op === "//" || op === "%") && isZero(right)) {
-    throw new TideError("Can't divide by zero.", span, "Check that the number on the right isn't 0 first.");
+    throw new TideError("E207", "Can't divide by zero.", span, "Check that the number on the right isn't 0 first.");
   }
 
   // Both Ints: stay in exact whole numbers (except for `/`).
@@ -149,9 +151,10 @@ function compare(op: "<" | "<=" | ">" | ">=", left: Value, right: Value, span: S
     order = compareText(left.value, right.value);
   } else {
     throw new TideError(
+      "E202",
       `Can't compare ${describeType(left)} and ${describeType(right)} with ${op}.`,
       span,
-      "Both sides need to be numbers, or both need to be Strings.",
+      noneHint(left, right) ?? "Both sides need to be numbers, or both need to be Strings.",
     );
   }
   switch (op) {
@@ -164,6 +167,17 @@ function compare(op: "<" | "<=" | ">" | ">=", left: Value, right: Value, span: S
     case ">=":
       return bool(order >= 0);
   }
+}
+
+/**
+ * none usually arrives from a lookup that found nothing, like a missing
+ * map key, so the hint points at `??`, the way to give a fallback.
+ */
+export const NONE_HINT =
+  "none means there's no value here. To use a fallback when a value is missing, use ??, like: count ?? 0";
+
+function noneHint(left: Value, right: Value): string | undefined {
+  return left.kind === "none" || right.kind === "none" ? NONE_HINT : undefined;
 }
 
 function isZero(value: Value): boolean {

@@ -5,14 +5,14 @@
 
 import { TideError, formatError } from "./errors.js";
 import type { Host } from "./host.js";
-import { Interpreter, type InterpreterOptions } from "./interpreter.js";
+import { Interpreter, type InterpreterOptions, type TestResult } from "./interpreter.js";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
 import type { Value } from "./values.js";
 
 export { TideError, formatError } from "./errors.js";
 export type { Host } from "./host.js";
-export { Interpreter, type InterpreterOptions } from "./interpreter.js";
+export { Interpreter, type InterpreterOptions, type TestResult } from "./interpreter.js";
 export { tokenize, type Token } from "./lexer.js";
 export { parse, parseSource } from "./parser.js";
 export { display, repr, type Value } from "./values.js";
@@ -47,4 +47,61 @@ export async function run(source: string, options: RunOptions): Promise<RunResul
     }
     throw error;
   }
+}
+
+export type TestRunResult =
+  { ok: true; report: string; passed: boolean } | { ok: false; error: TideError; message: string };
+
+/**
+ * What `tide test` does: runs the program, then each of its `test` blocks,
+ * and gives back a report to show. `passed` is true when there was at
+ * least one test and every test passed. An error in the program itself
+ * (outside any test) comes back as `{ ok: false }`, like `run`.
+ */
+export async function runTests(source: string, options: RunOptions): Promise<TestRunResult> {
+  const interpreter = new Interpreter(options.host, options.interpreterOptions);
+  const ran = await run(source, { ...options, interpreter });
+  if (!ran.ok) return ran;
+  const results = await interpreter.runTests();
+  return {
+    ok: true,
+    report: formatTestResults(results, source, options.fileName),
+    passed: results.length > 0 && results.every((r) => r.error === null),
+  };
+}
+
+/**
+ * One line per test, a full error message under each failing one, and a
+ * count at the end:
+ *
+ *   ✅ "adds numbers"
+ *   ❌ "4 is even"
+ *      Error E220 on line 7, column 3 in evens.tide
+ *      assert is_even(4) == true, but is_even(4) gave false.
+ *      …
+ *
+ *   1 of 2 tests pass.
+ */
+export function formatTestResults(results: TestResult[], source: string, fileName = "main.tide"): string {
+  if (results.length === 0) {
+    return `No tests in ${fileName}. Add one like this:\n  test "adds numbers" { assert add(2, 3) == 5 }`;
+  }
+  const lines: string[] = [];
+  for (const { name, error } of results) {
+    lines.push(`${error ? "❌" : "✅"} "${name}"`);
+    if (error) {
+      // Indented under its test; blank lines stay blank, with no spaces.
+      for (const line of formatError(error, source, fileName).split("\n")) lines.push(line === "" ? "" : "   " + line);
+    }
+  }
+  const passed = results.filter((r) => r.error === null).length;
+  const total = results.length;
+  const summary =
+    passed === total
+      ? total === 1
+        ? "The test passes."
+        : `All ${total} tests pass.`
+      : `${passed} of ${total} ${total === 1 ? "test passes" : "tests pass"}.`;
+  lines.push("", summary);
+  return lines.join("\n");
 }

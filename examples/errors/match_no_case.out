@@ -1,0 +1,8 @@
+Error E216 on line 2, column 19 in match_no_case.tide
+No case in this match fits a String ("maybe").
+
+  2 | let reply = match answer {
+    |                   ^^^^^^
+
+Hint: Add a last case with _ to catch everything else: _ => …
+More: tide explain E216

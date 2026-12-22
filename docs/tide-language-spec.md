@@ -27,7 +27,7 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 
 | Audience | What they need | Tide features that serve them |
 | --- | --- | --- |
-| New programmers: students, self-learners, teachers | No install, forgiving rules, errors that explain themselves | Tidepool, Tour of Tide, 1-based lists, no null, friendly errors, `tide explain` |
+| New programmers: students, self-learners, teachers | No install, forgiving rules, errors that explain themselves | Tidepool, Tour of Tide, challenges, 1-based lists, no null, friendly errors with codes, `tide explain` |
 | Everyday scripters | Quick programs for files, spreadsheets and web APIs | Local CLI and standalone download, `then` pipelines, easy async, exact decimals |
 
 **Standard library priorities**, in order, once the core language works:
@@ -199,6 +199,8 @@ These come after the core works; each is a small, satisfying feature to build.
 - **`then` pipelines (signature feature):** `text then trim then lower then split(" ")` passes each result to the next step, reading top to bottom instead of inside out. It replaces the `|>` symbol other languages use, in keeping with Tide's words-over-symbols rule and its tagline, Code that flows.
 - **`tide explain` (signature feature):** turns any line of Tide into plain English. See the next section.
 - **Built-in tests:** `test "adds numbers" { assert add(2, 3) == 5 }` blocks sit next to the code and run with `tide test`.
+- **Challenges:** small exercises in Tidepool, checked by hidden `test` blocks. See "Challenges" below.
+- **Error codes:** every error has a short code, and `tide explain E201` tells its whole story. See "Error codes" below.
 - **Copy with changes:** `let moved = point with { x: 5 }` makes an updated copy without changing the original.
 - **One-word imports:** `use math` or `use "./helpers.tide"`. No paths to configure and no `import * from` variations.
 - **One formatter:** `tide fmt` settles style debates for good, like Go's `gofmt`. One naming style too: `snake_case` for names, `PascalCase` for types.
@@ -218,8 +220,53 @@ then adds those together and returns the sum.
 
 - `tide explain file.tide` explains every line; `tide explain file.tide:4` explains one line.
 - Each kind of syntax-tree node gets one English template ("Defines a function named …", "Repeats … 3 times"), filled in from the tree.
-- Error messages end with a hint to run `tide explain` on the failing line.
-- Ships in v0.3, once the syntax is stable.
+- Error messages end with a hint to run `tide explain` on their error code (see "Error codes").
+- Explaining lines ships in v0.3, once the syntax is stable; explaining error codes comes first, in v0.2.
+
+## Error codes
+
+Every error Tide shows has a short, permanent code, so a learner can look it up, search for it, or tell a teacher "I got E201" instead of pasting the whole message.
+
+```
+Error E201 on line 3, column 7 in cart.tide
+Unknown name 'totl'.
+
+  3 | print(totl)
+    |       ^^^^
+
+Hint: Did you mean 'total'?
+More: tide explain E201
+```
+
+- **Shape:** `E` and three digits, grouped by when the mistake is found: `E1xx` while reading the code (a missing `}`, `//` used as a comment) and `E2xx` while running it (an unknown name, `items[0]`, `"5" + 1`). Later groups can follow, such as `E3xx` for the type checker.
+- **Permanent:** a code is never reused or renumbered. If an error goes away, its code stays retired and its page says what replaced it.
+- **One code, one mistake:** errors that share a cause share a code, even when the wording differs to fit the situation; the message and hint still name the exact problem.
+- **`tide explain E201`** prints the longer story: what went wrong, why Tide works this way (often the rule it protects, like no hidden conversions), a short example that causes it and the same example fixed. It works offline, from text bundled with Tide.
+- **Docs pages:** the same text is a page on the docs site for each code, with a list of every code. In Tidepool, the code in an error is a link to its page.
+- **Tested:** each explanation's broken example must give its code and its fixed example must run, so the pages never drift from what Tide really does.
+
+## Challenges
+
+Challenges are small exercises in Tidepool: a task, some starter code and a **Check** button. Hidden `test` blocks decide whether the code works, so learners get answers right away without a teacher or a server.
+
+```
+Challenge: Even or odd
+Write is_even(n), giving true when n is even.
+
+is_even(n) = false
+
+Check → 2 of 4 tests pass
+  ✅ "7 is odd"
+  ❌ "4 is even": assert is_even(4) == true, but is_even(4) gave false
+```
+
+- **One file each:** a challenge is a `.tide` file. A `##` doc comment at the top gives its title and task, then come the starter code and its `test` blocks. Tidepool shows the learner everything but the tests.
+- **Check** runs the learner's code and then every test, showing how many pass. A failing test shows its name and what the failing `assert` compared, never the answer. An error in the learner's code is shown as usual, with its code.
+- **Progress** is kept in the browser (no accounts): finished challenges get a tick, and the learner's code is still there when they come back.
+- **Order:** each Tour lesson ends with a challenge or two about what it taught, and a Challenges page lists them all by topic.
+- **Sharing:** a challenge has a link, like any Tidepool program, so a teacher can send one to a class.
+- **Offline too:** `tide test challenge.tide` checks the same file in the terminal.
+- **Tested:** each challenge ships with a solution kept out of the site, and the project's tests check that the solution passes every test and the starter code doesn't.
 
 ## Syntax highlighting
 
@@ -314,8 +361,8 @@ v0.1 is the goal for the first few weekends: enough to write real programs and f
 | Version | Scope | Done when |
 | --- | --- | --- |
 | **v0.1 · Foundations** | Lexer, parser, interpreter · `let` / `var`, `if` / `else`, loops · functions and closures · interpolation and ranges · named arguments · no coercion, no truthiness · friendly errors and a REPL | FizzBuzz and loops run |
-| **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · `then` pipelines · exact decimals, big integers · record copies using `with` · built-in `test` blocks · async: `start` and `together` | The tour program runs |
-| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` command | Errors caught before running |
+| **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · `then` pipelines · exact decimals, big integers · record copies using `with` · built-in `test` blocks · error codes and `tide explain E201` · async: `start` and `together` | The tour program runs |
+| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` for lines of code · challenges in Tidepool | Errors caught before running |
 
 v0.1 ships as the `tide` command on npm. The docs site and Tidepool launch after it, then grow with each release.
 
@@ -389,6 +436,7 @@ tide run hello.tide
 | `tide test` | Runs every `test` block |
 | `tide fmt` | Formats code in the one official style |
 | `tide explain hello.tide:4` | Explains a line in plain English |
+| `tide explain E201` | Explains an error code: why it happens and how to fix it |
 | `tide --version` | Shows the installed version |
 
 **Script files:** a file whose first line is `#!/usr/bin/env tide` runs directly, like a shell script, once it's marked executable.
@@ -402,13 +450,14 @@ The docs site launches after v0.1 and leads with Tidepool, a live editor where v
 | Page | What it holds |
 | --- | --- |
 | Home | Tagline, a 10-line example, and Tidepool front and center |
-| Tour of Tide | Short lessons, each with an editable example that runs in place |
+| Tour of Tide | Short lessons, each with an editable example that runs in place and a challenge at the end |
+| Challenges | Every challenge by topic, with a tick for each one finished |
 | Why Tide? | Side-by-side snippets: the JavaScript/Python headache, then the Tide version |
-| Language reference | Every rule from this spec, one page per topic |
+| Language reference | Every rule from this spec, one page per topic, and a page for each error code |
 | Standard library | Built-in functions, generated from `##` doc comments |
 | Changelog | What each version added, newest first |
 
-**Tidepool:** a code editor (such as CodeMirror) plus the Tide interpreter bundled as JavaScript, running entirely in the browser, with an Explain button that runs tide explain on the selected code. Share links can encode the program in the page address so people can pass examples around.
+**Tidepool:** a code editor (such as CodeMirror) plus the Tide interpreter bundled as JavaScript, running entirely in the browser, with an Explain button that runs tide explain on the selected code and a Check button for challenges. Error codes link to their pages. Share links can encode the program in the page address so people can pass examples around.
 
 **Hosting:** GitHub Pages, Netlify or Vercel all host a static site like this on a free tier.
 

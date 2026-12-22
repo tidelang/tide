@@ -1,8 +1,8 @@
 ---
 title: Control flow
-description: if and else, the four loops, and and/or/not.
+description: if and else, match, the four loops, and and/or/not.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 ## if and else
@@ -25,6 +25,28 @@ medium
 - No parentheses around the condition; braces are required.
 - The condition must be a `Bool`. `0`, `""`, `[]` and `none` are not false: they're errors.
 - `if` is an expression. Its value is the last line of the block that ran, so `let label = if score > 90 { "A" } else { "B" }` works. With no `else` and a false condition, the value is `none`.
+
+## match
+
+```tide
+let score = 84
+let grade = match score {
+  90 to 100 => "A"
+  80 until 90 => "B"
+  _ => "Keep going!"
+}
+print(grade)
+```
+
+```text title="Output"
+B
+```
+
+- The cases are tried top to bottom, and the first that fits gives the value. Each case is on its own line: patterns, `=>`, then an expression or a `{ }` block.
+- A pattern is `_` (fits anything), a range (`90 to 100` fits numbers inside it, decimals too), or a value compared with `==`. A name in a case is a value to compare with, not a new variable.
+- Several patterns can share a case: `"Sat", "Sun" => "weekend"`.
+- If no case fits, the program stops with an error, so a forgotten case never slips by. Add `_ => …` last to catch everything else. A case after `_` is an error, since it could never run.
+- Like `if`, `match` is an expression, so its value can be stored or printed.
 
 ## Logic
 

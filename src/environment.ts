@@ -21,7 +21,7 @@ import type { Value } from "./values.js";
  * How a name was made. Only `var` can change; the others exist so errors can
  * say *why* something can't change ("'n' is a parameter", not "made with let").
  */
-export type BindingKind = "let" | "var" | "parameter" | "loop variable" | "function";
+export type BindingKind = "let" | "var" | "parameter" | "loop variable" | "function" | "type";
 
 /**
  * A variable: its current value, how it was made, and its type annotation

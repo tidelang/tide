@@ -1,19 +1,19 @@
-// Built-in functions: print, input, int, decimal, and the first part of the
-// standard library, for text (split, join, trim, upper, lower) and lists
-// (sort, sum, map, filter).
+// Built-in functions: print, input, int, decimal, fail, and the first part
+// of the standard library, for text (split, join, trim, upper, lower) and
+// lists (sort, sum, map, filter).
 //
 // Every built-in is an ordinary function taking the value it works on
 // first: `upper(name)`, `split(text, ",")`, `map(items, x => x * 2)`. That
-// order is what the spec's `then` pipelines (v0.2) will rely on:
-// `text then trim then split(" ")` will mean `split(trim(text), " ")`.
+// order is what `then` pipelines rely on: `text then trim then split(" ")`
+// means `split(trim(text), " ")`.
 //
 // Built-ins never change the value they're given. `sort(items)` makes a new,
 // sorted List and leaves `items` alone, because Tide values behave like
 // copies: no function, built-in or not, can reach into your variables.
 
 import type { Span } from "./errors.js";
-import { TideError, countRange } from "./errors.js";
-import type { Host } from "./host.js";
+import { TideError, TideFailure, countRange } from "./errors.js";
+import type { Host, NoAnswer } from "./host.js";
 import { applyBinary } from "./operators.js";
 import {
   NONE,
@@ -32,9 +32,13 @@ import {
   toDecimal,
   TYPE_NAMES,
   withArticle,
-  type FunctionValue,
+  isCallable,
+  bool,
+  type Callable,
+  type TypeValue,
   type Value,
 } from "./values.js";
+import { Environment } from "./environment.js";
 
 /** What a built-in gets besides its values: where the call is, and a way to call Tide functions. */
 export interface BuiltinCall {
@@ -42,25 +46,41 @@ export interface BuiltinCall {
   span: Span;
   /** Where each value was written, by parameter position (the call's span for one that wasn't given). */
   argSpans: Span[];
+  /** True when a `then` pipeline put the first value in. */
+  piped: boolean;
   host: Host;
   /**
-   * Runs a function made in Tide on some values, for `map` and `filter`.
-   * `who` names it in errors: "The function given to map takes 2 values…".
+   * Runs a function (made in Tide, or another built-in) on some values,
+   * for `map` and `filter`. `who` names it in errors: "The function given
+   * to map takes 2 values…".
    */
-  callFunction(fn: FunctionValue, values: Value[], who: string): Promise<Value>;
+  callFunction(fn: Callable, values: Value[], who: string): Promise<Value>;
+  /**
+   * Waits for something slow from the host (a timer, a web page) while
+   * letting other tasks run (see src/tasks.ts). `input` doesn't use it:
+   * while someone is typing, everything waits, so two tasks can never ask
+   * questions at the same time.
+   */
+  waitFor<T>(promise: Promise<T>): Promise<T>;
 }
 
 /**
- * A built-in function. `params` names its parameters, so each value can be
- * given by name like in any function (`split(text, by: ",")`). `run` gets
- * the values in parameter order; one that wasn't given is `undefined`, and
- * each built-in checks its own values so its messages can be specific.
+ * A built-in function. It's a value like a function made in Tide, so it
+ * can be stored and passed: `map(words, upper)`. `params` names its
+ * parameters, so each value can be given by name like in any function
+ * (`split(text, by: ",")`). `run` gets the values in parameter order; one
+ * that wasn't given is `undefined`, and each built-in checks its own values
+ * so its messages can be specific.
  */
 export interface Builtin {
   kind: "builtin";
+  name: string;
   params: string[];
   run(args: (Value | undefined)[], call: BuiltinCall): Promise<Value>;
 }
+
+/** A built-in as written below; its name comes from its key in BUILTINS. */
+type BuiltinBody = Omit<Builtin, "name">;
 
 // ---------------------------------------------------------------------------
 // Checking what a built-in was given
@@ -81,15 +101,21 @@ function expectArgs(
   const given = args.filter((arg) => arg !== undefined).length;
   if (args.length > params.length || (given === 0 && least > 0)) {
     throw new TideError(
+      "E208",
       `${name} takes ${countRange(least, params.length)}, but got ${args.length}.`,
       call.span,
-      `For example: ${example}`,
+      call.piped ? PIPED_HINT : `For example: ${example}`,
     );
   }
   // A value given only by name can leave an earlier one out: split(by: ",").
   const missing = params.findIndex((_, i) => i < least && args[i] === undefined);
   if (missing !== -1) {
-    throw new TideError(`${name} is missing a value for '${params[missing]}'.`, call.span, `For example: ${example}`);
+    throw new TideError(
+      "E208",
+      `${name} is missing a value for '${params[missing]}'.`,
+      call.span,
+      `For example: ${example}`,
+    );
   }
   return args;
 }
@@ -107,11 +133,39 @@ function need<K extends Value["kind"]>(
   const value = args[i] as Value;
   if (value.kind === kind) return value as Extract<Value, { kind: K }>;
   throw new TideError(
+    "E211",
     `${name} needs ${withArticle(TYPE_NAMES[kind])} for '${params[i]}', but this is ${showValue(value)}.`,
     call.argSpans[i],
     hint,
   );
 }
+
+/** The longest wait: a day. Longer is almost surely a mistake (and too long for timers). */
+const MAX_WAIT_SECONDS = 86_400;
+
+/** Shown when fetch gets no answer. */
+const FETCH_HINT = "Check the address and the internet connection. To handle it, add else: fetch(url) else err { … }";
+
+/** Where Tide made a value itself, rather than from a line of code. */
+const BUILT_IN: Span = { line: 0, column: 0, length: 0 };
+
+/**
+ * What fetch gives: a record like one made with `type Response { status,
+ * ok, text }`, so `page.status` and `page.text` read like any record.
+ */
+const RESPONSE: TypeValue = {
+  kind: "type",
+  name: "Response",
+  fields: ["status", "ok", "text"].map((name) => ({ name, type: null, default: null, span: BUILT_IN })),
+  methods: new Map(),
+  closure: new Environment(null),
+};
+
+/** How to handle running out of input, shown when nothing does. */
+const INPUT_END_HINT = 'To handle it, add else: input("> ") else err { … }';
+
+/** Why a call in a pipeline got one more value than its brackets show. */
+export const PIPED_HINT = "then passes the value on its left in as the first value, so leave it out of the brackets.";
 
 /** Text that holds a number the way Tide writes one: "42", " -4.50 ", "1_000". */
 const NUMBER_TEXT = /^\s*[+-]?\d+(_\d+)*(\.\d+(_\d+)*)?\s*$/;
@@ -124,7 +178,7 @@ const TEXT_HINT = 'To put a value inside text, use interpolation: "{…}"';
 // ---------------------------------------------------------------------------
 
 /** A built-in that takes one String and gives back a new one: trim, upper, lower. */
-function textBuiltin(name: string, change: (text: string) => string): Builtin {
+function textBuiltin(name: string, change: (text: string) => string): BuiltinBody {
   const params = ["text"];
   return {
     kind: "builtin",
@@ -147,7 +201,15 @@ async function eachItem(
   const example = name === "map" ? "map(numbers, n => n * 2)" : "filter(numbers, n => n > 2)";
   expectArgs(name, params, args, call, 2, example);
   const items = need(name, params, args, 0, "list", call).items;
-  const fn = need(name, params, args, 1, "function", call, `For example: ${example}`);
+  const fn = args[1] as Value;
+  if (!isCallable(fn)) {
+    throw new TideError(
+      "E212",
+      `${name} needs a Function for 'fn', but this is ${showValue(fn)}.`,
+      call.argSpans[1],
+      `For example: ${example}`,
+    );
+  }
   const who = fn.name === null ? `The function given to ${name}` : `'${fn.name}'`;
   for (const item of items) use(item, await call.callFunction(fn, [item], who));
 }
@@ -167,6 +229,7 @@ export const BUILTINS = new Map<string, Builtin>(
       async run(args, call) {
         if (args.length !== 1 || args[0] === undefined) {
           throw new TideError(
+            "E208",
             args.length === 0
               ? "print needs a value to show."
               : `print takes exactly one value, but got ${args.length}.`,
@@ -189,6 +252,7 @@ export const BUILTINS = new Map<string, Builtin>(
       async run(args, call) {
         if (args.length !== 1 || args[0]?.kind !== "string") {
           throw new TideError(
+            "E208",
             "input takes one String: the question to ask.",
             call.span,
             'For example: input("Your name? ")',
@@ -196,9 +260,9 @@ export const BUILTINS = new Map<string, Builtin>(
         }
         const answer = await call.host.input(args[0].value);
         if (answer === null) {
-          // Reading past the end of the input is an error for now; with
-          // errors-as-values (v0.2) it becomes one `else err` can handle.
-          throw new TideError("input() found no more input to read.", call.span);
+          // Reading past the end of the input (a file piped in has ended)
+          // is an expected failure: `input("> ") else err { … }` handles it.
+          throw new TideFailure("E224", "input() found no more input to read.", call.span, INPUT_END_HINT);
         }
         return str(answer);
       },
@@ -218,6 +282,7 @@ export const BUILTINS = new Map<string, Builtin>(
         if (value.kind === "decimal") return int(BigInt(value.value.trunc().toFixed()));
         if (value.kind !== "string") {
           throw new TideError(
+            "E211",
             `int can't turn ${showValue(value)} into a whole number.`,
             call.argSpans[0],
             'It takes text like "42" or a number like 4.5.',
@@ -227,9 +292,11 @@ export const BUILTINS = new Map<string, Builtin>(
         // work as they do in Tide code: "1_000".
         const text = value.value.trim();
         if (/^[+-]?\d+(_\d+)*$/.test(text)) return int(BigInt(text.replaceAll("_", "")));
-        // Text that isn't a whole number stops the program for now; with
-        // errors-as-values (v0.2), `int(text) else err` can handle it.
-        throw new TideError(
+        // Text that isn't a whole number is an expected failure (it's
+        // usually something a person typed): `int(text) else err { … }`
+        // handles it. A value of the wrong type above is a bug instead.
+        throw new TideFailure(
+          "E223",
           `int can't turn ${repr(value)} into a whole number.`,
           call.argSpans[0],
           /^[+-]?\d+\.\d+$/.test(text)
@@ -241,9 +308,7 @@ export const BUILTINS = new Map<string, Builtin>(
 
     // decimal is int's partner: text like "4.50" becomes the Decimal 4.50,
     // keeping the places as written, the way a price typed in should. Text
-    // that isn't a number stops the program until errors-as-values (v0.2)
-    // let `decimal(text) else err` handle it (see "Waiting for v0.2" in
-    // docs/status.md).
+    // that isn't a number is an expected failure, like int's.
     decimal: {
       kind: "builtin",
       params: ["value"],
@@ -253,6 +318,7 @@ export const BUILTINS = new Map<string, Builtin>(
         if (value.kind === "int") return decimal(toDecimal(value), 0);
         if (value.kind !== "string") {
           throw new TideError(
+            "E211",
             `decimal can't turn ${showValue(value)} into a Decimal.`,
             call.argSpans[0],
             'It takes text like "4.50" or a whole number like 5.',
@@ -263,10 +329,112 @@ export const BUILTINS = new Map<string, Builtin>(
           const digits = value.value.trim().replaceAll("_", "");
           return digits.includes(".") ? decimalFromText(digits) : decimal(new TideDecimal(digits), 0);
         }
-        throw new TideError(
+        throw new TideFailure(
+          "E223",
           `decimal can't turn ${repr(value)} into a Decimal.`,
           call.argSpans[0],
           'Only numbers written with digits can be turned into a Decimal, like decimal("4.50").',
+        );
+      },
+    },
+
+    // wait pauses for some seconds. On its own it just slows a program
+    // down; with `start` and `together`, other tasks run while one waits.
+    //
+    // SPEC-GAP: wait-builtin — the spec's async examples wait on fetch and
+    // name no way to pause. wait(seconds) is the simplest, and lets
+    // examples show tasks overlapping without the network.
+    wait: {
+      kind: "builtin",
+      params: ["seconds"],
+      async run(args, call) {
+        const example = "For example: wait(0.5) waits half a second.";
+        const value = expectArgs("wait", this.params, args, call, 1, example)[0] as Value;
+        if (value.kind !== "int" && value.kind !== "decimal") {
+          throw new TideError(
+            "E211",
+            `wait needs a number of seconds, but this is ${showValue(value)}.`,
+            call.argSpans[0],
+            example,
+          );
+        }
+        const seconds = toDecimal(value);
+        if (seconds.isNegative() || seconds.greaterThan(MAX_WAIT_SECONDS)) {
+          throw new TideError(
+            "E211",
+            `wait can wait from 0 to ${MAX_WAIT_SECONDS.toLocaleString("en-US")} seconds (a day), but this is ${repr(value)}.`,
+            call.argSpans[0],
+          );
+        }
+        // Milliseconds for the host's timer: a count of time, not a Tide
+        // value, so a JavaScript number is right here.
+        await call.waitFor(call.host.wait(seconds.times(1000).toNumber()));
+        return NONE;
+      },
+    },
+
+    // fetch gets a web page. The program waits for it like for anything
+    // else (no async or await to write), and other tasks run meanwhile.
+    //
+    // SPEC-GAP: fetch-results — the spec shows `page.status` but not the
+    // rest. fetch gives a Response record with status, ok (status 200 to
+    // 299) and text. Any answer counts, even 404 (check .ok); only no answer
+    // at all is a failure for else err. Turning JSON into maps and lists
+    // waits for the standard library.
+    fetch: {
+      kind: "builtin",
+      params: ["url"],
+      async run(args, call) {
+        const example = 'For example: fetch("https://tidelang.github.io/tide/data/hello.txt")';
+        expectArgs("fetch", this.params, args, call, 1, example);
+        const url = need("fetch", this.params, args, 0, "string", call, example).value;
+        if (!/^https?:\/\//.test(url)) {
+          throw new TideError(
+            "E211",
+            `fetch needs a web address starting with https:// or http://, but this is ${repr(str(url))}.`,
+            call.argSpans[0],
+            example,
+          );
+        }
+        let page;
+        try {
+          page = await call.waitFor(call.host.fetch(url));
+        } catch (error) {
+          const noAnswer = error as NoAnswer;
+          throw new TideFailure(
+            "E225",
+            `fetch couldn't reach ${url}: ${noAnswer.message}.`,
+            call.span,
+            noAnswer.hint ?? FETCH_HINT,
+          );
+        }
+        const status = BigInt(page.status);
+        const fields = new Map<string, Value>([
+          ["status", int(status)],
+          ["ok", bool(status >= 200n && status <= 299n)],
+          ["text", str(page.text)],
+        ]);
+        return { kind: "record", type: RESPONSE, fields };
+      },
+    },
+
+    // fail lets a program's own functions fail the way int("abc") does:
+    // the caller can handle it with `else err`, or the program stops.
+    //
+    // SPEC-GAP: fail-builtin — the spec has errors as values but doesn't
+    // say how a program makes one. fail(message) is the simplest way.
+    fail: {
+      kind: "builtin",
+      params: ["message"],
+      async run(args, call) {
+        const example = 'fail("The cart is empty.")';
+        const value = expectArgs("fail", this.params, args, call, 1, example)[0] as Value;
+        // Passing an error on (`else err { fail(err) }`) keeps its message.
+        if (value.kind === "error") throw new TideFailure("E226", value.message, call.span);
+        throw new TideFailure(
+          "E226",
+          need("fail", this.params, args, 0, "string", call, `For example: ${example}`).value,
+          call.span,
         );
       },
     },
@@ -302,6 +470,7 @@ export const BUILTINS = new Map<string, Builtin>(
         const texts = items.map((item, i) => {
           if (item.kind === "string") return item.value;
           throw new TideError(
+            "E211",
             `join can only join Strings, but item ${i + 1} is ${showValue(item)}.`,
             call.argSpans[0],
             'Turn each item into text first: join(map(items, x => "{x}"), ", ")',
@@ -331,6 +500,7 @@ export const BUILTINS = new Map<string, Builtin>(
         const kinds = new Set(items.map((item, i) => sortKind(item, i, call)));
         if (kinds.size > 1) {
           throw new TideError(
+            "E202",
             "sort can't put numbers and Strings in order together.",
             call.argSpans[0],
             "A list to sort needs all numbers or all Strings.",
@@ -358,6 +528,7 @@ export const BUILTINS = new Map<string, Builtin>(
         for (const [i, item] of items.entries()) {
           if (item.kind !== "int" && item.kind !== "decimal") {
             throw new TideError(
+              "E211",
               `sum can only add numbers, but item ${i + 1} is ${showValue(item)}.`,
               call.argSpans[0],
               item.kind !== "string"
@@ -395,6 +566,7 @@ export const BUILTINS = new Map<string, Builtin>(
           // No truthiness here either: the function must answer true or false.
           if (keep.kind !== "bool") {
             throw new TideError(
+              "E203",
               `The function given to filter must give true or false, but it gave ${showValue(keep)}.`,
               call.argSpans[1],
               "Give back a comparison, like: filter(numbers, n => n > 2)",
@@ -405,7 +577,7 @@ export const BUILTINS = new Map<string, Builtin>(
         return list(kept);
       },
     },
-  } satisfies Record<string, Builtin>),
+  } satisfies Record<string, BuiltinBody>).map(([name, body]): [string, Builtin] => [name, { ...body, name }]),
 );
 
 type NumberValue = Extract<Value, { kind: "int" | "decimal" }>;
@@ -415,6 +587,7 @@ function sortKind(item: Value, i: number, call: BuiltinCall): "number" | "string
   if (item.kind === "int" || item.kind === "decimal") return "number";
   if (item.kind === "string") return "string";
   throw new TideError(
+    "E211",
     `sort can only put numbers or Strings in order, but item ${i + 1} is ${showValue(item)}.`,
     call.argSpans[0],
   );

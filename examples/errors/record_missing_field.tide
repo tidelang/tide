@@ -1,0 +1,2 @@
+type Item { name, price, qty = 1 }
+let tea = Item(name: "Tea")

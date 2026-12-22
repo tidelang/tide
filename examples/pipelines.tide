@@ -1,0 +1,25 @@
+# then passes a value along a line of steps, read top to bottom.
+let text = "  The Quick Brown Fox  "
+print(text then trim then lower)
+
+# A step written as a call gets the value as its first argument:
+# text then split(" ") means split(text, " ").
+let words = text then trim then split(" ")
+print(words)
+
+# Long pipelines read best one step per line.
+let lengths = words
+  then map(w => w.length)
+  then sort
+print(lengths)
+
+# Built-in functions are values, so they can be passed like any function.
+print(map(words, upper))
+let shout = upper
+print(shout("ahoy"))
+
+# Your own functions and arrows work as steps too.
+double(n) = n * 2
+let scores = [72, 95, 88]
+print(scores then sum then double)
+print(scores then filter(s => s > 80) then x => x.length)

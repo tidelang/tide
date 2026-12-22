@@ -1,0 +1,4 @@
+let name = "  "
+if name then trim == "" {
+  print("No name given")
+}

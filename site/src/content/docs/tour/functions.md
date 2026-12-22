@@ -125,7 +125,15 @@ print(filter(prices, p => p > 5))
 [10, 25]
 ```
 
-Built-in functions like `upper` can't be passed around yet, so wrap one in an arrow: `map(words, w => upper(w))`.
+Built-in functions are values too, so you can pass one straight in:
+
+```tide
+print(map(["sea", "glass"], upper))
+```
+
+```text title="Output"
+["SEA", "GLASS"]
+```
 
 ## Arguments are copies
 

@@ -1,7 +1,8 @@
-Error on line 1, column 1 in functions_call_before_define.tide
+Error E201 on line 1, column 1 in functions_call_before_define.tide
 Unknown function 'say_hello'.
 
   1 | say_hello()
     | ^^^^^^^^^
 
 Hint: Tide reads from top to bottom: define a function, like greet(name) { … }, above the line that calls it.
+More: tide explain E201

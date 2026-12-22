@@ -19,6 +19,7 @@
 //    (`&&`, `!`, single quotes, semicolons).
 
 import { TideError, type Span } from "./errors.js";
+import type { ErrorCode } from "./explanations.js";
 
 export type TokenKind =
   | "int" // 42, 1_000_000
@@ -48,15 +49,16 @@ export interface Token {
 /**
  * Words with special meaning. These are the keywords from the spec's syntax
  * highlighting table plus `in`, `to` and `until`, which the loops and ranges
- * need. Some (`match`, `type`, `use`, `test`, `then`) are reserved
- * now so they can't be used as names, even though the parser doesn't support
- * them yet. `start`, `together` and `with` are left out until v0.2 settles them.
+ * need, `with` for record copies, `assert` for tests, and `start` and
+ * `together` for tasks. `use` is reserved now so it can't be used as a
+ * name, even though the parser doesn't support it yet.
  */
 // prettier-ignore
 export const KEYWORDS = new Set([
   "let", "var", "if", "else", "while", "repeat", "for", "in", "to", "until",
   "and", "or", "not", "true", "false", "none",
-  "match", "return", "type", "use", "test", "then",
+  "match", "return", "type", "use", "test", "assert", "then", "with",
+  "start", "together",
 ]);
 
 // Longest first, so `//` wins over `/` and `==` over `=`.
@@ -162,7 +164,7 @@ class Lexer {
 
       if (ch === "") {
         if (inInterpolation) {
-          throw this.error("This {…} in a string is never closed.", "Add a } to end the expression.", 1, true);
+          throw this.error("E101", "This {…} in a string is never closed.", "Add a } to end the expression.", 1, true);
         }
         break;
       }
@@ -174,7 +176,11 @@ class Lexer {
 
       if (ch === "\n") {
         if (inInterpolation) {
-          throw this.error("A {…} in a string has to close on the same line.", "Add a } before the end of the line.");
+          throw this.error(
+            "E104",
+            "A {…} in a string has to close on the same line.",
+            "Add a } before the end of the line.",
+          );
         }
         pendingNewline ??= this.makeToken("newline", "\n", this.line, this.column, 1);
         this.advance();
@@ -217,12 +223,14 @@ class Lexer {
         const opener = brackets[brackets.length - 1];
         if (opener === undefined) {
           throw this.error(
+            "E102",
             `This ${op} doesn't close anything.`,
             "Remove it, or add the opening bracket it belongs to.",
           );
         }
         if (OPENERS[opener.text] !== op) {
           throw this.error(
+            "E102",
             `This ${op} doesn't match the ${opener.text} on line ${opener.line}.`,
             `Close the ${opener.text} with ${OPENERS[opener.text]} first.`,
           );
@@ -240,6 +248,7 @@ class Lexer {
     if (brackets.length > 0) {
       const open = brackets[brackets.length - 1];
       throw new TideError(
+        "E101",
         `This ${open.text} is never closed.`,
         { line: open.line, column: open.column, length: 1 },
         `Add a matching ${OPENERS[open.text]}.`,
@@ -283,6 +292,7 @@ class Lexer {
     const text = this.source.slice(start, this.pos);
     if (!/^\d+(_\d+)*(\.\d+(_\d+)*)?$/.test(text)) {
       throw new TideError(
+        "E103",
         `'${text}' isn't a valid number.`,
         { line, column, length: text.length },
         "Underscores go between digits, like 1_000_000.",
@@ -290,6 +300,7 @@ class Lexer {
     }
     if (isNameStart(this.peek())) {
       throw this.error(
+        "E103",
         `A number can't have a letter right after it.`,
         "Put a space or an operator between them, like 2 * x.",
       );
@@ -334,6 +345,7 @@ class Lexer {
       const ch = this.peek();
       if (ch === "" || ch === "\n") {
         throw new TideError(
+          "E101",
           "This string is never closed.",
           { line: openLine, column: openColumn, length: 1 },
           'Add a " at the end. For text over several lines, use """.',
@@ -362,6 +374,7 @@ class Lexer {
 
     const unclosed = () =>
       new TideError(
+        "E101",
         'This """ string is never closed.',
         { line: openLine, column: openColumn, length: 3 },
         'End it with """ on its own line.',
@@ -372,7 +385,7 @@ class Lexer {
     while (this.peek() === " " || this.peek() === "\t" || this.peek() === "\r") this.advance();
     if (this.peek() === "") throw unclosed();
     if (this.peek() !== "\n") {
-      throw this.error('Start the text on the line after the opening """.', 'Put a new line right after """.');
+      throw this.error("E104", 'Start the text on the line after the opening """.', 'Put a new line right after """.');
     }
     this.advance();
 
@@ -433,6 +446,7 @@ class Lexer {
       const next = this.peek(1);
       if (!(next in escapes) || next === "") {
         throw this.error(
+          "E104",
           `Unknown escape '\\${next}' in this string.`,
           'Tide knows \\n, \\t, \\", \\\\ and \\{. Write \\\\ for a backslash.',
           2,
@@ -449,6 +463,7 @@ class Lexer {
       this.advance();
       if (this.interpolationDepth >= MAX_NESTING) {
         throw new TideError(
+          "E108",
           `This string is nested too deeply (more than ${MAX_NESTING} strings inside each other's {…}).`,
           span,
           "Split it into steps, giving each part a name: let part = …",
@@ -458,7 +473,7 @@ class Lexer {
       const tokens = this.lexTokens(true);
       this.interpolationDepth--;
       if (tokens.length === 0) {
-        throw new TideError("This {} in a string is empty.", span, "To write a literal brace, use \\{.");
+        throw new TideError("E104", "This {} in a string is empty.", span, "To write a literal brace, use \\{.");
       }
       parts.addExpr(tokens, span);
       return;
@@ -475,14 +490,18 @@ class Lexer {
   private unknownCharacter(ch: string): TideError {
     const doubled = this.peek(1) === ch ? 2 : 1; // underline both characters of && and ||
     if (ch === "&")
-      return this.error("Tide uses the word 'and' instead of &&.", "Write: if ready and done { … }", doubled);
+      return this.error("E105", "Tide uses the word 'and' instead of &&.", "Write: if ready and done { … }", doubled);
     if (ch === "|")
-      return this.error("Tide uses the word 'or' instead of ||.", "Write: if sunny or warm { … }", doubled);
-    if (ch === "!") return this.error("Tide uses the word 'not' instead of !.", "Write: if not done { … }");
-    if (ch === "'") return this.error("Strings use double quotes in Tide.", 'Write "like this".');
+      return this.error("E105", "Tide uses the word 'or' instead of ||.", "Write: if sunny or warm { … }", doubled);
+    if (ch === "!") return this.error("E105", "Tide uses the word 'not' instead of !.", "Write: if not done { … }");
+    if (ch === "'") return this.error("E105", "Strings use double quotes in Tide.", 'Write "like this".');
     if (ch === ";")
-      return this.error("Tide doesn't use semicolons.", "A new line ends a statement, so just start a new line.");
-    return this.error(`Tide doesn't understand the character '${ch}' here.`);
+      return this.error(
+        "E105",
+        "Tide doesn't use semicolons.",
+        "A new line ends a statement, so just start a new line.",
+      );
+    return this.error("E106", `Tide doesn't understand the character '${ch}' here.`);
   }
 
   private rejectDirectionControls(): void {
@@ -491,14 +510,15 @@ class Lexer {
     const linesBefore = this.source.slice(0, match.index).split("\n");
     const code = match[0].charCodeAt(0).toString(16).toUpperCase();
     throw new TideError(
+      "E107",
       `This code has a hidden character (U+${code}) that can make it look different from what it does.`,
       { line: linesBefore.length, column: linesBefore[linesBefore.length - 1].length + 1, length: 1 },
       "Delete it. If the code was copied from somewhere, check what it really says.",
     );
   }
 
-  private error(message: string, hint?: string, length = 1, incomplete = false): TideError {
-    return new TideError(message, { line: this.line, column: this.column, length }, hint, incomplete);
+  private error(code: ErrorCode, message: string, hint?: string, length = 1, incomplete = false): TideError {
+    return new TideError(code, message, { line: this.line, column: this.column, length }, hint, incomplete);
   }
 
   private makeToken(kind: TokenKind, text: string, line: number, column: number, length: number): Token {

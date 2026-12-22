@@ -1,19 +1,23 @@
 // Friendly errors.
 //
 // Every stage of Tide (lexer, parser, interpreter) reports problems by
-// throwing a TideError. A TideError knows *where* the problem is (a Span) and
-// can carry a hint. `formatError` turns it into the message the user sees:
+// throwing a TideError. A TideError knows *where* the problem is (a Span),
+// has a permanent code (like E201, explained in src/explanations.ts) and can
+// carry a hint. `formatError` turns it into the message the user sees:
 //
-//   Error on line 3, column 7 in unknown_name.tide
+//   Error E201 on line 3, column 7 in unknown_name.tide
 //   Unknown name 'totl'.
 //
 //     3 | print(totl)
 //       |       ^^^^
 //
 //   Hint: Did you mean 'total'?
+//   More: tide explain E201
 //
 // Keeping the location separate from the text means the CLI, the REPL and
-// (later) Tidepool can all show the same error in their own way.
+// Tidepool can all show the same error in their own way.
+
+import type { ErrorCode } from "./explanations.js";
 
 /** A place in the source code. Lines and columns start at 1, like editors show them. */
 export interface Span {
@@ -25,6 +29,8 @@ export interface Span {
 
 export class TideError extends Error {
   constructor(
+    /** The error's permanent code, like E201 (see src/explanations.ts). */
+    public readonly code: ErrorCode,
     message: string,
     public readonly span: Span,
     public readonly hint?: string,
@@ -40,10 +46,27 @@ export class TideError extends Error {
   }
 }
 
+/**
+ * An *expected* failure, like `int("abc")` or `input()` after the input has
+ * ended: something that can go wrong even in a correct program. The spec
+ * calls these errors-as-values: `int(text) else err { … }` catches one
+ * right where it happens and gets it as a value. Without an `else`, it
+ * stops the program like any error.
+ *
+ * Bugs (`items[0]`, dividing by zero) are plain TideErrors, and `else`
+ * never catches them: a bug should be fixed, not handled.
+ */
+export class TideFailure extends TideError {
+  constructor(code: ErrorCode, message: string, span: Span, hint?: string) {
+    super(code, message, span, hint);
+    this.name = "TideFailure";
+  }
+}
+
 /** Builds the full, human-friendly message for an error. */
 export function formatError(error: TideError, source: string, fileName?: string): string {
   const { line, column, length } = error.span;
-  const where = `Error on line ${line}, column ${column}` + (fileName ? ` in ${fileName}` : "");
+  const where = `Error ${error.code} on line ${line}, column ${column}` + (fileName ? ` in ${fileName}` : "");
   const lines = [where, error.message];
 
   const sourceLine = source.split(/\r?\n/)[line - 1];
@@ -60,6 +83,8 @@ export function formatError(error: TideError, source: string, fileName?: string)
   }
 
   if (error.hint) lines.push("", `Hint: ${error.hint}`);
+  // The code leads to the longer story: what went wrong, why, and a fix.
+  lines.push(`More: tide explain ${error.code}`);
   return lines.join("\n");
 }
 

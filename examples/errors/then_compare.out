@@ -1,0 +1,8 @@
+Error E119 on line 2, column 19 in then_compare.tide
+A then step is one function or call, so '==' can't follow it.
+
+  2 | if name then trim == "" {
+    |                   ^^
+
+Hint: To use what the pipeline gives, put it in brackets, like: (text then trim) == …
+More: tide explain E119

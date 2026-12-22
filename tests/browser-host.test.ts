@@ -31,7 +31,7 @@ describe("WorkerHost", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ type: "done", ok: false });
     const message = (sent[0] as { message: string }).message;
-    expect(message).toContain("Error on line 1, column 7 in main.tide");
+    expect(message).toContain("Error E201 on line 1, column 7 in main.tide");
     expect(message).toContain("Unknown name 'totl'.");
   });
 
@@ -96,5 +96,42 @@ describe("share links", () => {
     expect(programFromFragment("#intro")).toBeNull();
     expect(programFromFragment("#code=%%%")).toBeNull(); // not base64
     expect(programFromFragment("#code=_w")).toBeNull(); // the byte 0xFF alone isn't valid UTF-8
+  });
+});
+
+describe("WorkerHost tests and tasks", () => {
+  it("runs the test blocks when asked, and sends the report", async () => {
+    const { host, sent } = makeHost();
+    await host.receive({ type: "run", source: 'print("hi")\ntest "a" {\n  assert 1 == 1\n}', tests: true });
+    expect(sent).toEqual([
+      { type: "print", text: "hi" },
+      { type: "done", ok: true, report: '✅ "a"\n\nThe test passes.', passed: true },
+    ]);
+  });
+
+  it("sends the program's error instead of a report when it stops", async () => {
+    const { host, sent } = makeHost();
+    await host.receive({ type: "run", source: 'print(nope)\ntest "a" {\n  assert true\n}', tests: true });
+    expect(sent[0]).toMatchObject({ type: "done", ok: false });
+  });
+
+  it("waits and fetches for real", async () => {
+    const { host } = makeHost();
+    await host.wait(1);
+    await expect(host.fetch("http://127.0.0.1:1/")).rejects.toThrow("no connection");
+  });
+
+  it("explains that a browser can only fetch sites that allow it", async () => {
+    // A browser gives the same error for "no connection" and "this site
+    // doesn't let other pages read it", so the message names both.
+    const { host, sent } = makeHost();
+    await host.receive({ type: "run", source: 'fetch("http://127.0.0.1:1/")' });
+    const message = (sent[0] as { message: string }).message;
+    expect(message).toContain(
+      "fetch couldn't reach http://127.0.0.1:1/: the site doesn't let pages in a browser read it, or there's no connection.",
+    );
+    expect(message).toContain(
+      "Hint: Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any site.",
+    );
   });
 });

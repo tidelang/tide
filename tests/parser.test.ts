@@ -119,7 +119,7 @@ describe("parser", () => {
     );
     expect(parseError("items.add(1) { }").message).toBe("A call can't have a block after it.");
     expect(parseError("greet(name)\n{\n}").message).toBe("A { block can't start on a line of its own.");
-    expect(parseError("items.get(1) = 2").message).toContain("Only a name or a list item can be changed");
+    expect(parseError("items.get(1) = 2").message).toContain("Only a name, an item or a field can be changed");
     expect(parseError("f(a, a) = a").message).toBe("'a' is already a parameter of this function.");
     expect(parseError("let f = (a, a) => a").message).toBe("'a' is already a parameter of this function.");
     expect(parseError("let f = (a 1) => a").message).toBe("Expected a comma or ) after this parameter.");
@@ -144,7 +144,7 @@ describe("parser", () => {
   });
 
   it("explains mistakes in expressions", () => {
-    expect(parseError("1 = 2").message).toContain("Only a name or a list item can be changed");
+    expect(parseError("1 = 2").message).toContain("Only a name, an item or a field can be changed");
     expect(parseError("x[1 2]").message).toBe("Expected ] after the index.");
     expect(parseError("(1 2)").message).toBe("Expected ) to close the (.");
     expect(parseError("[1 2]").message).toBe("Expected a comma or ] after this item.");
@@ -156,10 +156,8 @@ describe("parser", () => {
   });
 
   it("names features that aren't built yet, as statements or as values", () => {
-    expect(parseError("match x { }").hint).toContain("v0.2");
-    expect(parseError("let y = then").message).toBe("'then' isn't supported yet.");
-    expect(parseError("[:]").message).toBe("Maps aren't supported yet.");
-    expect(parseError('["a": 1]').message).toBe("Maps aren't supported yet.");
+    expect(parseError("let y = then").message).toBe("Expected a value here, but found 'then'.");
+    expect(parseError("let y = use").message).toBe("'use' isn't supported yet.");
   });
 
   it("parses named values in calls, after the values given in order", () => {
@@ -224,12 +222,18 @@ describe("parser", () => {
     }
     expect(parseError("let x: int = 1").hint).toBe("Tide calls it Int.");
     expect(parseError("let x: float = 1").hint).toBe("Tide calls it Decimal.");
-    expect(parseError("let x: Strng = 1").hint).toBe("Did you mean 'String'?");
-    const unknown = parseError("let x: Zebra = 1");
-    expect(unknown.message).toBe("Unknown type 'Zebra'.");
-    expect(unknown.hint).toBe("Types you can use: Int, Decimal, String, Bool, List, Function.");
+    // A lowercase name can't be a type; a capitalized one may be made with
+    // `type`, so it's checked when the program runs (see interpreter tests).
+    const unknown = parseError("let x: zebra = 1");
+    expect(unknown.message).toBe("Unknown type 'zebra'.");
+    expect(unknown.hint).toBe(
+      "Types you can use: Int, Decimal, String, Bool, List, Map, Function, Error, Task, or one made with type.",
+    );
+    expect(parseError("let x: strng = 1").hint).toBe("Did you mean 'String'?");
+    expect(parseError("let x: Integer = 1").hint).toBe("Tide calls it Int.");
+    expect(parseSource("let x: Zebra = 1").statements[0]).toMatchObject({ type: { name: "Zebra" } });
     expect(parseError("let x: = 1").message).toBe("Expected a type after the colon.");
-    expect(parseError("let x: Int? = 1").message).toBe("Optional types like Int? are planned for v0.2.");
+    expect(parseError("let x: dict = [:]").hint).toBe("Tide calls it Map.");
     expect(parseError("let x: List[Int] = []").message).toBe("Types for the items in a list aren't supported yet.");
   });
 
@@ -303,5 +307,246 @@ describe("parser", () => {
       const [stmt] = parse([tok("string", '""'), tok("eof", "")]).statements;
       expect(stmt.kind === "ExprStmt" && stmt.expr).toMatchObject({ kind: "String", parts: [] });
     });
+  });
+});
+
+describe("then pipelines", () => {
+  it("builds a chain that runs left to right", () => {
+    const [stmt] = parseSource('text then trim then split(" ")').statements;
+    expect(stmt.kind === "ExprStmt" && stmt.expr).toMatchObject({
+      kind: "Pipe",
+      value: { kind: "Pipe", value: { kind: "Name", name: "text" }, step: { kind: "Name", name: "trim" } },
+      step: { kind: "Call", callee: { kind: "Name", name: "split" } },
+    });
+  });
+
+  it("refuses more after a step, since it's unclear what it would apply to", () => {
+    for (const op of ["==", "+", "??", "and", "to"]) {
+      const error = parseError(`let x = text then trim ${op} y`);
+      expect(error.message).toBe(`A then step is one function or call, so '${op}' can't follow it.`);
+      expect(error.hint).toContain(`(text then trim) ${op}`);
+    }
+  });
+});
+
+describe("match", () => {
+  it("parses cases with several patterns, ranges, _ and block bodies", () => {
+    const source = 'match day {\n  "Sat", "Sun" => "weekend"\n  1 to 5 => { "numbers" }\n  _ => "other"\n}';
+    const [stmt] = parseSource(source).statements;
+    expect(stmt.kind === "ExprStmt" && stmt.expr).toMatchObject({
+      kind: "Match",
+      value: { kind: "Name", name: "day" },
+      cases: [
+        { patterns: [{ kind: "String" }, { kind: "String" }] },
+        { patterns: [{ kind: "Range", inclusive: true }] },
+        { patterns: [{ kind: "Wildcard" }] },
+      ],
+    });
+  });
+
+  it("reads a name in a case as a value to compare with, not an arrow", () => {
+    const [stmt] = parseSource("match x {\n  limit => 1\n}").statements;
+    expect(stmt.kind === "ExprStmt" && stmt.expr).toMatchObject({
+      cases: [{ patterns: [{ kind: "Name", name: "limit" }] }],
+    });
+  });
+
+  it("explains mistakes in a match", () => {
+    expect(parseError("match x").message).toBe("Expected { to start the match.");
+    // The lexer notices the missing } first, and the REPL asks for more.
+    expect(parseError("match x {\n  1 => 2").incomplete).toBe(true);
+    expect(parseError("match x { }").message).toBe("This match has no cases.");
+    expect(parseError("match x {\n  1 2\n}").message).toBe("Expected => after this case.");
+    expect(parseError("match x {\n  1 => 2 3\n}").message).toBe("Unexpected '3' here.");
+    const late = parseError("match x {\n  _ => 1\n  2 => 3\n}");
+    expect(late.message).toBe("This case can never be reached: the _ case above it fits everything.");
+    expect(late.span.line).toBe(3);
+  });
+});
+
+describe("maps, ?? and optional types", () => {
+  it("tells maps from lists by the first item", () => {
+    const expr = (source: string) => (parseSource(source).statements[0] as { expr: unknown }).expr;
+    expect(expr('["Sam": 30, "Ana": 28,]')).toMatchObject({
+      kind: "Map",
+      entries: [{ key: { kind: "String" }, value: { kind: "Int", value: 30n } }, { key: { kind: "String" } }],
+    });
+    expect(expr("[:]")).toMatchObject({ kind: "Map", entries: [] });
+    expect(expr("[]")).toMatchObject({ kind: "List", items: [] });
+  });
+
+  it("explains a list and a map mixed up", () => {
+    expect(parseError('[1, "a": 2]').message).toBe("This is a list, so its items can't have keys.");
+    expect(parseError('["a": 1, 2]').message).toBe("Every item in a map needs a key.");
+    expect(parseError("[: 1]").message).toBe("Expected ] after [:.");
+    expect(parseError('["a": 1 "b": 2]').message).toBe("Expected a comma or ] after this entry.");
+  });
+
+  it("puts ?? between the comparisons and ranges", () => {
+    const [stmt] = parseSource("a ?? 0 == b ?? 1").statements;
+    expect(stmt.kind === "ExprStmt" && stmt.expr).toMatchObject({
+      kind: "Binary",
+      op: "==",
+      left: { kind: "Binary", op: "??" },
+      right: { kind: "Binary", op: "??" },
+    });
+  });
+
+  it("reads optional types", () => {
+    const [stmt] = parseSource("var nick: String? = none").statements;
+    expect(stmt).toMatchObject({
+      kind: "Let",
+      type: { name: "String", optional: true, span: { column: 11, length: 7 } },
+    });
+    const [plain] = parseSource("var nick: String = none").statements;
+    expect(plain).toMatchObject({ type: { optional: false } });
+  });
+});
+
+describe("types and with", () => {
+  it("parses fields, defaults, types and methods", () => {
+    const source =
+      "type Item {\n  name: String, price\n  qty = 1\n  total() = self.price * self.qty\n  describe() {\n    self.name\n  }\n}";
+    const [stmt] = parseSource(source).statements;
+    expect(stmt).toMatchObject({
+      kind: "Type",
+      name: "Item",
+      fields: [
+        { name: "name", type: { name: "String" } },
+        { name: "price", type: null, default: null },
+        { name: "qty", default: { kind: "Int", value: 1n } },
+      ],
+      methods: [{ name: "total" }, { name: "describe" }],
+    });
+    expect(parseSource("type Empty { }").statements[0]).toMatchObject({ fields: [], methods: [] });
+    expect(parseSource("type P { x, y, }").statements[0]).toMatchObject({ fields: [{ name: "x" }, { name: "y" }] });
+  });
+
+  it("parses with, and field changes as assignments", () => {
+    const expr = (source: string) => (parseSource(source).statements[0] as { expr: unknown }).expr;
+    expect(expr("p with { x: 5, y: 6 }")).toMatchObject({
+      kind: "With",
+      target: { kind: "Name", name: "p" },
+      changes: [{ name: "x" }, { name: "y" }],
+    });
+    expect(expr("p with {\n  x: 5,\n  y: 6\n}")).toMatchObject({ changes: [{ name: "x" }, { name: "y" }] });
+    expect(parseSource("p.x = 5").statements[0]).toMatchObject({
+      kind: "Assign",
+      target: { kind: "Member", name: "x" },
+    });
+  });
+
+  it("explains mistakes in a type", () => {
+    expect(parseError("type point { x }").message).toBe("A type's name starts with a capital letter.");
+    expect(parseError("type point { x }").hint).toBe("For example: type Point { … }");
+    expect(parseError("type Point").message).toBe("Expected { after 'type Point'.");
+    expect(parseError("type String { x }").message).toBe("String is a type built into Tide.");
+    expect(parseError("type Map { x }").hint).toBe("Give yours its own name, like: type MyMap { … }");
+    expect(parseError("type Point { x, x }").message).toBe("'x' is already in type Point.");
+    expect(parseError("type Point { x\n  x() = 1 }").message).toBe("'x' is already in type Point.");
+    expect(parseError("type Point { self }").message).toBe("'self' can't be a field name.");
+    expect(parseError("type Point { 5 }").message).toBe("Expected a field name.");
+    expect(parseError("type Point { x y }").message).toBe("Unexpected 'y' here.");
+  });
+
+  it("explains mistakes in with", () => {
+    expect(parseError("p with x").message).toBe("Expected { after with.");
+    expect(parseError("p with { }").message).toBe("with needs at least one field to change.");
+    expect(parseError("p with { x 5 }").message).toBe("Expected : after 'x'.");
+    expect(parseError("p with { x: 1, x: 2 }").message).toBe("'x' is changed twice.");
+    expect(parseError("p with { x: 1 y: 2 }").message).toBe("Expected a comma or } after this change.");
+  });
+});
+
+describe("else err", () => {
+  it("handles everything to its left, with or without a name", () => {
+    const [stmt] = parseSource("let n = int(text) else err { 0 }").statements;
+    expect(stmt).toMatchObject({
+      kind: "Let",
+      value: { kind: "Else", value: { kind: "Call" }, name: "err", body: { statements: [{ kind: "ExprStmt" }] } },
+    });
+    const [plain] = parseSource("int(text) else { 0 }").statements;
+    expect(plain.kind === "ExprStmt" && plain.expr).toMatchObject({ kind: "Else", name: null });
+    // An if's own else stays with the if.
+    const [cond] = parseSource("let x = if a { 1 } else { 2 }").statements;
+    expect(cond).toMatchObject({ value: { kind: "If", otherwise: { statements: [{}] } } });
+  });
+
+  it("explains a missing block", () => {
+    expect(parseError("int(text) else err").message).toBe("Expected { after else.");
+    expect(parseError("int(text) else 0").message).toBe("Expected { after else.");
+  });
+});
+
+describe("test blocks and assert", () => {
+  it("parses tests at the top level and keeps the source of what assert checks", () => {
+    const program = parseSource('test "adds" {\n  assert add(2,  3) == 5\n  assert ok\n}');
+    expect(program.statements[0]).toMatchObject({
+      kind: "Test",
+      name: "adds",
+      body: {
+        statements: [
+          { kind: "Assert", text: "add(2,  3) == 5", sides: { left: "add(2,  3)", right: "5" } },
+          { kind: "Assert", text: "ok", sides: null },
+        ],
+      },
+    });
+    // A check over two lines reads as one, with a space for the line break.
+    const [split] = parseSource("assert total ==\n  9").statements;
+    expect(split).toMatchObject({ text: "total == 9", sides: { left: "total", right: "9" } });
+    // A block inside the check reads as one line too.
+    const [block] = parseSource("assert if ok {\n  1\n} else { 2 } == 1").statements;
+    expect(block).toMatchObject({ text: "if ok { 1 } else { 2 } == 1" });
+    // Only comparisons get sides: `and` doesn't.
+    expect(parseSource("assert a == 1 and b").statements[0]).toMatchObject({ sides: null });
+    // A test name may contain an escaped brace.
+    expect(parseSource('test "a \\{b}" { }').statements[0]).toMatchObject({ name: "a {b}" });
+  });
+
+  it("explains mistakes in tests", () => {
+    expect(parseError("test { }").message).toBe("Expected the test's name, in quotes.");
+    expect(parseError('test "a{1}" { }').message).toBe("A test's name can't use {…}.");
+    expect(parseError('test "a" { }\ntest "a" { }').message).toBe('There\'s already a test named "a".');
+    expect(parseError('test "a"').message).toBe("Expected { after the test's name.");
+    const nested = parseError('f() {\n  test "a" { }\n}');
+    expect(nested.message).toBe("A test goes at the top level of a file, not inside a block.");
+    expect(nested.span).toMatchObject({ line: 2, column: 3 });
+  });
+
+  it("explains an empty assert", () => {
+    for (const source of ["assert", "assert\nx", 'test "a" { assert }']) {
+      expect(parseError(source).message, source).toBe("assert needs something to check.");
+    }
+  });
+});
+
+describe("start and together", () => {
+  it("parses start in front of a call, and together in front of a for loop", () => {
+    const [stmt] = parseSource("let t = start fetch(url)").statements;
+    expect(stmt).toMatchObject({ value: { kind: "Start", call: { kind: "Call", callee: { name: "fetch" } } } });
+    const [method] = parseSource("start cart.total()").statements;
+    expect(method).toMatchObject({ kind: "ExprStmt", expr: { kind: "Start", call: { callee: { kind: "Member" } } } });
+    const [loop] = parseSource("let pages = together for url in urls { fetch(url) }").statements;
+    expect(loop).toMatchObject({ value: { kind: "Together", loop: { kind: "For", item: "url" } } });
+  });
+
+  it("explains start without a call, and together without a for loop", () => {
+    const notCall = parseError("let t = start fetch");
+    expect(notCall.message).toBe("start runs a call in the background, so a call has to follow it.");
+    expect(notCall.span).toMatchObject({ column: 15, length: 5 });
+    expect(parseError("together [1, 2]").message).toBe("together goes in front of a for loop.");
+  });
+});
+
+describe("a { on its own line", () => {
+  it("explains a block's { cut off by a new line, for any block", () => {
+    for (const source of ["if ok\n{\n  1\n}", "while ok\n\n{\n}", "for x in xs\n{\n}"]) {
+      const error = parseError(source);
+      expect(error.message, source).toBe("A { block can't start on a line of its own.");
+      expect(error.code).toBe("E110");
+    }
+    expect(parseError("if ok\n{\n}").hint).toBe("Put the { at the end of the line before it, like: if … {");
+    // A new line followed by something else is still just a missing {.
+    expect(parseError("if ok\nprint(1)").message).toBe("Expected { to start the if block.");
   });
 });

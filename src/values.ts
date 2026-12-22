@@ -7,6 +7,7 @@
 
 import { Decimal } from "decimal.js";
 import type { Block, Param, TypeName } from "./ast.js";
+import type { Builtin } from "./builtins.js";
 import type { Environment } from "./environment.js";
 
 /**
@@ -18,7 +19,20 @@ export const DECIMAL_PRECISION = 34;
 export const TideDecimal = Decimal.clone({ precision: DECIMAL_PRECISION, rounding: Decimal.ROUND_HALF_EVEN });
 export type TideDecimal = Decimal;
 
-export type Value = IntValue | DecimalValue | StringValue | BoolValue | ListValue | NoneValue | FunctionValue;
+export type Value =
+  | IntValue
+  | DecimalValue
+  | StringValue
+  | BoolValue
+  | ListValue
+  | MapValue
+  | RecordValue
+  | TypeValue
+  | ErrorValue
+  | TaskValue
+  | NoneValue
+  | FunctionValue
+  | Builtin;
 
 export interface IntValue {
   kind: "int";
@@ -53,6 +67,76 @@ export interface NoneValue {
 }
 
 /**
+ * A map, `["Sam": 30, "Ana": 28]`: values looked up by key. The keys are
+ * Strings or Ints. A JavaScript Map can't compare two Tide values by
+ * value, so each entry is stored under a text form of its key
+ * (`mapKeyId`), and keeps the key itself for printing and looping. A
+ * JavaScript Map also remembers the order entries were added, so a Tide
+ * map prints and loops in that order.
+ */
+export interface MapValue {
+  kind: "map";
+  entries: Map<string, { key: Value; value: Value }>;
+}
+
+/**
+ * Work started with `start fetch(url)`: it runs while the program carries
+ * on, and `task.result` gives its value, waiting if it isn't finished. The
+ * state is shared by every copy of the task, since they all stand for the
+ * same piece of work (copying a task doesn't start the work again).
+ */
+export interface TaskValue {
+  kind: "task";
+  state: TaskState;
+}
+
+export interface TaskState {
+  done: boolean;
+  /** What the work gave; meaningful once `done` and not `failed`. */
+  value: Value;
+  failed: boolean;
+  /** What stopped the work, when `failed`: a TideError, or a bug in Tide. */
+  error: unknown;
+  /** True once something has looked at the result, so a failure isn't lost silently. */
+  read: boolean;
+  /** Settles when the work is done. */
+  settled: Promise<void>;
+}
+
+/**
+ * An expected failure caught by `else err`: `err` holds one of these. It
+ * shows as its message, so `print("Oops: {err}")` reads naturally.
+ */
+export interface ErrorValue {
+  kind: "error";
+  message: string;
+}
+
+/**
+ * A type made with `type Item { name, price, qty = 1 }`. It's a value too:
+ * calling it makes a record, `Item(name: "Coffee", price: 4.50)`. Its
+ * fields work like a function's parameters (defaults and types included),
+ * and it remembers the scope it was made in, for defaults and methods.
+ */
+export interface TypeValue {
+  kind: "type";
+  name: string;
+  fields: Param[];
+  methods: Map<string, FunctionValue>;
+  closure: Environment;
+}
+
+/**
+ * A value made from a type: `Item(name: "Coffee", price: 4.50, qty: 1)`.
+ * Its fields are kept in the order the type lists them, for printing.
+ */
+export interface RecordValue {
+  kind: "record";
+  type: TypeValue;
+  fields: Map<string, Value>;
+}
+
+/**
  * A function is a value like any other: it can be stored, passed and
  * returned. It remembers the scope it was made in (`closure`), so its body
  * can use the variables around its definition, even after the block that
@@ -65,6 +149,18 @@ export interface FunctionValue {
   params: Param[];
   body: Block;
   closure: Environment;
+}
+
+/**
+ * Anything that can be called: a function made in Tide, or a built-in like
+ * `upper`. Both are values, so `map(words, upper)` works like
+ * `map(words, w => upper(w))`.
+ */
+export type Callable = FunctionValue | Builtin | TypeValue;
+
+/** Anything that can be called. A type counts: calling it makes a record. */
+export function isCallable(value: Value): value is Callable {
+  return value.kind === "function" || value.kind === "builtin" || value.kind === "type";
 }
 
 export const NONE: NoneValue = { kind: "none" };
@@ -93,6 +189,33 @@ export const str = (value: string): StringValue => ({ kind: "string", value });
 export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
 export const list = (items: Value[]): ListValue => ({ kind: "list", items });
 
+/**
+ * The text a map stores a key under, or null for a value that can't be a
+ * key. The kind goes in front, so the key 1 and the key "1" stay apart.
+ *
+ * SPEC-GAP: map-keys — the spec's maps use String keys; Ints are allowed
+ * too (`squares[3]`). Decimals, lists and other values can't be keys, which
+ * avoids deciding whether the key 2 and the key 2.0 are the same.
+ */
+export function mapKeyId(key: Value): string | null {
+  if (key.kind === "string") return "s" + key.value;
+  if (key.kind === "int") return "i" + key.value.toString();
+  return null;
+}
+
+/** The types built into Tide, for annotations like `: Int`. */
+export const BUILTIN_TYPES: readonly TypeName[] = [
+  "Int",
+  "Decimal",
+  "String",
+  "Bool",
+  "List",
+  "Map",
+  "Function",
+  "Error",
+  "Task",
+];
+
 /** The name users see in error messages for each kind of value. */
 export const TYPE_NAMES: Record<Value["kind"], string> = {
   int: "Int",
@@ -100,13 +223,21 @@ export const TYPE_NAMES: Record<Value["kind"], string> = {
   string: "String",
   bool: "Bool",
   list: "List",
+  map: "Map",
+  // A record's type name is its own type's name (see typeName).
+  record: "Record",
+  type: "Type",
+  error: "Error",
+  task: "Task",
   none: "none",
   function: "Function",
+  // A built-in is a function too, as far as a program can tell.
+  builtin: "Function",
 };
 
 /** The name users see in error messages: Int, Decimal, String, Bool, List, none. */
 export function typeName(value: Value): string {
-  return TYPE_NAMES[value.kind];
+  return value.kind === "record" ? value.type.name : TYPE_NAMES[value.kind];
 }
 
 /** "an Int", "a String", "none": for sentences like "Can't add a String and an Int." */
@@ -117,7 +248,9 @@ export function describeType(value: Value): string {
 
 /** "an Int (5)", "a String ("hi")", "none": a value described for error messages. */
 export function showValue(value: Value): string {
-  if (value.kind === "none" || value.kind === "list" || value.kind === "function") return describeType(value);
+  if (["none", "list", "map", "record", "error", "task"].includes(value.kind) || isCallable(value)) {
+    return describeType(value);
+  }
   return `${describeType(value)} (${repr(value)})`;
 }
 
@@ -132,6 +265,7 @@ export function withArticle(name: string): string {
  * `price: Decimal` given 5 is fine, and 5 stays an Int.
  */
 export function hasType(value: Value, type: TypeName): boolean {
+  // A type made with `type` is checked by the interpreter, which can look its name up.
   switch (type) {
     case "Int":
       return value.kind === "int";
@@ -143,8 +277,14 @@ export function hasType(value: Value, type: TypeName): boolean {
       return value.kind === "bool";
     case "List":
       return value.kind === "list";
+    case "Map":
+      return value.kind === "map";
     case "Function":
-      return value.kind === "function";
+      return isCallable(value);
+    case "Error":
+      return value.kind === "error";
+    case "Task":
+      return value.kind === "task";
   }
 }
 
@@ -154,6 +294,7 @@ export function hasType(value: Value, type: TypeName): boolean {
 
 /** How `print` and `{…}` interpolation show a value: strings appear as-is. */
 export function display(value: Value): string {
+  if (value.kind === "error") return value.message;
   return value.kind === "string" ? value.value : repr(value);
 }
 
@@ -177,12 +318,27 @@ export function repr(value: Value): string {
       return value.value ? "true" : "false";
     case "list":
       return "[" + value.items.map(repr).join(", ") + "]";
+    case "map":
+      // An empty map is written [:], so it can't be mistaken for an empty list.
+      if (value.entries.size === 0) return "[:]";
+      return "[" + [...value.entries.values()].map(({ key, value }) => `${repr(key)}: ${repr(value)}`).join(", ") + "]";
     case "none":
       return "none";
     case "function":
       // A function shows its name and parameters, which is what a learner
       // needs to remember how to call it.
       return `<function${value.name === null ? "" : " " + value.name}(${value.params.map((p) => p.name).join(", ")})>`;
+    case "builtin":
+      return `<function ${value.name}(${value.params.join(", ")})>`;
+    case "type":
+      return `<type ${value.name}>`;
+    case "error":
+      return `<error: ${value.message}>`;
+    case "task":
+      return value.state.done ? "<task: done>" : "<task: running>";
+    case "record":
+      // Like the call that makes one: Item(name: "Coffee", price: 4.50, qty: 1).
+      return `${value.type.name}(${[...value.fields].map(([name, field]) => `${name}: ${repr(field)}`).join(", ")})`;
   }
 }
 
@@ -216,10 +372,33 @@ export function valuesEqual(a: Value, b: Value): boolean {
         a.items.length === b.items.length &&
         a.items.every((item, i) => valuesEqual(item, b.items[i]))
       );
+    case "map":
+      // The same keys with equal values, in any order.
+      return (
+        b.kind === "map" &&
+        a.entries.size === b.entries.size &&
+        [...a.entries].every(([id, entry]) => {
+          const other = b.entries.get(id);
+          return other !== undefined && valuesEqual(entry.value, other.value);
+        })
+      );
+    case "record":
+      // The same type, with equal fields. Types match by name, so an Item
+      // and a Product with the same fields are never equal.
+      return (
+        b.kind === "record" &&
+        a.type === b.type &&
+        [...a.fields].every(([name, field]) => valuesEqual(field, b.fields.get(name) as Value))
+      );
+    case "error":
+      return b.kind === "error" && a.message === b.message;
     case "none":
       return b.kind === "none";
     case "function":
-      // Two functions are equal only if they
+    case "builtin":
+    case "type":
+    case "task":
+      // Two functions (or tasks) are equal only if they
       // are the very same function (`let f = add` then `f == add`). Comparing
       // what two functions *do* is impossible in general.
       return a === b;
@@ -232,7 +411,7 @@ export function valuesEqual(a: Value, b: Value): boolean {
  * (in a variable, a list item or a loop variable), so no two places ever
  * share one list.
  *
- * Only lists can change in place, so only lists need copying; numbers,
+ * Only lists, maps and records can change in place, so only they need copying; numbers,
  * strings and bools are immutable and can be shared freely. So are
  * functions: copying one shares the variables it remembers, on purpose,
  * so `make_counter()`'s counter keeps counting wherever it's stored.
@@ -245,7 +424,15 @@ export function valuesEqual(a: Value, b: Value): boolean {
  * `items[i] = …` in the interpreter), that's a local change.
  */
 export function copyValue(value: Value): Value {
-  return value.kind === "list" ? list(value.items.map(copyValue)) : value;
+  if (value.kind === "list") return list(value.items.map(copyValue));
+  if (value.kind === "map") {
+    const entries = new Map([...value.entries].map(([id, { key, value }]) => [id, { key, value: copyValue(value) }]));
+    return { kind: "map", entries };
+  }
+  if (value.kind === "record") {
+    return { kind: "record", type: value.type, fields: new Map([...value.fields].map(([n, f]) => [n, copyValue(f)])) };
+  }
+  return value;
 }
 
 // ---------------------------------------------------------------------------

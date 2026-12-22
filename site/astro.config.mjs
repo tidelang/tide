@@ -5,13 +5,6 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
 const repo = "https://github.com/tidelang/tide";
-const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-
-// One grammar and two themes, shared with the future VS Code extension (see
-// "Syntax highlighting" in the spec). They live in ../syntax/ for that reason.
-const tideGrammar = readJson("../syntax/tide.tmLanguage.json");
-const tideDark = readJson("../syntax/tide-dark.json");
-const tideLight = readJson("../syntax/tide-light.json");
 
 writeChangelogPage();
 
@@ -39,32 +32,14 @@ export default defineConfig({
       social: [{ icon: "github", label: "GitHub", href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/site/` },
       customCss: ["./src/styles/tide.css"],
-      expressiveCode: {
-        themes: [tideDark, tideLight],
-        shiki: { langs: [tideGrammar] },
-        // The spec picks every color for at least 4.5:1 contrast already;
-        // without this, Expressive Code would shift them toward its own default of 5.5.
-        minSyntaxHighlightingColorContrast: 0,
-        // Quiet frames: the "Output" label sits on the code's own background
-        // instead of a gray tab bar, and shell commands get no terminal bar.
-        defaultProps: { overridesByLang: { "sh,bash,shell": { frame: "none" } } },
-        styleOverrides: {
-          borderRadius: "0.5rem",
-          frames: {
-            shadowColor: "transparent",
-            editorTabBarBackground: ({ resolveSetting }) => resolveSetting("codeBackground"),
-            editorActiveTabBackground: ({ resolveSetting }) => resolveSetting("codeBackground"),
-            editorActiveTabIndicatorTopColor: "transparent",
-            editorActiveTabForeground: ({ theme }) => (theme.type === "dark" ? "#98A6B1" : "#4F5A63"),
-            editorTabBarBorderBottomColor: "transparent",
-            editorActiveTabBorderColor: "transparent",
-          },
-        },
-      },
       sidebar: [
         { label: "Start here", items: ["tidepool", "start/install", "why"] },
         { label: "Tour of Tide", items: [{ autogenerate: { directory: "tour" } }] },
-        { label: "Language reference", collapsed: true, items: [{ autogenerate: { directory: "reference" } }] },
+        {
+          label: "Language reference",
+          collapsed: true,
+          items: [{ autogenerate: { directory: "reference" } }, { label: "Error codes", link: "/errors/" }],
+        },
         { label: "Project", items: ["roadmap", "changelog"] },
       ],
     }),

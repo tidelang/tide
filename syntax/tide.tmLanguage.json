@@ -60,7 +60,7 @@
     },
     "keywords": {
       "name": "keyword.control.tide",
-      "match": "\\b(let|var|if|else|while|repeat|for|in|to|until|match|return|type|use|test)\\b"
+      "match": "\\b(let|var|if|else|while|repeat|for|in|to|until|match|return|type|use|test|assert|with|start|together)\\b"
     },
     "logic": {
       "name": "keyword.operator.logical.tide",

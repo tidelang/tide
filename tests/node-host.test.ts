@@ -1,8 +1,11 @@
 // The terminal host, driven through in-memory streams instead of a real
 // keyboard and screen.
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NodeHost } from "../hosts/node.js";
+import { fetchPage, sleep } from "../hosts/web.js";
 
 /** A host wired to fake stdin/stdout, plus a way to read what it wrote. */
 function fakeTerminal(lines: string[]) {
@@ -41,5 +44,47 @@ describe("NodeHost", () => {
     // Constructing it touches nothing until it's used.
     const host = new NodeHost();
     host.close();
+  });
+});
+
+describe("waiting and web requests (hosts/web.ts)", () => {
+  // A real web server on this computer, so fetch is tested without the internet.
+  let server: Server;
+  let base = "";
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      if (request.url === "/slow") return; // never answers
+      response.statusCode = request.url === "/hello" ? 200 : 404;
+      response.end(request.url === "/hello" ? "Hello!" : "Not found");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it("waits about as long as it's asked to", async () => {
+    const before = Date.now();
+    await sleep(30);
+    expect(Date.now() - before).toBeGreaterThanOrEqual(25);
+  });
+
+  it("gets a page's status and text, even for a page that isn't there", async () => {
+    expect(await fetchPage(`${base}/hello`)).toEqual({ status: 200, text: "Hello!" });
+    expect(await fetchPage(`${base}/nothing`)).toEqual({ status: 404, text: "Not found" });
+  });
+
+  it("explains no answer: nothing listening, or too slow", async () => {
+    // Port 1 on this computer has nothing listening, so the connection is refused.
+    await expect(fetchPage("http://127.0.0.1:1/")).rejects.toThrow("no connection, or the address doesn't exist");
+    await expect(fetchPage(`${base}/slow`, 50)).rejects.toThrow("no answer after 0.05 seconds");
+  });
+
+  it("is what the terminal host uses", async () => {
+    const { host } = fakeTerminal([]);
+    await host.wait(1);
+    expect(await host.fetch(`${base}/hello`)).toEqual({ status: 200, text: "Hello!" });
   });
 });

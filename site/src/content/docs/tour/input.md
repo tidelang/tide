@@ -2,7 +2,7 @@
 title: Asking questions
 description: Read what someone types with input(), and turn text into numbers with int() and decimal().
 sidebar:
-  order: 12
+  order: 16
 ---
 
 `input` shows a question, waits for someone to type an answer and press Enter, and gives back what they typed as text:
@@ -49,7 +49,7 @@ print(int(-2.5))
 -2
 ```
 
-Text that isn't a whole number, like `int("ten")`, stops the program with an error that explains why.
+Text that isn't a whole number, like `int("ten")`, is a failure: the next lesson but one shows how to handle it with `else err`. Unhandled, it stops the program with an error that explains why.
 
 ## Decimals from text
 

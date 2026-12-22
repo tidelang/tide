@@ -1,0 +1,6 @@
+200
+Hello from the web!
+Not found: 404
+Weather: Sunny, 21 degrees
+News: Tide 0.2 is coming soon.
+Couldn't fetch: fetch couldn't reach https://no-such-site.invalid/: no connection, or the address doesn't exist.

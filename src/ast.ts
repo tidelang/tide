@@ -28,6 +28,7 @@ export type Expr =
   | BoolLiteral
   | NoneLiteral
   | ListLiteral
+  | MapLiteral
   | NameExpr
   | UnaryExpr
   | BinaryExpr
@@ -36,7 +37,33 @@ export type Expr =
   | MemberExpr
   | CallExpr
   | IfExpr
-  | ArrowExpr;
+  | ArrowExpr
+  | PipeExpr
+  | MatchExpr
+  | WithExpr
+  | ElseExpr
+  | StartExpr
+  | TogetherExpr;
+
+/**
+ * `start fetch(url)`: begins the call in the background and gives a Task
+ * right away; `task.result` gives the call's value, waiting if needed.
+ */
+export interface StartExpr {
+  kind: "Start";
+  call: CallExpr;
+  span: Span;
+}
+
+/**
+ * `together for url in urls { fetch(url) }`: runs every iteration at the
+ * same time and gives a List of each one's last line, in the loop's order.
+ */
+export interface TogetherExpr {
+  kind: "Together";
+  loop: ForStmt;
+  span: Span;
+}
 
 export interface IntLiteral {
   kind: "Int";
@@ -75,6 +102,13 @@ export interface ListLiteral {
   span: Span;
 }
 
+/** `["Sam": 30, "Ana": 28]`, or `[:]` for an empty map. */
+export interface MapLiteral {
+  kind: "Map";
+  entries: { key: Expr; value: Expr }[];
+  span: Span;
+}
+
 export interface NameExpr {
   kind: "Name";
   name: string;
@@ -88,7 +122,23 @@ export interface UnaryExpr {
   span: Span;
 }
 
-export type BinaryOp = "+" | "-" | "*" | "/" | "//" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or";
+export type BinaryOp =
+  | "+"
+  | "-"
+  | "*"
+  | "/"
+  | "//"
+  | "%"
+  | "=="
+  | "!="
+  | "<"
+  | "<="
+  | ">"
+  | ">="
+  | "and"
+  | "or"
+  // `count ?? 0`: the left side, or the right side if the left is none.
+  | "??";
 
 export interface BinaryExpr {
   kind: "Binary";
@@ -156,12 +206,15 @@ export interface NamedArg {
  * same annotations before running anything.
  */
 export interface TypeAnnotation {
-  name: TypeName;
+  /** A built-in type (a TypeName) or one made with `type`, like `Item`. */
+  name: string;
+  /** `Int?`: the value may also be none. */
+  optional: boolean;
   span: Span;
 }
 
-/** The types a program can name in v0.1. */
-export type TypeName = "Int" | "Decimal" | "String" | "Bool" | "List" | "Function";
+/** The built-in types a program can name. */
+export type TypeName = "Int" | "Decimal" | "String" | "Bool" | "List" | "Map" | "Function" | "Error" | "Task";
 
 /**
  * One parameter of a function or arrow: `width`, `width: Int`,
@@ -197,11 +250,125 @@ export interface ArrowExpr {
   span: Span;
 }
 
+/**
+ * `text then trim`: a pipeline step. The value on the left goes into the
+ * step as its first value, so `text then split(",")` means
+ * `split(text, ",")`. A chain `a then f then g` is stored as
+ * Pipe(Pipe(a, f), g), so it runs left to right.
+ */
+export interface PipeExpr {
+  kind: "Pipe";
+  value: Expr;
+  /** A call (`split(",")`) or anything that gives a function (`trim`, `x => x * 2`). */
+  step: Expr;
+  span: Span;
+}
+
+/**
+ * `int(text) else err { 0 }`: if working out `value` fails in an expected
+ * way (see TideFailure), the block runs instead, with the error as `err`,
+ * and its last line is the value. The name is optional: `… else { 0 }`.
+ */
+export interface ElseExpr {
+  kind: "Else";
+  value: Expr;
+  name: string | null;
+  body: Block;
+  span: Span;
+}
+
+/**
+ * `point with { x: 5 }`: a copy of a record with some fields changed. The
+ * original is left as it was.
+ */
+export interface WithExpr {
+  kind: "With";
+  target: Expr;
+  changes: NamedArg[];
+  span: Span;
+}
+
+/**
+ * `match score { 90 to 100 => "A" … _ => "Keep going!" }`. The cases are
+ * tried in order and the first one that fits gives the value.
+ */
+export interface MatchExpr {
+  kind: "Match";
+  value: Expr;
+  cases: MatchCase[];
+  span: Span;
+}
+
+/** One case of a match: `"Sat", "Sun" => "weekend"`. Like any body, `=> expr` is stored as a one-line block. */
+export interface MatchCase {
+  patterns: Pattern[];
+  body: Block;
+  span: Span;
+}
+
+/**
+ * What a case checks for. `_` fits anything; a range (`90 to 100`) fits
+ * numbers inside it; anything else is a value compared with `==`.
+ */
+export type Pattern = { kind: "Wildcard"; span: Span } | Expr;
+
 // ---------------------------------------------------------------------------
 // Statements: things that do something
 // ---------------------------------------------------------------------------
 
-export type Stmt = LetStmt | AssignStmt | ExprStmt | WhileStmt | RepeatStmt | ForStmt | FunctionStmt | ReturnStmt;
+export type Stmt =
+  | LetStmt
+  | AssignStmt
+  | ExprStmt
+  | WhileStmt
+  | RepeatStmt
+  | ForStmt
+  | FunctionStmt
+  | ReturnStmt
+  | TypeStmt
+  | TestStmt
+  | AssertStmt;
+
+/**
+ * `test "adds numbers" { assert add(2, 3) == 5 }`: code that checks the
+ * code around it. `tide run` skips tests; `tide test` runs the program,
+ * then each test. Tests only go at the top level of a file.
+ */
+export interface TestStmt {
+  kind: "Test";
+  name: string;
+  body: Block;
+  span: Span;
+}
+
+/**
+ * `assert total(cart) == 9.00`: stops with a message if the condition is
+ * false. The source text is kept so the message can show what was checked:
+ * "assert total(cart) == 9.00, but total(cart) gave 8.50". For a
+ * comparison, `sides` holds the text of each side, so each can be shown
+ * with its value.
+ */
+export interface AssertStmt {
+  kind: "Assert";
+  condition: Expr;
+  text: string;
+  sides: { left: string; right: string } | null;
+  span: Span;
+}
+
+/**
+ * `type Item { name, price, qty = 1 }`: a new kind of value with named
+ * fields, and methods that can use `self`. Fields are written like
+ * parameters (a type and a default are optional), since making an Item is
+ * like calling a function: `Item(name: "Coffee", price: 4.50)`.
+ */
+export interface TypeStmt {
+  kind: "Type";
+  name: string;
+  fields: Param[];
+  methods: FunctionStmt[];
+  span: Span;
+}
 
 /**
  * `add(a, b) = a + b` or `greet(name) { … }`: Tide has no function keyword.
@@ -232,10 +399,10 @@ export interface LetStmt {
   span: Span;
 }
 
-/** `x = 2` or `items[1] = 2`. The target is a NameExpr or an IndexExpr. */
+/** `x = 2`, `items[1] = 2` or `point.x = 2`. */
 export interface AssignStmt {
   kind: "Assign";
-  target: NameExpr | IndexExpr;
+  target: NameExpr | IndexExpr | MemberExpr;
   value: Expr;
   span: Span;
 }

@@ -2,7 +2,7 @@
 title: Built-ins
 description: The functions, facts and methods that come with Tide.
 sidebar:
-  order: 10
+  order: 12
 ---
 
 Built-in functions take the value they work on first, and never change it: `sort(scores)` gives a new list and leaves `scores` alone. Every value can be given by name too: `split(text, by: ",")`, `input(prompt: "Age? ")`.
@@ -12,9 +12,12 @@ Built-in functions take the value they work on first, and never change it: `sort
 | Function | Does |
 | --- | --- |
 | `print(value)` | Shows one value on its own line. It takes exactly one value; put several in one string with interpolation: `print("{a} and {b}")` |
-| `input(prompt)` | Shows `prompt`, waits for a line of typing and gives it back as a `String`. Running out of input is an error |
-| `int(value)` | Turns text like `"42"` (spaces around it are fine, underscores too) or a `Decimal` into an `Int`. A decimal loses the part after the point: `int(4.9)` is `4`, `int(-4.9)` is `-4`. Text that isn't a whole number is an error |
-| `decimal(value)` | Turns text like `"4.50"` or an `Int` into a `Decimal`, keeping the places typed. Text that isn't a number is an error |
+| `input(prompt)` | Shows `prompt`, waits for a line of typing and gives it back as a `String`. Running out of input is a failure for `else err` |
+| `int(value)` | Turns text like `"42"` (spaces around it are fine, underscores too) or a `Decimal` into an `Int`. A decimal loses the part after the point: `int(4.9)` is `4`, `int(-4.9)` is `-4`. Text that isn't a whole number is a failure for `else err` |
+| `decimal(value)` | Turns text like `"4.50"` or an `Int` into a `Decimal`, keeping the places typed. Text that isn't a number is a failure for `else err` |
+| `fail(message)` | Fails with `message`, for the caller's `else err` to handle (see [Errors](../errors/)) |
+| `wait(seconds)` | Pauses for `seconds` (0 to 86,400, an `Int` or a `Decimal`), letting other tasks run (see [Tasks](../tasks/)) |
+| `fetch(url)` | Gets a web page as a `Response` with `status`, `ok` and `text` (see [Tasks](../tasks/#fetch)) |
 
 ```tide
 print(int("1_000") + 1)
@@ -80,7 +83,7 @@ print(sort(["pear", "Fig", "apple"]))
 ["apple", "Fig", "pear"]
 ```
 
-`map` and `filter` take a function made in your program, named or an arrow. Built-in functions can't be passed around yet, so wrap one in an arrow: `map(words, w => upper(w))`.
+`map` and `filter` take any function: one made in your program, an arrow, or a built-in like `upper`. Every built-in takes the value it works on first, so it fits a `then` pipeline: `text then trim then split(" ")`.
 
 ## Facts
 
@@ -99,4 +102,4 @@ Facts about a value are read without parentheses.
 
 ## Coming next
 
-More of the standard library: random numbers, files, CSV and JSON, dates and times, and web requests.
+More of the standard library: random numbers, files, CSV and JSON, and dates and times.

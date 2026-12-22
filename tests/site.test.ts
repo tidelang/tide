@@ -9,6 +9,8 @@
 //
 //   <!-- tide: input Sam | 30 -->   answers input() with "Sam", then "30"
 //   <!-- tide: skip -->              not run (syntax Tide doesn't support yet)
+//   <!-- tide: test -->              run the way `tide test` does: the
+//                                    program, then its test report
 //
 // The site's grammar for syntax highlighting is checked here too, so it
 // can't fall behind the lexer's keywords.
@@ -18,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { KEYWORDS } from "../src/lexer.js";
 import { run } from "../src/index.js";
-import { MemoryHost } from "./run.js";
+import { MemoryHost, runToText } from "./run.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PAGES_DIR = join(ROOT, "site", "src", "content", "docs");
@@ -30,6 +32,7 @@ interface Snippet {
   output?: string;
   answers: string[];
   skip: boolean;
+  test: boolean;
 }
 
 /** Finds the ```tide blocks in one page, with their Output blocks and directives. */
@@ -64,6 +67,7 @@ export function findSnippets(page: string, text: string): Snippet[] {
               .map((a) => a.trim())
           : [],
         skip: directive === "skip",
+        test: directive === "test",
       };
       // The Output block may follow after blank lines.
       let after = block.next;
@@ -99,13 +103,12 @@ describe("the docs site's Tide code", () => {
 
   for (const snippet of snippets) {
     it.skipIf(snippet.skip)(`${snippet.page}:${snippet.line}`, async () => {
-      const host = new MemoryHost(snippet.answers);
-      const result = await run(snippet.code, { host, fileName: "main.tide" });
-      const printed = [...host.output, ...(result.ok ? [] : [result.message])].join("\n");
       if (snippet.output === undefined) {
+        const result = await run(snippet.code, { host: new MemoryHost(snippet.answers), fileName: "main.tide" });
         expect(result.ok ? "" : result.message, "a block with no Output block must run without an error").toBe("");
       } else {
-        expect(printed).toBe(snippet.output);
+        const printed = await runToText(snippet.code, "main.tide", snippet.answers, snippet.test);
+        expect(printed).toBe(snippet.output + "\n");
       }
     });
   }
@@ -126,13 +129,26 @@ describe("finding code blocks", () => {
       "```tide",
       "x then y",
       "```",
+      "<!-- tide: test -->",
+      "```tide",
+      "assert true",
+      "```",
       "```js",
       "let a = 1",
       "```",
     ].join("\n");
     expect(findSnippets("p.md", page)).toEqual([
-      { page: "p.md", line: 2, code: 'print(input("Name? "))', output: "Sam", answers: ["Sam", "30"], skip: false },
-      { page: "p.md", line: 10, code: "x then y", answers: [], skip: true },
+      {
+        page: "p.md",
+        line: 2,
+        code: 'print(input("Name? "))',
+        output: "Sam",
+        answers: ["Sam", "30"],
+        skip: false,
+        test: false,
+      },
+      { page: "p.md", line: 10, code: "x then y", answers: [], skip: true, test: false },
+      { page: "p.md", line: 14, code: "assert true", answers: [], skip: false, test: true },
     ]);
   });
 
@@ -156,5 +172,18 @@ describe("syntax highlighting", () => {
     const theme = async (name: string) => JSON.parse(await readFile(join(ROOT, "syntax", name), "utf8"));
     expect((await theme("tide-light.json")).colors["editor.background"]).toBe("#FAF8F3");
     expect((await theme("tide-dark.json")).colors["editor.background"]).toBe("#0F1A21");
+  });
+});
+
+describe("the home page's links", () => {
+  // The home page can be reached as /tide, without the last slash (the dev
+  // and preview servers don't add it). A relative link like tour/hello/
+  // then resolves from /, to /tour/hello/, which doesn't exist. So every
+  // link on it starts with the site's base, /tide/, or is a full address.
+  it("never depends on the page's address ending in /", async () => {
+    const page = await readFile(join(PAGES_DIR, "index.mdx"), "utf8");
+    const links = [...page.matchAll(/^\s+link: (\S+)$/gm), ...page.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
+    expect(links.length).toBeGreaterThanOrEqual(4);
+    for (const link of links) expect(link, link).toMatch(/^(\/tide\/|https:\/\/)/);
   });
 });

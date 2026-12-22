@@ -1,0 +1,28 @@
+# tide test runs the program, then every test block, and reports each one.
+type Item { name, price, qty = 1 }
+
+total(items) = items then map(i => i.price * i.qty) then sum
+
+let cart = [
+  Item(name: "Coffee", price: 4.50),
+  Item(name: "Bagel", price: 2.25, qty: 2),
+]
+print("Total: {total(cart)}")
+
+test "totals add up" {
+  assert total(cart) == 9.00
+}
+
+test "an empty cart costs nothing" {
+  assert total([]) == 0
+}
+
+test "quantities count" {
+  let three = cart[1] with { qty: 3 }
+  assert total([three]) == 13.50
+}
+
+# This test is wrong on purpose, to show what a failure looks like.
+test "a bagel is cheap" {
+  assert cart[2].price < 2.00
+}

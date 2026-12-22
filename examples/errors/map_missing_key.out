@@ -1,0 +1,8 @@
+Error E202 on line 2, column 28 in map_missing_key.tide
+Can't add none and an Int.
+
+  2 | let total = stock["plums"] + 1
+    |                            ^
+
+Hint: none means there's no value here. To use a fallback when a value is missing, use ??, like: count ?? 0
+More: tide explain E202

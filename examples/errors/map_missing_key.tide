@@ -1,0 +1,2 @@
+let stock = ["apples": 4, "pears": 2]
+let total = stock["plums"] + 1

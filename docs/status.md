@@ -1,8 +1,10 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-20 (text and list built-ins added).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-20 (v0.2 language features added).
 
 **Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is published on npm as `@tidelang/tide` (the `tide` command; `docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built (`site/`, see `docs/site.md`), with a first version of Tidepool.
+
+**v0.2 · Safety** is built (unreleased): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test). Next: release 0.2.0.
 
 ## Language
 
@@ -30,16 +32,20 @@ Where the implementation stands against the spec. Update this with every change 
 | Arrows `x => …`, `(a, b) => …`, `() => { … }`; functions as values (stored, passed, returned, printed) | ✅ | `examples/functions.tide` |
 | Closures: functions read and change outer `var`s; fresh loop variables per iteration | ✅ | `examples/closures.tide` |
 | Arguments and results are copies; parameters can't be reassigned | ✅ | `examples/errors/functions_change_parameter.tide` |
-| Built-ins as values (`let p = print`, `map(words, upper)`) | ❌ | only functions made in Tide can be passed; the error hints to wrap one in an arrow |
+| Built-ins as values (`let shout = upper`, `map(words, upper)`) | ✅ | `examples/pipelines.tide` |
 | Named arguments (`resize(img, width: 800)`) and default values (`f(a, b = 2)`), for functions, arrows, built-ins and methods | ✅ | `examples/named_arguments.tide` |
 | Type annotations `: Int` on `let`, `var`, parameters and arrows, checked while running | ✅ | `examples/types.tide` |
-| Maps `["k": v]`, `[:]` | ❌ | parser gives "isn't supported yet" |
-| `?` optionals, `??`, `else err` | ❌ v0.2 | `??` and `?` are lexed only |
-| `match` | ❌ v0.2 | keyword reserved |
-| `type` records, `with` copies | ❌ v0.2 | |
-| `then` pipelines | ❌ v0.2 | keyword reserved |
+| Maps `["k": v]`, `[:]`: lookup (missing key gives `none`), `m[k] = v`, `.has`, `.remove`, `.keys`, `.values`, loops | ✅ | `examples/maps.tide` |
+| `??` fallbacks and optional types `Int?` | ✅ | `examples/maps.tide` |
+| Errors as values: `else err { … }`, `fail(message)`, `Error` values; `int`, `decimal` and `input` fail in expected ways | ✅ | `examples/failures.tide` |
+| `match` with values, ranges, several patterns per case and `_`; no case fitting is an error | ✅ | `examples/match.tide` |
+| `type` records with fields, defaults, methods and `self`; `with` copies; field changes in a `var`; types in annotations | ✅ | `examples/records.tide` |
+| `then` pipelines: `text then trim then split(" ")` | ✅ | `examples/pipelines.tide` |
 | Return types, `Int?`, `List[Int]`; the type checker | ❌ v0.3 | `Int?` and `List[Int]` get an error saying they aren't supported yet; a return type (`f(x): Int = …`) gets a plain "Unexpected ':'" |
-| `use` imports, `test` blocks, `start` / `together` | ❌ later | |
+| `test "name" { … }` blocks and `assert`, with messages showing what each side gave | ✅ | `examples/tests/cart.tide` |
+| Tasks: `start f(x)`, `task.result`, `together for`; tasks take turns (`src/tasks.ts`); a program waits for its tasks | ✅ | `examples/tasks.tide` |
+| `wait(seconds)` and `fetch(url)` (a `Response` with `status`, `ok`, `text`) | ✅ | `examples/fetch.tide` |
+| `use` imports | ❌ later | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
 | More of the standard library: sorting by a key or largest first, `min` / `max`, `reverse`, `contains`; random numbers; files, CSV and JSON, dates, web requests | ❌ | |
 
@@ -50,18 +56,23 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide run file.tide`, `tide file.tide` (shebang scripts) | ✅ |
 | `tide repl` (keeps variables, multi-line input for unclosed blocks) | ✅ |
 | `tide --version`, `tide --help` | ✅ |
-| `tide test`, `tide fmt`, `tide explain` | ❌ later |
+| `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
+| `tide fmt`, `tide explain file.tide:4` (explaining lines of code) | ❌ v0.3 |
+| Error codes (`E101`–`E124` while reading, `E201`–`E226` while running), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Docs site (`site/`): home, install, Why Tide?, 13-lesson Tour of Tide, 11-page language reference, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 15-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (using the same grammar) | ❌ v0.3 in the roadmap |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
 | Tidepool (`site/src/content/docs/tidepool.mdx`, `hosts/browser.ts`): editor, Run, Stop, `input()`, examples from `examples/`, share links; runs in a Web Worker and stops after 5,000 lines of output | ✅ `tests/browser-host.test.ts` |
 | Tidepool highlights code as you type, in the docs' colours (`src/highlight.ts`) | ✅ `tests/highlight.test.ts` |
 | Tidepool: Explain button, editable Tour examples | ❌ |
+| Tidepool's Test button runs a program's `test` blocks and shows the report | ✅ `tests/browser-host.test.ts` |
+| Tidepool links an error's code to its docs page | ✅ |
+| Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.3 |
 
 ## Known limitations
 
@@ -69,14 +80,7 @@ Where the implementation stands against the spec. Update this with every change 
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - Tidepool's editor is a text box with colours behind it: no line numbers, auto-indent or bracket matching.
 - Errors inside a function show where the error happened, but not the chain of calls that led there.
-
-## Waiting for v0.2
-
-The spec decides these already; they wait for errors-as-values (`else err`).
-
-1. **Failures that stop the program today:** `int("abc")`, `decimal("abc")` and `input()` after the input has ended (`src/builtins.ts`). Make them expected failures for `let n = int(text) else err { … }`, as the spec's rule 23 shows.
-2. **`then` pipelines** move to v0.2 so the tour runs as written. Built-ins already take the value first, so `a then f(b)` can mean `f(a, b)`.
-3. **The tour as a test:** v0.2's done-line is "the tour program runs". When it does, add it as an example and check its expected output against the comments in the spec's tour (`Total: 9.00` already works with decimal places).
+- In Tidepool, `fetch` only gets sites that let browser pages read them (most don't). A browser reports that the same way as no connection, so the error names both.
 
 ## Project infrastructure roadmap
 
@@ -88,8 +92,8 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **Built-ins as values**, so `map(words, upper)` works without an arrow: a function value that wraps a `Builtin` (it needs a `typeName`, `repr`, equality and a way to be called from `callFunction`'s callers).
-2. **Random numbers** (the stdlib's second priority, for guess-the-number), then the rest of the list helpers above.
-3. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions.
-4. **Maps** with `["k": v]`, which forces deciding missing-key behavior alongside `?`.
+1. **Release 0.2.0** (`docs/releasing.md`), and deploy the site so `site/public/data/` is live for the `fetch` examples.
+2. **JSON for `fetch`**: turning a response's text into maps and lists, so web data is usable without splitting text by hand.
+3. **Random numbers** (the stdlib's second priority, for guess-the-number), then the rest of the list helpers above.
+4. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions and methods.
 5. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).

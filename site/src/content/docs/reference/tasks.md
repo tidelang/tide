@@ -1,0 +1,90 @@
+---
+title: Tasks and fetch
+description: Do several things at once with start and together, pause with wait, and get web pages with fetch.
+sidebar:
+  order: 15
+---
+
+Tide has no `async` or `await`. Any function can wait, for `wait` or `fetch`, and the program simply carries on when the wait is over. Two words run things at the same time:
+
+| Write | Means |
+| --- | --- |
+| `let t = start f(x)` | run the call in the background; `t` is a `Task` right away |
+| `t.result` | the call's value, waiting for it if it isn't finished |
+| `together for x in xs { … }` | run every iteration at once; a `List` of each one's last line, in the loop's order |
+
+```tide
+cook(dish, minutes) {
+  wait(minutes)
+  print("{dish} is ready")
+  dish
+}
+
+let soup = start cook("soup", 3)
+let bread = start cook("bread", 1)
+print("{soup.result} and {bread.result}")
+```
+
+```text title="Output"
+bread is ready
+soup is ready
+soup and bread
+```
+
+Both dishes cook at once, so this takes 3 seconds, not 4.
+
+- `start` needs a call. Its values are worked out at the `start`, and passed in as copies.
+- A task prints `<task: running>` or `<task: done>`. Its type is `Task`.
+- If the call fails, the failure comes out when `.result` is read, for `else err` to handle: `t.result else err { … }`.
+- The program ends only when every task it started has finished. A task that failed when nothing read its `.result` stops the program with its error.
+- `return` can't be used inside `together`: the last line of the block is each iteration's value.
+
+## Taking turns
+
+Tasks take turns: one runs until it waits (for `wait`, `fetch`, a `.result` or a `together` loop), then another gets a turn. Code between two waits never stops halfway, so tasks changing the same `var` never lose a change:
+
+```tide
+var count = 0
+add_ten() {
+  repeat 10 {
+    count = count + 1
+  }
+}
+let tasks = [start add_ten(), start add_ten()]
+for t in tasks {
+  t.result
+}
+print(count)
+```
+
+```text title="Output"
+20
+```
+
+While `input()` waits for an answer, everything waits, so two tasks never ask questions at once.
+
+## fetch
+
+`fetch(url)` gets a web page. It gives a `Response` record:
+
+| Field | Holds |
+| --- | --- |
+| `status` | the status code, like `200` or `404` |
+| `ok` | `true` for a status from 200 to 299 |
+| `text` | the page's text |
+
+```tide
+let page = fetch("https://tidelang.github.io/tide/data/hello.txt")
+print(page.status)
+print(trim(page.text))
+```
+
+```text title="Output"
+200
+Hello from the web!
+```
+
+- A page that isn't there still answers: check `page.ok` or `page.status`.
+- No answer at all (no connection, an address that doesn't exist, or 30 seconds without a reply) is a failure for `else err`.
+- The address must start with `https://` or `http://`.
+- In Tidepool, `fetch` only gets sites that let pages in a browser read them, and most sites don't: they fail with "the site doesn't let pages in a browser read it, or there's no connection". The files under `https://tidelang.github.io/tide/data/` always work. `tide run`, in a terminal, can fetch any site.

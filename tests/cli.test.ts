@@ -34,6 +34,8 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       print: (text) => out.push(text),
       input: nextLine,
       readLine: nextLine,
+      wait: async () => {},
+      fetch: async () => ({ status: 200, text: "" }),
       close: () => closed++,
     }),
   };
@@ -78,7 +80,7 @@ describe("tide command (in-process)", () => {
     const fake = fakeIO({ files: { "bad.tide": 'print("first")\nprint([1][0])' } });
     expect(await main(["run", "bad.tide"], fake.io)).toBe(1);
     expect(fake.out).toEqual(["first"]);
-    expect(fake.err.join("\n")).toContain("Error on line 2, column 11 in bad.tide\nThere is no item 0.");
+    expect(fake.err.join("\n")).toContain("Error E205 on line 2, column 11 in bad.tide\nThere is no item 0.");
     expect(fake.closedCount()).toBe(1);
   });
 
@@ -89,6 +91,75 @@ describe("tide command (in-process)", () => {
     const noName = fakeIO();
     expect(await main(["run"], noName.io)).toBe(1);
     expect(noName.err.join("\n")).toContain("Which file should Tide run?");
+  });
+
+  it("tests a file with test: the program first, then a report, exit 0 only when every test passes", async () => {
+    const files = {
+      "pass.tide": 'add(a, b) = a + b\nprint("ready")\ntest "adds" {\n  assert add(2, 3) == 5\n}',
+      "fail.tide": 'test "adds" {\n  assert 1 + 1 == 3\n}',
+      "none.tide": 'print("no tests")',
+      "broken.tide": 'print(nope)\ntest "a" {\n  assert true\n}',
+    };
+    const pass = fakeIO({ files });
+    expect(await main(["test", "pass.tide"], pass.io)).toBe(0);
+    expect(pass.out).toEqual(["ready", '✅ "adds"\n\nThe test passes.']);
+    expect(pass.closedCount()).toBe(1);
+
+    const fail = fakeIO({ files });
+    expect(await main(["test", "fail.tide"], fail.io)).toBe(1);
+    expect(fail.out.join("\n")).toContain("assert 1 + 1 == 3, but 1 + 1 is 2.");
+    expect(fail.out.join("\n")).toContain("in fail.tide");
+
+    const none = fakeIO({ files });
+    expect(await main(["test", "none.tide"], none.io)).toBe(1);
+    expect(none.out.join("\n")).toContain("No tests in none.tide.");
+
+    const broken = fakeIO({ files });
+    expect(await main(["test", "broken.tide"], broken.io)).toBe(1);
+    expect(broken.err.join("\n")).toContain("Unknown name 'nope'.");
+    expect(broken.out).toEqual([]);
+  });
+
+  it("explains a missing file or file name for test", async () => {
+    const missing = fakeIO();
+    expect(await main(["test", "nope.tide"], missing.io)).toBe(1);
+    expect(missing.err.join("\n")).toContain("Can't open the file 'nope.tide'");
+    const noName = fakeIO();
+    expect(await main(["test"], noName.io)).toBe(1);
+    expect(noName.err.join("\n")).toBe("Which file should Tide test?\nFor example: tide test cart.tide");
+    const typo = fakeIO();
+    expect(await main(["tset"], typo.io)).toBe(1);
+    expect(typo.err.join("\n")).toContain("Did you mean 'test'?");
+  });
+
+  it("explains an error code, in capitals or not", async () => {
+    for (const code of ["E201", "e201"]) {
+      const fake = fakeIO();
+      expect(await main(["explain", code], fake.io)).toBe(0);
+      expect(fake.out.join("\n")).toMatch(/^E201: Unknown name\n\n/);
+      expect(fake.out.join("\n")).toContain("And this works:");
+    }
+  });
+
+  it("lists every code with no code given, split by when each is found", async () => {
+    const fake = fakeIO();
+    expect(await main(["explain"], fake.io)).toBe(0);
+    const text = fake.out.join("\n");
+    expect(text).toContain("Found while reading the code:\n  E101  Something is never closed");
+    expect(text).toContain("Found while running it:\n  E201  Unknown name");
+    expect(text.indexOf("E124")).toBeLessThan(text.indexOf("Found while running it"));
+  });
+
+  it("explains an unknown code, and lines of code coming later", async () => {
+    const unknown = fakeIO();
+    expect(await main(["explain", "e999"], unknown.io)).toBe(1);
+    expect(unknown.err.join("\n")).toBe("Tide has no error code E999.\nRun tide explain to see them all.");
+    const line = fakeIO();
+    expect(await main(["explain", "cart.tide:4"], line.io)).toBe(1);
+    expect(line.err.join("\n")).toContain("Explaining lines of code, like tide explain cart.tide:4, comes in v0.3.");
+    const typo = fakeIO();
+    expect(await main(["explian"], typo.io)).toBe(1);
+    expect(typo.err.join("\n")).toContain("Did you mean 'explain'?");
   });
 
   it("suggests the closest command for a typo", async () => {

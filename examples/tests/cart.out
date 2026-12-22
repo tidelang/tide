@@ -1,0 +1,13 @@
+Total: 9.00
+✅ "totals add up"
+✅ "an empty cart costs nothing"
+✅ "quantities count"
+❌ "a bagel is cheap"
+   Error E220 on line 27, column 3 in cart.tide
+   assert cart[2].price < 2.00, but cart[2].price is 2.25.
+
+     27 |   assert cart[2].price < 2.00
+        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   More: tide explain E220
+
+3 of 4 tests pass.

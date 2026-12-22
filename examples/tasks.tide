@@ -1,0 +1,28 @@
+# start runs a call in the background; .result waits for it if needed.
+make_tea(minutes) {
+  wait(minutes)
+  print("Tea is ready")
+  "tea"
+}
+
+make_toast(minutes) {
+  wait(minutes)
+  print("Toast is ready")
+  "toast"
+}
+
+# Both start right away, so breakfast takes 3 "minutes", not 5.
+let tea = start make_tea(3)
+let toast = start make_toast(2)
+print("Waiting for breakfast…")
+print("Breakfast: {tea.result} and {toast.result}")
+
+# together runs every loop at once; the results stay in the loop's order.
+let racers = ["Ana", "Sam", "Kim"]
+let times = [3, 1, 2]
+let finished = together for name, n in racers {
+  wait(times[n])
+  print("{name} finished")
+  "{name} ({times[n]}s)"
+}
+print(finished)

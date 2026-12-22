@@ -1,0 +1,31 @@
+# Some things can fail even in a correct program, like turning text a
+# person typed into a number. else err handles the failure right there.
+let typed = "twelve"
+let count = int(typed) else err {
+  print("That's not a number: {err}")
+  0
+}
+print("Count: {count}")
+
+# Without a name, else just gives a fallback value.
+let price = decimal("4.50") else { 0.00 }
+print("Price: {price}")
+
+# fail lets your own functions fail the same way.
+parse_age(text) {
+  let age = int(text)
+  if age < 0 {
+    fail("An age can't be negative.")
+  }
+  age
+}
+
+for text in ["30", "-4", "old"] {
+  let age = parse_age(text) else err {
+    print("Skipping {text}: {err}")
+    -1
+  }
+  if age >= 0 {
+    print("Age: {age}")
+  }
+}

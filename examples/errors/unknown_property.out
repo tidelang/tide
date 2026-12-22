@@ -1,7 +1,8 @@
-Error on line 2, column 13 in unknown_property.tide
+Error E213 on line 2, column 13 in unknown_property.tide
 Unknown property 'lenght' on a List.
 
   2 | print(items.lenght)
     |             ^^^^^^
 
 Hint: Did you mean 'length'?
+More: tide explain E213

@@ -31,6 +31,14 @@ tide run hello.tide
 Hello, Tide!
 ```
 
+## Look up an error
+
+Every error has a code, like `E201`. `tide explain` with the code tells you what went wrong and how to fix it, with an example. The same explanations are on the [error codes](../../errors/) pages.
+
+```sh
+tide explain E201
+```
+
 ## Try code line by line
 
 `tide repl` opens a prompt where each line runs as soon as you press Enter. Variables stay around between lines, and a line that opens a `{` waits until you close it. Type `exit` or press Ctrl+D to leave.
@@ -54,6 +62,7 @@ chmod +x hello.tide
 | --- | --- |
 | `tide run hello.tide` | Runs a program |
 | `tide hello.tide` | The same, used by scripts that start with `#!/usr/bin/env tide` |
+| `tide test cart.tide` | Runs a program, then its `test` blocks (see [Tests](../../reference/tests/)) |
 | `tide repl` | Opens a prompt to try code line by line |
 | `tide --version` | Shows the installed version |
 | `tide --help` | Lists the commands |

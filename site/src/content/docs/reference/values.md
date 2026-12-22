@@ -12,10 +12,11 @@ sidebar:
 | `String` | `"Hello, {name}!"` | Text, in double quotes |
 | `Bool` | `true`, `false` | |
 | `List` | `[1, 2, 3]`, `[]` | Items in order, starting at 1 |
+| `Map` | `["Sam": 30]`, `[:]` | Values looked up by key |
 | `Function` | `add`, `x => x * 2` | Functions are values too |
-| none | `none` | "No value": what a function gives back when it has nothing to return |
+| none | `none` | "No value": what a function gives back when it has nothing to return, or a missing map key |
 
-There is no `null`, `nil` or `undefined`.
+There is no `null`, `nil` or `undefined`. A value that may be missing is marked with `?` in its type (`String?`), and `??` gives a fallback for it: `ages["Kim"] ?? 0`.
 
 ## Equality
 
@@ -23,6 +24,7 @@ There is no `null`, `nil` or `undefined`.
 
 - Numbers compare by amount, whatever the type or places: `2 == 2.0` and `9.00 == 9` are `true`.
 - Lists are equal when their items are equal, in the same order.
+- Maps are equal when they have the same keys with equal values, in any order.
 - Values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works.
 - Two functions are equal only if they are the same function.
 

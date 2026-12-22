@@ -1,0 +1,8 @@
+Error E208 on line 2, column 11 in record_missing_field.tide
+'Item' is missing a value for 'price'.
+
+  2 | let tea = Item(name: "Tea")
+    |           ^^^^^^^^^^^^^^^^^
+
+Hint: It needs: Item(name, price, qty = …)
+More: tide explain E208

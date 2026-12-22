@@ -1,0 +1,31 @@
+---
+// One page per error code, made from src/explanations.ts (see index.astro).
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { Code } from "@astrojs/starlight/components";
+import { EXPLANATIONS, type Explanation } from "../../../../src/explanations.js";
+
+export function getStaticPaths() {
+  return EXPLANATIONS.map((e) => ({ params: { code: e.code.toLowerCase() }, props: { e } }));
+}
+
+const { e } = Astro.props as { e: Explanation };
+// The stories mark code with `backticks`: every other piece is code.
+const pieces = (text: string) => text.split("`").map((piece, i) => ({ piece, code: i % 2 === 1 }));
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+
+<StarlightPage frontmatter={{ title: `${e.code}: ${e.title}`, description: e.what.replaceAll("`", "") }}>
+  {
+    [e.what, e.why].map((text) => (
+      <p>{pieces(text).map(({ piece, code }) => (code ? <code>{piece}</code> : piece))}</p>
+    ))
+  }
+  <h2>Example</h2>
+  <p>This gives the error:</p>
+  <Code code={e.shown ?? e.broken} lang="tide" />
+  <p>And this works:</p>
+  <Code code={e.fixed} lang="tide" />
+  <p>
+    In the terminal: <code>tide explain {e.code}</code>. See <a href={`${base}/errors/`}>all the error codes</a>.
+  </p>
+</StarlightPage>

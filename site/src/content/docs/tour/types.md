@@ -2,7 +2,7 @@
 title: Types
 description: Optional type annotations, checked while your program runs.
 sidebar:
-  order: 11
+  order: 12
 ---
 
 Every value has a type: `Int`, `Decimal`, `String`, `Bool`, `List` or `Function`. You don't have to write them, but when you do, Tide checks them:
@@ -45,13 +45,14 @@ score = "10"
 ```
 
 ```text title="Output"
-Error on line 2, column 9 in main.tide
+Error E210 on line 2, column 9 in main.tide
 'score' should be an Int, but this is a String ("10").
 
   2 | score = "10"
     |         ^^^^
 
 Hint: To turn text into a whole number, use int: int(…)
+More: tide explain E210
 ```
 
 Today, types are checked as the program runs. A later version of Tide will check them before it runs, using the same syntax, so nothing you write now will need to change.

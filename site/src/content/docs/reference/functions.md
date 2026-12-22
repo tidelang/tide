@@ -2,7 +2,7 @@
 title: Functions
 description: Definitions, arrows, return, named arguments, defaults and closures.
 sidebar:
-  order: 8
+  order: 9
 ---
 
 ## Defining a function
@@ -36,9 +36,35 @@ A function gets a copy of each argument and gives back a copy of its result, so 
 
 ## Functions are values
 
-Functions can be stored in variables and lists, passed to other functions and returned from them. A function made in your program prints as `<function add(a, b)>`; an arrow as `<function(x)>`. Built-in functions can't be passed around yet; wrap one in an arrow instead: `map(words, w => upper(w))`.
+Functions can be stored in variables and lists, passed to other functions and returned from them. A function made in your program prints as `<function add(a, b)>`, an arrow as `<function(x)>`, and a built-in as `<function upper(text)>`. Built-ins are values like any other function: `map(words, upper)`, `let shout = upper`.
 
 A name your program defines comes before a built-in with the same name, so defining `input(q) = …` replaces `input` for that program.
+
+## Pipelines with then
+
+`value then step` passes the value into the step as its first value, so a line of steps reads top to bottom instead of inside out:
+
+| Step | Means |
+| --- | --- |
+| `text then trim` | `trim(text)`: a function, called with the value |
+| `text then split(",")` | `split(text, ",")`: a call, with the value put in front of its own values |
+| `n then x => x * 2` | an arrow, called with the value |
+
+- `then` is the loosest operator: everything on its left is the value, so `a + b then f` passes `a + b`.
+- A step is one function or call. Put a pipeline in brackets to use its result: `(text then trim) == ""`.
+- A line that starts with `then` continues the line before it, so long pipelines can have one step per line.
+
+```tide
+let words = "  The Quick Fox  "
+  then trim
+  then lower
+  then split(" ")
+print(words)
+```
+
+```text title="Output"
+["the", "quick", "fox"]
+```
 
 ## Closures
 

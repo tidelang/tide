@@ -1,0 +1,34 @@
+# type makes a new kind of value with named fields.
+type Item { name, price, qty = 1 }
+
+let cart = [
+  Item(name: "Coffee", price: 4.50),
+  Item(name: "Bagel", price: 2.25, qty: 2),
+]
+print(cart[1])
+print("First: {cart[1].name}")
+
+total(items) = items then map(i => i.price * i.qty) then sum
+print("Total: {total(cart)}")
+
+# with makes a changed copy; the original stays the same.
+let bagels = cart[2]
+let more = bagels with { qty: 6 }
+print(bagels.qty)
+print(more.qty)
+
+# Methods live inside the type, and use self for the value they belong to.
+type Rect {
+  width, height
+  area() = self.width * self.height
+  scaled(by) = self with { width: self.width * by, height: self.height * by }
+}
+
+let small = Rect(width: 2, height: 3)
+print(small.area())
+print(small.scaled(2))
+
+# A record made with var can change its fields.
+var door = Rect(width: 1, height: 2)
+door.height = 3
+print(door.area())

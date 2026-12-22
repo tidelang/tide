@@ -5,8 +5,9 @@
 // precedence level and calls the next-tighter level for its operands, from
 // loosest to tightest:
 //
-//   arrow (x => …) → or → and → not → comparison (== < …) → range (to, until)
-//      → + - → * / // % → unary - → postfix (calls, [index], .name) → primary
+//   arrow (x => …) → then → or → and → not → comparison (== < …) → ??
+//      → range (to, until) → + - → * / // % → unary - → postfix (calls,
+//      [index], .name) → primary
 //
 // So in `a + b * c`, parseAdditive asks parseMultiplicative for its right
 // side, which grabs all of `b * c` first. That's how precedence falls out of
@@ -14,7 +15,9 @@
 
 import type * as ast from "./ast.js";
 import { TideError, didYouMean, type Span } from "./errors.js";
+import type { ErrorCode } from "./explanations.js";
 import { MAX_NESTING, tokenize, type Token } from "./lexer.js";
+import { BUILTIN_TYPES as TYPE_NAMES } from "./values.js";
 
 /** Convenience: source text → syntax tree. */
 export function parseSource(source: string): ast.Program {
@@ -27,17 +30,14 @@ export function parse(tokens: Token[]): ast.Program {
 
 /** Keywords the parser recognizes but that aren't built yet. */
 const NOT_YET: Record<string, string> = {
-  match: "match is planned for v0.2.",
-  type: "Types are planned for v0.2.",
   use: "Imports with use are planned for later.",
-  test: "Built-in tests are planned for v0.2.",
-  then: "then pipelines are planned for v0.2.",
 };
 
 const COMPARISONS = new Set(["==", "!=", "<", "<=", ">", ">="]);
 
-/** The types a program can write after a `:`. */
-const TYPE_NAMES: readonly ast.TypeName[] = ["Int", "Decimal", "String", "Bool", "List", "Function"];
+/** Operators that can't follow a `then` step without brackets (see parsePipe). */
+const AFTER_STEP = new Set([...COMPARISONS, "+", "-", "*", "/", "//", "%", "??"]);
+const AFTER_STEP_WORDS = new Set(["and", "or", "to", "until"]);
 
 /**
  * Type names from other languages, and what Tide calls them. A Map, so a
@@ -55,6 +55,10 @@ const OTHER_TYPE_WORDS = new Map<string, ast.TypeName>([
   ["boolean", "Bool"],
   ["list", "List"],
   ["array", "List"],
+  ["map", "Map"],
+  ["dict", "Map"],
+  ["dictionary", "Map"],
+  ["object", "Map"],
 ]);
 
 class Parser {
@@ -73,9 +77,12 @@ class Parser {
 
   parseProgram(): ast.Program {
     const statements: ast.Stmt[] = [];
+    const testNames = new Set<string>();
     this.skipNewlines();
     while (!this.check("eof")) {
-      statements.push(this.parseStatement());
+      // Tests are only read here, at the top level: parseStatement (used
+      // inside blocks) turns them away.
+      statements.push(this.checkKeyword("test") ? this.parseTest(testNames) : this.parseStatement());
       this.endStatement();
       this.skipNewlines();
     }
@@ -86,7 +93,7 @@ class Parser {
   parseInterpolation(): ast.Expr {
     const expr = this.parseExpression();
     if (!this.check("eof")) {
-      throw this.error(this.current(), "Expected } after the expression in this string.");
+      throw this.error("E104", this.current(), "Expected } after the expression in this string.");
     }
     return expr;
   }
@@ -103,17 +110,33 @@ class Parser {
     if (this.checkKeyword("repeat")) return this.parseRepeat();
     if (this.checkKeyword("for")) return this.parseFor();
     if (this.checkKeyword("return")) return this.parseReturn();
+    if (this.checkKeyword("type")) return this.parseTypeDefinition();
+    if (this.checkKeyword("assert")) return this.parseAssert();
+    if (this.checkKeyword("test")) {
+      throw this.error(
+        "E123",
+        token,
+        "A test goes at the top level of a file, not inside a block.",
+        "Move it out, next to the code it checks.",
+      );
+    }
 
     if (this.checkKeyword("else")) {
-      throw this.error(token, "else has to be on the same line as the } that closes the if.", "Write: } else {");
+      throw this.error(
+        "E110",
+        token,
+        "else has to be on the same line as the } that closes the if.",
+        "Write: } else {",
+      );
     }
     if (token.kind === "keyword" && token.text in NOT_YET) {
-      throw this.error(token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
+      throw this.error("E117", token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
     }
     // Some languages put { on its own line. In Tide a new line ends the
     // statement before it, so the { would be cut off from its function.
     if (this.checkOp("{")) {
       throw this.error(
+        "E110",
         token,
         "A { block can't start on a line of its own.",
         "Put the { at the end of the line before it, like: greet(name) {",
@@ -133,6 +156,7 @@ class Parser {
 
     if (expr.kind === "Call" && this.checkOp("{")) {
       throw this.error(
+        "E112",
         this.current(),
         "A call can't have a block after it.",
         "To define a function, start with its name: greet(name) { … }",
@@ -141,8 +165,13 @@ class Parser {
 
     if (this.checkOp("=")) {
       const equals = this.advance();
-      if (expr.kind !== "Name" && expr.kind !== "Index") {
-        throw this.error(equals, "Only a name or a list item can be changed with =.", "For example: count = count + 1");
+      if (expr.kind !== "Name" && expr.kind !== "Index" && expr.kind !== "Member") {
+        throw this.error(
+          "E114",
+          equals,
+          "Only a name, an item or a field can be changed with =.",
+          "For example: count = count + 1",
+        );
       }
       const value = this.parseExpression();
       return { kind: "Assign", target: expr, value, span: join(expr.span, value.span) };
@@ -151,12 +180,101 @@ class Parser {
     return { kind: "ExprStmt", expr, span: expr.span };
   }
 
+  /** `test "adds numbers" { … }` */
+  private parseTest(seen: Set<string>): ast.TestStmt {
+    const keyword = this.advance();
+    const nameToken = this.current();
+    if (nameToken.kind !== "string") {
+      throw this.error(
+        "E123",
+        nameToken,
+        "Expected the test's name, in quotes.",
+        'For example: test "adds numbers" { … }',
+      );
+    }
+    this.advance();
+    const parts = this.parseStringParts(nameToken);
+    if (parts.some((part) => typeof part !== "string")) {
+      throw this.error(
+        "E123",
+        nameToken,
+        "A test's name can't use {…}.",
+        "Write the name out in full, so it's the same every time the test runs.",
+      );
+    }
+    const name = parts.join("");
+    if (seen.has(name)) {
+      throw this.error(
+        "E123",
+        nameToken,
+        `There's already a test named "${name}".`,
+        "Give each test its own name, so a failure says which one it was.",
+      );
+    }
+    seen.add(name);
+    if (!this.checkOp("{")) {
+      throw this.error(
+        "E109",
+        this.current(),
+        "Expected { after the test's name.",
+        `For example: test "${name}" { … }`,
+      );
+    }
+    const body = this.parseBlock("test");
+    return { kind: "Test", name, body, span: join(spanOf(keyword), body.span) };
+  }
+
+  /** `assert add(2, 3) == 5` */
+  private parseAssert(): ast.AssertStmt {
+    const keyword = this.advance();
+    if (this.check("newline") || this.check("eof") || this.checkOp("}")) {
+      throw this.error("E123", keyword, "assert needs something to check.", "For example: assert add(2, 3) == 5");
+    }
+    const start = this.pos;
+    const condition = this.parseExpression();
+    const end = this.pos;
+    let sides: ast.AssertStmt["sides"] = null;
+    if (condition.kind === "Binary" && COMPARISONS.has(condition.op)) {
+      const { line, column } = condition.opSpan;
+      const op = this.tokens.findIndex((t, i) => i >= start && t.line === line && t.column === column);
+      sides = { left: this.sourceText(start, op), right: this.sourceText(op + 1, end) };
+    }
+    return {
+      kind: "Assert",
+      condition,
+      text: this.sourceText(start, end),
+      sides,
+      span: join(spanOf(keyword), condition.span),
+    };
+  }
+
+  /**
+   * The source code of tokens[from] up to (not including) tokens[to], for
+   * messages. Spaces between tokens on a line are kept as written; a line
+   * break inside the code becomes one space.
+   */
+  private sourceText(from: number, to: number): string {
+    let text = "";
+    let previous: Token | null = null;
+    for (const token of this.tokens.slice(from, to)) {
+      if (token.kind === "newline") continue;
+      if (previous) {
+        const gap = token.column - (previous.column + previous.length);
+        text += token.line === previous.line ? " ".repeat(gap) : " ";
+      }
+      text += token.text;
+      previous = token;
+    }
+    return text;
+  }
+
   private parseLet(): ast.LetStmt {
     const keyword = this.advance();
     const name = this.expectName("a name", keyword.text === "let" ? "let max = 10" : "var count = 0");
     const type = this.checkOp(":") ? this.parseType() : null;
     if (!this.checkOp("=")) {
       throw this.error(
+        "E109",
         this.current(),
         `Expected = after '${name.text}'.`,
         `Give it a starting value: ${keyword.text} ${name.text} = …`,
@@ -197,7 +315,7 @@ class Parser {
       position = this.expectName("a name for the position", "for x, n in items { … }").text;
     }
     if (!this.checkKeyword("in")) {
-      throw this.error(this.current(), "Expected 'in' in this for loop.", "Write: for x in items { … }");
+      throw this.error("E109", this.current(), "Expected 'in' in this for loop.", "Write: for x in items { … }");
     }
     this.advance();
     const iterable = this.parseExpression();
@@ -223,6 +341,7 @@ class Parser {
       // `square(5) = 25` or `print("hi") { }`: probably not meant as a definition.
       const shape = usesBlock ? `${name.text}(x) { … }` : `${name.text}(x) = …`;
       return this.error(
+        "E112",
         token,
         "A function's parameters must be names.",
         (usesBlock ? "A call can't have a block after it." : "To compare two values, use ==.") +
@@ -237,6 +356,101 @@ class Parser {
       body = this.expressionBody();
     }
     return { kind: "Function", name: name.text, params, body, span: join(spanOf(name), body.span) };
+  }
+
+  /**
+   * `type Item { name, price: Decimal, qty = 1 }`. Inside the braces,
+   * fields are listed like parameters, separated by commas or new lines,
+   * and methods are written like functions: `area() = self.w * self.h`.
+   */
+  private parseTypeDefinition(): ast.TypeStmt {
+    const keyword = this.advance();
+    const name = this.expectName("a name for the type", "type Point { x, y }");
+    // One naming style (from the spec): types are PascalCase. It also lets
+    // a `: Point` annotation be told apart from a misspelt built-in type.
+    //
+    // SPEC-GAP: type-names — the spec's style is PascalCase for types, but
+    // says it through `tide fmt`. Tide requires it, so any capitalized name
+    // in an annotation may be a type, checked when the program runs.
+    if (!/^[A-Z]/.test(name.text)) {
+      const fixed = name.text[0].toUpperCase() + name.text.slice(1);
+      throw this.error("E118", name, "A type's name starts with a capital letter.", `For example: type ${fixed} { … }`);
+    }
+    // `: String` always means the built-in type, so a type of your own can't
+    // take its name.
+    if (TYPE_NAMES.some((t) => t === name.text)) {
+      throw this.error(
+        "E118",
+        name,
+        `${name.text} is a type built into Tide.`,
+        `Give yours its own name, like: type My${name.text} { … }`,
+      );
+    }
+    if (!this.checkOp("{")) {
+      throw this.error(
+        "E109",
+        this.current(),
+        `Expected { after 'type ${name.text}'.`,
+        `For example: type ${name.text} { x, y }`,
+      );
+    }
+    const fields: ast.Param[] = [];
+    const methods: ast.FunctionStmt[] = [];
+    const close = this.nested(() => {
+      this.advance(); // the {
+      this.skipNewlines();
+      while (!this.checkOp("}")) {
+        const afterParams = this.definitionFollows();
+        if (afterParams) {
+          methods.push(this.parseFunction(afterParams.text === "{"));
+        } else {
+          fields.push(this.parseField());
+          if (this.checkOp(",")) {
+            this.advance();
+            this.skipNewlines();
+            continue;
+          }
+        }
+        this.endStatement();
+        this.skipNewlines();
+      }
+      return this.advance();
+    });
+    // Every field and method needs its own name: `item.name` must mean one thing.
+    const names = new Set<string>();
+    for (const member of [...fields, ...methods]) {
+      if (names.has(member.name)) {
+        throw new TideError(
+          "E118",
+          `'${member.name}' is already in type ${name.text}.`,
+          member.span,
+          "Give each field and method its own name.",
+        );
+      }
+      names.add(member.name);
+    }
+    return { kind: "Type", name: name.text, fields, methods, span: join(spanOf(keyword), spanOf(close)) };
+  }
+
+  /** One field of a type: `qty`, `qty: Int` or `qty: Int = 1`. */
+  private parseField(): ast.Param {
+    const name = this.expectName("a field name", "type Point { x, y }");
+    if (name.text === "self") {
+      throw this.error(
+        "E118",
+        name,
+        "'self' can't be a field name.",
+        "self is how a method reaches its own value: self.x",
+      );
+    }
+    const type = this.checkOp(":") ? this.parseType() : null;
+    let fallback: ast.Expr | null = null;
+    if (this.checkOp("=")) {
+      this.advance();
+      fallback = this.parseExpression();
+    }
+    const end = fallback?.span ?? type?.span ?? spanOf(name);
+    return { name: name.text, type, default: fallback, span: join(spanOf(name), end) };
   }
 
   /**
@@ -262,6 +476,7 @@ class Parser {
         // parameter without a default after one with a default could never
         // be skipped. Python and Kotlin have the same rule.
         throw this.error(
+          "E112",
           name,
           `'${name.text}' needs a default value, because a parameter before it has one.`,
           "Put the parameters with defaults last, like: resize(image, width = 800)",
@@ -269,6 +484,7 @@ class Parser {
       }
       if (params.some((p) => p.name === name.text)) {
         throw this.error(
+          "E112",
           name,
           `'${name.text}' is already a parameter of this function.`,
           "Give each parameter its own name.",
@@ -283,36 +499,42 @@ class Parser {
   }
 
   /**
-   * A type after a `:`, like the `Int` in `let count: Int = 0`. Only the
-   * built-in type names exist in v0.1, so anything else is caught here,
-   * before the program runs.
+   * A type after a `:`, like the `Int` in `let count: Int = 0`. A name
+   * starting with a capital might be a type made with `type`, which may be
+   * defined later (or on an earlier REPL line), so it's checked when the
+   * program runs. Other names are caught here, with a hint when they're
+   * another language's word for a Tide type (`int`, `string`).
    */
   private parseType(): ast.TypeAnnotation {
     this.advance(); // the :
     const token = this.current();
-    const known = `Types you can use: ${TYPE_NAMES.join(", ")}.`;
-    if (token.kind !== "name") throw this.error(token, "Expected a type after the colon.", known);
+    const known = `Types you can use: ${TYPE_NAMES.join(", ")}, or one made with type.`;
+    if (token.kind !== "name") throw this.error("E109", token, "Expected a type after the colon.", known);
     this.advance();
-    const name = TYPE_NAMES.find((t) => t === token.text);
-    if (!name) {
-      const other = OTHER_TYPE_WORDS.get(token.text.toLowerCase());
-      throw this.error(
-        token,
-        `Unknown type '${token.text}'.`,
-        other ? `Tide calls it ${other}.` : (didYouMean(token.text, TYPE_NAMES) ?? known),
-      );
+    const other = OTHER_TYPE_WORDS.get(token.text.toLowerCase());
+    if (other && other !== token.text) {
+      throw this.error("E116", token, `Unknown type '${token.text}'.`, `Tide calls it ${other}.`);
     }
+    if (!/^[A-Z]/.test(token.text)) {
+      throw this.error("E116", token, `Unknown type '${token.text}'.`, didYouMean(token.text, TYPE_NAMES) ?? known);
+    }
+    const name = token.text;
+    // `Int?` means "an Int, or none": the value may be missing.
+    let optional = false;
+    let end = spanOf(token);
     if (this.checkOp("?")) {
-      throw this.error(this.current(), "Optional types like Int? are planned for v0.2.", `Write just ${name} for now.`);
+      end = spanOf(this.advance());
+      optional = true;
     }
     if (this.checkOp("[")) {
       throw this.error(
+        "E117",
         this.current(),
         "Types for the items in a list aren't supported yet.",
         `Write just ${name} for now.`,
       );
     }
-    return { name, span: spanOf(token) };
+    return { name, optional, span: join(spanOf(token), end) };
   }
 
   private parseReturn(): ast.ReturnStmt {
@@ -336,16 +558,30 @@ class Parser {
   private parseBlockInside(owner: string): ast.Block {
     if (!this.checkOp("{")) {
       const token = this.current();
+      // A { on the next line (a style from other languages) is cut off:
+      // the new line already ended the line before it.
+      if (token.kind === "newline") {
+        let next = this.pos;
+        while (this.tokens[next].kind === "newline") next++;
+        if (this.tokens[next].kind === "op" && this.tokens[next].text === "{") {
+          throw this.error(
+            "E110",
+            this.tokens[next],
+            "A { block can't start on a line of its own.",
+            `Put the { at the end of the line before it, like: ${owner} … {`,
+          );
+        }
+      }
       let hint = `Write: ${owner} … { … }`;
       if (token.text === "=") hint = "To compare two values, use ==.";
       if (token.text === ":") hint = "Tide uses { } around blocks instead of a colon.";
-      throw this.error(token, `Expected { to start the ${owner} block.`, hint);
+      throw this.error("E109", token, `Expected { to start the ${owner} block.`, hint);
     }
     const open = this.advance();
     const statements: ast.Stmt[] = [];
     this.skipNewlines();
     while (!this.checkOp("}")) {
-      if (this.check("eof")) throw this.error(this.current(), "This block is never closed.", "Add a }.");
+      if (this.check("eof")) throw this.error("E101", this.current(), "This block is never closed.", "Add a }.");
       statements.push(this.parseStatement());
       this.endStatement();
       this.skipNewlines();
@@ -360,7 +596,7 @@ class Parser {
       this.advance();
     } else if (!this.checkOp("}") && !this.check("eof")) {
       const token = this.current();
-      throw this.error(token, `Unexpected '${token.text}' here.`, "Put each statement on its own line.");
+      throw this.error("E109", token, `Unexpected '${token.text}' here.`, "Put each statement on its own line.");
     }
   }
 
@@ -370,7 +606,60 @@ class Parser {
 
   private parseExpression(): ast.Expr {
     // Arrows are the loosest of all: in `x => x + 1` the body is all of `x + 1`.
-    return this.nested(() => (this.isArrowStart() ? this.parseArrow() : this.parseOr()));
+    return this.nested(() => {
+      const expr = this.isArrowStart() ? this.parseArrow() : this.parsePipe();
+      return this.checkKeyword("else") ? this.parseElse(expr) : expr;
+    });
+  }
+
+  /**
+   * `int(text) else err { … }`: handles an expected failure in everything
+   * to its left. (An `if`'s own `else` never gets here: parseIf takes it.)
+   */
+  private parseElse(value: ast.Expr): ast.ElseExpr {
+    this.advance(); // else
+    const name = this.check("name") ? this.advance().text : null;
+    if (!this.checkOp("{")) {
+      throw this.error("E109", this.current(), "Expected { after else.", "For example: int(text) else err { 0 }");
+    }
+    const body = this.parseBlock("else");
+    return { kind: "Else", value, name, body, span: join(value.span, body.span) };
+  }
+
+  /**
+   * `text then trim then split(" ")`. `then` is the loosest operator, so
+   * everything to its left is the value: `a + b then f` passes `a + b`.
+   * Each step is one function or call (`trim`, `split(" ")`, `x => …`),
+   * not a bigger expression, so `text then trim == ""` would be unclear:
+   * is it comparing the step or the result? Brackets make it clear,
+   * `(text then trim) == ""`, so anything more after a step is an error.
+   *
+   * SPEC-GAP: then-steps — the spec shows `then` chains but not how
+   * tightly `then` binds or what a step may be; this is the simplest rule
+   * that keeps every chain in the spec working.
+   */
+  private parsePipe(): ast.Expr {
+    let value = this.parseOr();
+    let links = 0;
+    while (this.checkKeyword("then")) {
+      links = this.link(links);
+      this.advance();
+      const step = this.isArrowStart() ? this.parseArrow() : this.parsePostfix();
+      value = { kind: "Pipe", value, step, span: join(value.span, step.span) };
+      const next = this.current();
+      if (
+        (next.kind === "op" && AFTER_STEP.has(next.text)) ||
+        (next.kind === "keyword" && AFTER_STEP_WORDS.has(next.text))
+      ) {
+        throw this.error(
+          "E119",
+          next,
+          `A then step is one function or call, so '${next.text}' can't follow it.`,
+          `To use what the pipeline gives, put it in brackets, like: (text then trim) ${next.text} …`,
+        );
+      }
+    }
+    return value;
   }
 
   /**
@@ -382,6 +671,7 @@ class Parser {
   private link(count: number): number {
     if (count >= MAX_NESTING) {
       throw this.error(
+        "E108",
         this.current(),
         `This expression is too long (more than ${MAX_NESTING} operators in a row).`,
         "Split it into steps, giving each part a name: let part = …",
@@ -396,6 +686,7 @@ class Parser {
     try {
       if (this.nesting > MAX_NESTING) {
         throw this.error(
+          "E108",
           this.current(),
           `This code is nested too deeply (more than ${MAX_NESTING} levels of brackets, blocks, - or not).`,
           "Split it into steps, giving each part a name: let part = …",
@@ -446,7 +737,7 @@ class Parser {
     } else {
       this.advance(); // the (
       params = this.parseParams((token) =>
-        this.error(token, "Expected a parameter name.", "For example: (a, b) => a + b"),
+        this.error("E112", token, "Expected a parameter name.", "For example: (a, b) => a + b"),
       );
     }
     this.advance(); // the =>
@@ -496,16 +787,35 @@ class Parser {
   }
 
   private parseComparison(): ast.Expr {
-    const left = this.parseRange();
+    const left = this.parseFallback();
     if (!this.isComparison()) return left;
     const op = this.advance();
-    const right = this.parseRange();
+    const right = this.parseFallback();
     if (this.isComparison()) {
       // `a < b < c` means different things in different languages, so Tide
       // refuses to guess.
-      throw this.error(this.current(), "Comparisons can't be chained.", "Join them with and: a < b and b < c");
+      throw this.error("E115", this.current(), "Comparisons can't be chained.", "Join them with and: a < b and b < c");
     }
     return binary(op.text as ast.BinaryOp, left, right, op);
+  }
+
+  /**
+   * `ages["Kim"] ?? 0`: a fallback for a missing value. It sits just above
+   * the comparisons, so `count ?? 0 == 0` compares the result of `??`.
+   *
+   * SPEC-GAP: fallback-precedence — the spec shows `??` but not where it
+   * sits among the operators; this is where Swift puts it.
+   */
+  private parseFallback(): ast.Expr {
+    let left = this.parseRange();
+    let links = 0;
+    while (this.checkOp("??")) {
+      links = this.link(links);
+      const op = this.advance();
+      const right = this.parseRange();
+      left = binary("??", left, right, op);
+    }
+    return left;
   }
 
   private parseRange(): ast.Expr {
@@ -541,6 +851,19 @@ class Parser {
   }
 
   private parseUnary(): ast.Expr {
+    if (this.checkKeyword("start")) {
+      const keyword = this.advance();
+      const call = this.nested(() => this.parseUnary());
+      if (call.kind !== "Call") {
+        throw new TideError(
+          "E124",
+          "start runs a call in the background, so a call has to follow it.",
+          call.span,
+          "For example: let page = start fetch(url)",
+        );
+      }
+      return { kind: "Start", call, span: join(spanOf(keyword), call.span) };
+    }
     if (this.checkOp("-")) {
       const op = this.advance();
       const operand = this.nested(() => this.parseUnary());
@@ -554,7 +877,9 @@ class Parser {
     let expr = this.parsePrimary();
     let links = 0;
     while (true) {
-      if (this.checkOp("(") || this.checkOp("[") || this.checkOp(".")) links = this.link(links);
+      if (this.checkOp("(") || this.checkOp("[") || this.checkOp(".") || this.checkKeyword("with")) {
+        links = this.link(links);
+      }
       if (this.checkOp("(")) {
         this.advance();
         const { args, named } = this.parseCallArgs();
@@ -563,9 +888,11 @@ class Parser {
       } else if (this.checkOp("[")) {
         this.advance();
         const index = this.parseExpression();
-        if (!this.checkOp("]")) throw this.error(this.current(), "Expected ] after the index.");
+        if (!this.checkOp("]")) throw this.error("E109", this.current(), "Expected ] after the index.");
         const close = this.advance();
         expr = { kind: "Index", target: expr, index, span: join(expr.span, spanOf(close)) };
+      } else if (this.checkKeyword("with")) {
+        expr = this.parseWith(expr);
       } else if (this.checkOp(".")) {
         this.advance();
         const name = this.expectName("a property name after the dot", "items.length");
@@ -580,6 +907,48 @@ class Parser {
         return expr;
       }
     }
+  }
+
+  /** `point with { x: 5, y: 6 }`: the changes are written like named values in a call. */
+  private parseWith(target: ast.Expr): ast.WithExpr {
+    this.advance(); // with
+    if (!this.checkOp("{")) {
+      throw this.error("E109", this.current(), "Expected { after with.", "For example: point with { x: 5 }");
+    }
+    const changes: ast.NamedArg[] = [];
+    const close = this.nested(() => {
+      this.advance(); // the {
+      this.skipNewlines();
+      while (!this.checkOp("}")) {
+        const name = this.expectName("a field name", "point with { x: 5 }");
+        if (!this.checkOp(":")) {
+          throw this.error(
+            "E109",
+            this.current(),
+            `Expected : after '${name.text}'.`,
+            `For example: point with { ${name.text}: 5 }`,
+          );
+        }
+        this.advance();
+        const value = this.parseExpression();
+        if (changes.some((c) => c.name === name.text)) {
+          throw this.error("E122", name, `'${name.text}' is changed twice.`, "Change each field once.");
+        }
+        changes.push({ name: name.text, value, span: join(spanOf(name), value.span) });
+        this.skipNewlines();
+        if (this.checkOp(",")) {
+          this.advance();
+          this.skipNewlines();
+        } else if (!this.checkOp("}")) {
+          throw this.error("E109", this.current(), "Expected a comma or } after this change.");
+        }
+      }
+      return this.advance();
+    });
+    if (changes.length === 0) {
+      throw this.error("E122", close, "with needs at least one field to change.", "For example: point with { x: 5 }");
+    }
+    return { kind: "With", target, changes, span: join(target.span, spanOf(close)) };
   }
 
   private parsePrimary(): ast.Expr {
@@ -609,31 +978,50 @@ class Parser {
           return { kind: "None", span };
         }
         if (token.text === "if") return this.parseIf();
+        if (token.text === "match") return this.parseMatch();
+        if (token.text === "together") {
+          this.advance();
+          if (!this.checkKeyword("for")) {
+            throw this.error(
+              "E124",
+              this.current(),
+              "together goes in front of a for loop.",
+              "For example: let pages = together for url in urls { fetch(url) }",
+            );
+          }
+          const loop = this.parseFor();
+          return { kind: "Together", loop, span: join(span, loop.span) };
+        }
         if (token.text in NOT_YET) {
-          throw this.error(token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
+          throw this.error("E117", token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
         }
         break;
       case "op":
         if (token.text === "(") {
           this.advance();
           const inner = this.parseExpression();
-          if (!this.checkOp(")")) throw this.error(this.current(), "Expected ) to close the (.");
+          if (!this.checkOp(")")) throw this.error("E109", this.current(), "Expected ) to close the (.");
           this.advance();
           return inner;
         }
         if (token.text === "[") return this.parseList();
         if (token.text === "//") {
-          throw this.error(token, "Unexpected //.", "Comments start with # in Tide; // means whole-number division.");
+          throw this.error(
+            "E105",
+            token,
+            "Unexpected //.",
+            "Comments start with # in Tide; // means whole-number division.",
+          );
         }
         break;
       case "eof":
         // A real end of input has empty text; the end of a {…} in a string is "}".
-        if (token.text === "") throw this.error(token, "Expected a value, but the code ended.");
+        if (token.text === "") throw this.error("E109", token, "Expected a value, but the code ended.");
         break;
     }
 
     const shown = token.kind === "newline" ? "the end of the line" : `'${token.text}'`;
-    throw this.error(token, `Expected a value here, but found ${shown}.`);
+    throw this.error("E109", token, `Expected a value here, but found ${shown}.`);
   }
 
   private parseIf(): ast.IfExpr {
@@ -654,29 +1042,122 @@ class Parser {
     return { kind: "If", condition, then, otherwise, span: join(spanOf(keyword), end) };
   }
 
-  private parseList(): ast.ListLiteral {
-    const open = this.advance();
-    if (this.checkOp(":")) {
+  /**
+   * `match value { case => result … }`. Each case is on its own line: one
+   * or more patterns separated by commas, `=>`, then an expression or a
+   * `{ }` block.
+   */
+  private parseMatch(): ast.MatchExpr {
+    const keyword = this.advance();
+    const value = this.parseExpression();
+    if (!this.checkOp("{")) {
       throw this.error(
+        "E109",
         this.current(),
-        "Maps aren't supported yet.",
-        'Maps like ["Sam": 30] are coming in a later version.',
+        "Expected { to start the match.",
+        'For example: match day { "Sat", "Sun" => "weekend" … }',
       );
     }
+    const cases = this.nested(() => {
+      this.advance(); // the {
+      this.skipNewlines();
+      const found: ast.MatchCase[] = [];
+      while (!this.checkOp("}")) {
+        const first = this.current();
+        // A case after `_` could never run, which is almost always a mistake.
+        if (found.some((c) => c.patterns.some((p) => p.kind === "Wildcard"))) {
+          throw this.error(
+            "E120",
+            first,
+            "This case can never be reached: the _ case above it fits everything.",
+            "Put the _ case last.",
+          );
+        }
+        found.push(this.parseMatchCase());
+        this.endStatement();
+        this.skipNewlines();
+      }
+      return found;
+    });
+    const close = this.advance();
+    if (cases.length === 0) {
+      throw this.error(
+        "E120",
+        keyword,
+        "This match has no cases.",
+        'Add a case for each value, like: 1 => "one", and _ => … for the rest.',
+      );
+    }
+    return { kind: "Match", value, cases, span: join(spanOf(keyword), spanOf(close)) };
+  }
+
+  private parseMatchCase(): ast.MatchCase {
+    const patterns: ast.Pattern[] = [];
+    while (true) {
+      const token = this.current();
+      if (token.kind === "name" && token.text === "_") {
+        this.advance();
+        patterns.push({ kind: "Wildcard", span: spanOf(token) });
+      } else {
+        // Not parseExpression: `limit => …` would look like the start of
+        // an arrow, but in a case it means "the value of limit".
+        patterns.push(this.parseOr());
+      }
+      if (!this.checkOp(",")) break;
+      this.advance();
+    }
+    if (!this.checkOp("=>")) {
+      throw this.error(
+        "E109",
+        this.current(),
+        "Expected => after this case.",
+        'For example: "Sat", "Sun" => "weekend"',
+      );
+    }
+    this.advance();
+    const body = this.checkOp("{") ? this.parseBlock("case") : this.expressionBody();
+    return { patterns, body, span: join(patterns[0].span, body.span) };
+  }
+
+  /**
+   * `[1, 2, 3]` or a map, `["Sam": 30, "Ana": 28]`. Both use square
+   * brackets; a `:` after the first item is what makes it a map, and then
+   * every item needs a key. `[:]` is the empty map.
+   */
+  private parseList(): ast.ListLiteral | ast.MapLiteral {
+    const open = this.advance();
+    if (this.checkOp(":")) {
+      this.advance();
+      if (!this.checkOp("]"))
+        throw this.error("E109", this.current(), "Expected ] after [:.", "An empty map is written [:]");
+      return { kind: "Map", entries: [], span: join(spanOf(open), spanOf(this.advance())) };
+    }
     const items: ast.Expr[] = [];
+    const entries: { key: ast.Expr; value: ast.Expr }[] = [];
     while (!this.checkOp("]")) {
-      items.push(this.parseExpression());
-      if (this.checkOp(":")) {
-        throw this.error(
-          this.current(),
-          "Maps aren't supported yet.",
-          'Maps like ["Sam": 30] are coming in a later version.',
+      const item = this.parseExpression();
+      const isEntry = this.checkOp(":");
+      // The first item decides: with a key it's a map, without one a list.
+      if (items.length + entries.length > 0 && isEntry !== entries.length > 0) {
+        throw new TideError(
+          "E121",
+          isEntry ? "This is a list, so its items can't have keys." : "Every item in a map needs a key.",
+          item.span,
+          isEntry
+            ? 'To make a map, give every item a key: ["Sam": 30, "Ana": 28]'
+            : 'Write it as key: value, like ["Sam": 30]',
         );
       }
-      this.commaOr("]", "item");
+      if (isEntry) {
+        this.advance(); // the :
+        entries.push({ key: item, value: this.parseExpression() });
+      } else {
+        items.push(item);
+      }
+      this.commaOr("]", isEntry ? "entry" : "item");
     }
-    const close = this.advance();
-    return { kind: "List", items, span: join(spanOf(open), spanOf(close)) };
+    const span = join(spanOf(open), spanOf(this.advance()));
+    return entries.length > 0 ? { kind: "Map", entries, span } : { kind: "List", items, span };
   }
 
   /**
@@ -693,7 +1174,7 @@ class Parser {
         this.advance(); // the :
         const value = this.parseExpression();
         if (named.some((arg) => arg.name === name.text)) {
-          throw this.error(name, `'${name.text}' is given twice.`, "Give each named value once.");
+          throw this.error("E113", name, `'${name.text}' is given twice.`, "Give each named value once.");
         }
         named.push({ name: name.text, value, span: join(spanOf(name), value.span) });
       } else {
@@ -701,16 +1182,18 @@ class Parser {
         if (named.length > 0) {
           // Once names start, a value without one has no clear place.
           throw new TideError(
+            "E113",
             "Values given in order must come before named ones.",
             value.span,
             "For example: resize(img, width: 800)",
           );
         }
         if (this.checkOp("=") && value.kind === "Name") {
-          throw this.error(this.current(), "Named values in a call use a colon.", `Write: ${value.name}: …`);
+          throw this.error("E113", this.current(), "Named values in a call use a colon.", `Write: ${value.name}: …`);
         }
         if (this.checkOp(":")) {
           throw this.error(
+            "E113",
             this.current(),
             "Only a name can come before : in a call.",
             "For example: resize(img, width: 800)",
@@ -728,7 +1211,7 @@ class Parser {
     if (this.checkOp(",")) {
       this.advance();
     } else if (!this.checkOp(close)) {
-      throw this.error(this.current(), `Expected a comma or ${close} after this ${what}.`);
+      throw this.error("E109", this.current(), `Expected a comma or ${close} after this ${what}.`);
     }
   }
 
@@ -788,19 +1271,24 @@ class Parser {
     const token = this.current();
     if (token.kind === "name") return this.advance();
     this.rejectKeyword(token);
-    throw this.error(token, `Expected ${what}.`, `For example: ${example}`);
+    throw this.error("E109", token, `Expected ${what}.`, `For example: ${example}`);
   }
 
   private rejectKeyword(token: Token): void {
     if (token.kind === "keyword") {
-      throw this.error(token, `'${token.text}' is a keyword, so it can't be used as a name.`, "Pick a different name.");
+      throw this.error(
+        "E111",
+        token,
+        `'${token.text}' is a keyword, so it can't be used as a name.`,
+        "Pick a different name.",
+      );
     }
   }
 
-  private error(token: Token, message: string, hint?: string): TideError {
+  private error(code: ErrorCode, token: Token, message: string, hint?: string): TideError {
     // An error at the very end of the input might just mean "keep typing":
     // the REPL uses `incomplete` to ask for another line.
-    return new TideError(message, spanOf(token), hint, token.kind === "eof" && token.text === "");
+    return new TideError(code, message, spanOf(token), hint, token.kind === "eof" && token.text === "");
   }
 }
 

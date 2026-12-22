@@ -2,6 +2,8 @@
 //
 //   tide run hello.tide    run a program
 //   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
+//   tide test cart.tide    run a program, then its test blocks
+//   tide explain E201      the story behind an error code
 //   tide repl              try code line by line
 //   tide --version
 //   tide --help
@@ -13,7 +15,8 @@
 
 import { readFile } from "node:fs/promises";
 import { didYouMean } from "../src/errors.js";
-import { Interpreter, VERSION, repr, run, type Host } from "../src/index.js";
+import { EXPLANATIONS, findExplanation, formatExplanation } from "../src/explanations.js";
+import { Interpreter, VERSION, repr, run, runTests, type Host } from "../src/index.js";
 import { NodeHost } from "../hosts/node.js";
 
 /** A Host the CLI can also read REPL lines from, and close when done. */
@@ -47,13 +50,15 @@ const HELP = `Tide ${VERSION} · Code that flows.
 Usage:
   tide run <file.tide>   Run a program
   tide <file.tide>       Run a program (same as tide run)
+  tide test <file.tide>  Run a program, then its test blocks
+  tide explain E201      Explain an error code (tide explain lists them all)
   tide repl              Open an interactive prompt to try code line by line
   tide --version         Show the installed version
   tide --help            Show this help
 
-Coming later: tide test, tide fmt, tide explain`;
+Coming later: tide fmt, and tide explain for lines of code`;
 
-const COMMANDS = ["run", "repl", "--version", "--help"];
+const COMMANDS = ["run", "test", "explain", "repl", "--version", "--help"];
 
 /** Runs the `tide` command and returns its exit code: 0 ok, 1 an error in the program or arguments, 2 a bug in Tide. */
 export async function main(args: string[], io: CliIO = nodeIO()): Promise<number> {
@@ -87,6 +92,14 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     }
     return runFile(rest[0], io);
   }
+  if (command === "test") {
+    if (rest[0] === undefined) {
+      io.err("Which file should Tide test?\nFor example: tide test cart.tide");
+      return 1;
+    }
+    return testFile(rest[0], io);
+  }
+  if (command === "explain") return explain(rest[0], io);
   if (command.endsWith(".tide")) return runFile(command, io);
 
   const suggestion = didYouMean(command, COMMANDS);
@@ -94,14 +107,19 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
   return 1;
 }
 
-async function runFile(path: string, io: CliIO): Promise<number> {
-  let source: string;
+/** The file's text, or null after saying it can't be opened. */
+async function readSource(path: string, io: CliIO): Promise<string | null> {
   try {
-    source = await io.readFile(path);
+    return await io.readFile(path);
   } catch {
     io.err(`Can't open the file '${path}'. Check the name and that the file exists.`);
-    return 1;
+    return null;
   }
+}
+
+async function runFile(path: string, io: CliIO): Promise<number> {
+  const source = await readSource(path, io);
+  if (source === null) return 1;
 
   const host = io.createHost();
   try {
@@ -114,6 +132,60 @@ async function runFile(path: string, io: CliIO): Promise<number> {
   } finally {
     host.close();
   }
+}
+
+/**
+ * Runs the program (its output and input() work as usual), then its tests.
+ * Exits with 1 if a test fails, the program has an error, or there are no
+ * tests, so a script or CI job can rely on the exit code.
+ */
+async function testFile(path: string, io: CliIO): Promise<number> {
+  const source = await readSource(path, io);
+  if (source === null) return 1;
+
+  const host = io.createHost();
+  try {
+    const result = await runTests(source, { host, fileName: path });
+    if (!result.ok) {
+      io.err(result.message);
+      return 1;
+    }
+    io.out(result.report);
+    return result.passed ? 0 : 1;
+  } finally {
+    host.close();
+  }
+}
+
+/**
+ * `tide explain E201` prints the story behind an error code, from text
+ * bundled with Tide, so it works offline. With no code, it lists them all.
+ */
+function explain(what: string | undefined, io: CliIO): number {
+  if (what === undefined) {
+    io.out("Error codes. Run tide explain <code> for the whole story.\n");
+    io.out("Found while reading the code:");
+    for (const e of EXPLANATIONS) {
+      if (e.code === "E201") io.out("\nFound while running it:");
+      io.out(`  ${e.code}  ${e.title}`);
+    }
+    return 0;
+  }
+  const found = findExplanation(what);
+  if (found) {
+    io.out(formatExplanation(found));
+    return 0;
+  }
+  if (/^E\d+$/i.test(what)) {
+    io.err(`Tide has no error code ${what.toUpperCase()}.\nRun tide explain to see them all.`);
+  } else {
+    // SPEC-GAP: explain-lines — the spec plans `tide explain file.tide:4`
+    // for v0.3; until then, anything that isn't a code gets this note.
+    io.err(
+      `tide explain explains error codes for now, like: tide explain E201\nExplaining lines of code, like tide explain ${what}, comes in v0.3.`,
+    );
+  }
+  return 1;
 }
 
 /**

@@ -4,7 +4,8 @@
 // way a learner would use them; these tests cover the edges.
 // print, input and int are tested in tests/interpreter.test.ts.
 import { describe, expect, it } from "vitest";
-import { runToText } from "./run.js";
+import { run } from "../src/index.js";
+import { MemoryHost, runToText } from "./run.js";
 
 async function output(source: string): Promise<string> {
   return runToText(source, "test.tide");
@@ -46,10 +47,21 @@ describe("checking what a built-in was given", () => {
     });
   });
 
-  it("explains a built-in used without calling it", async () => {
-    expect(await output("let f = upper")).toContain(
-      "Hint: upper is a built-in function. Call it with parentheses, like upper(…), or to pass it to another function, wrap it in an arrow: x => upper(x)",
-    );
+  it("passes built-ins around like any function", async () => {
+    expect(await output('print(map(["a", "b"], upper))')).toBe('["A", "B"]\n');
+    expect(await output("print(filter([[], [1]], items => not items.is_empty))")).toBe("[[1]]\n");
+    expect(await output('let shout = upper\nprint(shout("hi"))')).toBe("HI\n");
+    expect(await output("print(upper)\nprint(split)")).toBe("<function upper(text)>\n<function split(text, by)>\n");
+    expect(await output("print(upper == upper)\nprint(upper == lower)\nlet f: Function = sum")).toBe("true\nfalse\n");
+    // A built-in given to map is named in its errors, and points at the list.
+    expect(await errorAt("map([1], upper)")).toEqual({
+      message: "upper needs a String for 'text', but this is an Int (1).",
+      underline: "    ^^^",
+    });
+    expect(await output("map([1], 5)")).toContain("map needs a Function for 'fn', but this is an Int (5).");
+    expect(await output("if upper { }")).toContain("call it with brackets: upper()");
+    // Built-ins can't be changed in place, or replaced without a new name.
+    expect(await output("upper[1] = 2")).toContain("upper is a built-in function, so it can't change.");
   });
 
   it("lets a program use a built-in's name for its own things", async () => {
@@ -230,5 +242,66 @@ describe("decimal()", () => {
     expect(bool).toContain("decimal can't turn a Bool (true) into a Decimal.");
     expect(bool).toContain('It takes text like "4.50" or a whole number like 5.');
     expect(await output("decimal()")).toContain("decimal takes 1 value, but got 0.");
+  });
+});
+
+describe("wait and fetch", () => {
+  it("waits on the host's clock", async () => {
+    const host = new MemoryHost();
+    await run("wait(0.5)\nwait(2)\nwait(0)", { host });
+    expect(host.now).toBe(2500);
+  });
+
+  it("explains wrong values for wait", async () => {
+    expect(await output("wait()")).toContain("wait takes 1 value, but got 0.");
+    expect(await output('wait("1")')).toContain('wait needs a number of seconds, but this is a String ("1").');
+    expect(await output("wait(-1)")).toContain("wait can wait from 0 to 86,400 seconds (a day), but this is -1.");
+    expect(await output("wait(86401)")).toContain("but this is 86401.");
+  });
+
+  it("gets pages from the web as Response records", async () => {
+    const pages = { "https://example.com/": { status: 200, text: "<h1>Hi</h1>" } };
+    const host = new MemoryHost([], pages);
+    await run('let p = fetch("https://example.com/")\nprint(p)\nprint(p.ok)', { host });
+    expect(host.output).toEqual(['Response(status: 200, ok: true, text: "<h1>Hi</h1>")', "true"]);
+    expect(host.fetched).toEqual(["https://example.com/"]);
+  });
+
+  it("treats any answer as a page, with ok only for 200 to 299", async () => {
+    const pages = {
+      "http://a.test/199": { status: 199, text: "" },
+      "http://a.test/299": { status: 299, text: "" },
+      "http://a.test/300": { status: 300, text: "" },
+    };
+    const host = new MemoryHost([], pages);
+    await run('for s in ["199", "299", "300"] {\n  print(fetch("http://a.test/{s}").ok)\n}', { host });
+    expect(host.output).toEqual(["false", "true", "false"]);
+  });
+
+  it("fails, for else err, when there's no answer", async () => {
+    const text = await output('fetch("https://nowhere.invalid/x")');
+    expect(text).toContain(
+      "fetch couldn't reach https://nowhere.invalid/x: no connection, or the address doesn't exist.",
+    );
+    expect(text).toContain("Hint: Check the address and the internet connection.");
+    expect(text).not.toContain("Tidepool");
+    expect(await output('print(fetch("https://nowhere.invalid/") else { "offline" })')).toBe("offline\n");
+  });
+
+  it("uses the host's own hint for no answer, when it gives one", async () => {
+    const host = Object.assign(new MemoryHost(), {
+      fetch: () => Promise.reject(Object.assign(new Error("not today"), { hint: "Try tomorrow." })),
+    });
+    const result = await run('fetch("https://example.com/")', { host });
+    expect(result.ok ? "" : result.message).toContain("fetch couldn't reach https://example.com/: not today.");
+    expect(result.ok ? "" : result.message).toContain("Hint: Try tomorrow.");
+  });
+
+  it("explains wrong values for fetch", async () => {
+    expect(await output("fetch()")).toContain("fetch takes 1 value, but got 0.");
+    expect(await output("fetch(5)")).toContain("fetch needs a String for 'url', but this is an Int (5).");
+    expect(await output('fetch("example.com")')).toContain(
+      'fetch needs a web address starting with https:// or http://, but this is "example.com".',
+    );
   });
 });

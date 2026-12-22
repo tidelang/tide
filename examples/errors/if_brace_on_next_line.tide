@@ -1,0 +1,6 @@
+# A { on its own line, as some other languages write it.
+let age = 20
+if age >= 18
+{
+  print("Welcome!")
+}

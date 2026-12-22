@@ -2,7 +2,7 @@
 title: Closures
 description: Functions remember the variables around them.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 A function can use the variables around the place it was written, and change them if they were made with `var`:

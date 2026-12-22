@@ -16,6 +16,8 @@ Tide is a small, friendly programming language for learning to code and writing 
 - Logic uses words: `and`, `or`, `not`. Strings are double-quoted only and every string interpolates `{expr}`; `\{` is a literal brace.
 - Functions have no keyword: `add(a, b) = a + b` or `greet(name) { … }`. A block's last expression is its value.
 - `print` takes exactly one value.
+- Every `TideError` takes a code from `src/explanations.ts`: reuse the code for that kind of mistake, or add a new one with its story and examples. Codes are permanent: never renumber or reuse one.
+- Throw a `TideFailure` for an expected failure a correct program can meet (bad text given to `int`, input that ended) and a plain `TideError` for a bug: `else err` catches only failures.
 - Never look up a Tide name in a plain object (`table[name]`, `name in table`): objects also answer to `constructor`, `toString` and `__proto__`. Use a `Map` (see `BUILTINS`).
 - A new line ends a statement, except when the line ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.`.
 
@@ -49,7 +51,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 
 Full test coverage is required: 100% of statements, branches, functions and lines, enforced by `npm run check` (thresholds in `vitest.config.ts`). Every change comes with tests for every path it adds, error paths included.
 
-- Behavior a user would see: an example in `examples/` (or `examples/errors/`) with a hand-written `.out`.
+- Behavior a user would see: an example in `examples/` (or `examples/errors/`) with a hand-written `.out`. A `.in` beside it answers `input()`; examples in `examples/tests/` run as `tide test` does.
 - Edge cases and error paths: unit tests in the matching `tests/*.test.ts` file (see the table in `docs/architecture.md`).
 - The CLI: `tests/cli.test.ts`, through `main()` with fake I/O; real-process tests only for exit codes and the entry point.
 - Never lower the thresholds. If code truly can't be reached, prefer restructuring it so it doesn't exist (for example, narrower types). Otherwise mark it `/* v8 ignore next */` with a comment explaining why.

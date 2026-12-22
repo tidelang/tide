@@ -1,0 +1,3 @@
+# else handles expected failures, not bugs like reading past the end.
+let scores = []
+let first = scores[1] else { 0 }

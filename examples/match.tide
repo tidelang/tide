@@ -1,0 +1,31 @@
+# match picks the first case that fits, top to bottom.
+grade(score) {
+  match score {
+    90 to 100 => "A"
+    80 until 90 => "B"
+    70 until 80 => "C"
+    _ => "Keep going!"
+  }
+}
+
+for score in [95, 84, 70, 42] {
+  print("{score}: {grade(score)}")
+}
+
+# Several values can share a case, and match gives a value like if does.
+let day = "Sun"
+let kind = match day {
+  "Sat", "Sun" => "weekend"
+  _ => "weekday"
+}
+print("{day} is a {kind}")
+
+# A case can run a block of code.
+let roll = 6
+match roll {
+  6 => {
+    print("Six!")
+    print("Roll again.")
+  }
+  _ => print("You rolled {roll}.")
+}

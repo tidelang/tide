@@ -1,0 +1,8 @@
+Error E205 on line 3, column 20 in else_not_for_bugs.tide
+There is no item 1: the list has 0 items.
+
+  3 | let first = scores[1] else { 0 }
+    |                    ^
+
+Hint: The list is empty.
+More: tide explain E205

@@ -2,7 +2,7 @@
 title: Variables
 description: let and var, what can change, and where names are visible.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 | Write | Makes |

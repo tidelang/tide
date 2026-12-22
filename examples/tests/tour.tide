@@ -1,0 +1,46 @@
+## A small shopping cart in Tide
+type Item { name, price, qty = 1 }
+
+total(items) = items then map(i => i.price * i.qty) then sum
+
+grade(score) {
+  match score {
+    90 to 100 => "A"
+    80 to 89  => "B"
+    _         => "Keep going!"
+  }
+}
+
+let cart = [
+  Item(name: "Coffee", price: 4.50),
+  Item(name: "Bagel", price: 2.25, qty: 2),
+]
+
+print("Total: {total(cart)}")          # Total: 9.00
+print("First: {cart[1].name}")         # First: Coffee
+
+for item, n in cart {
+  print("{n}. {item.name}")            # 1. Coffee  then  2. Bagel
+}
+
+print(7 / 2)                           # 3.5
+print(7 // 2)                          # 3
+
+let ages = ["Sam": 30, "Ana": 28]
+let kim = ages["Kim"] ?? 0             # missing key gives none
+if kim == 0 and not cart.is_empty {
+  print("No age for Kim yet")
+}
+
+repeat 3 {
+  print("Code that flows.")
+}
+
+let age = int(input("Age? ")) else err {
+  print("That's not a number: {err}")
+  return
+}
+
+test "totals add up" {
+  assert total(cart) == 9.00
+}

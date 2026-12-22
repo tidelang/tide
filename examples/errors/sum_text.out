@@ -1,7 +1,8 @@
-Error on line 3, column 11 in sum_text.tide
+Error E211 on line 3, column 11 in sum_text.tide
 sum can only add numbers, but item 1 is a String ("3").
 
   3 | print(sum(parts))
     |           ^^^^^
 
 Hint: These look like numbers written as text. Turn them into numbers first: sum(map(items, x => int(x)))
+More: tide explain E211

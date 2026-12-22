@@ -10,15 +10,17 @@ hero:
     file: ../../assets/tide-mark.svg
   actions:
     - text: Take the tour
-      link: tour/hello/
+      link: /tide/tour/hello/
       icon: right-arrow
     - text: Try it in your browser
-      link: tidepool/
+      link: /tide/tidepool/
       icon: external
       variant: minimal
 ---
 
 import { Card, CardGrid } from "@astrojs/starlight/components";
+
+{/* Links here start with /tide/: the home page can be opened as /tide, where a relative link would miss the base. */}
 
 ```tide
 # A tiny shopping cart
@@ -50,7 +52,7 @@ Total: 9.00
     Every error shows the line, points at the problem and suggests a fix, like "Did you mean 'total'?"
   </Card>
   <Card title="Try it now" icon="rocket">
-    [Tidepool](tidepool/) runs Tide right here in your browser, with nothing to install. For your own scripts,
-    [install the tide command](start/install/).
+    [Tidepool](/tide/tidepool/) runs Tide right here in your browser, with nothing to install. For your own scripts,
+    [install the tide command](/tide/start/install/).
   </Card>
 </CardGrid>

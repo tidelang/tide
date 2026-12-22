@@ -11,12 +11,27 @@
 // (site/src/tidepool/worker.ts) passes in its own `postMessage`, which is
 // also how the tests drive this file without a browser.
 
-import type { Host } from "../src/host.js";
-import { run } from "../src/index.js";
+import type { Host, NoAnswer, WebPage } from "../src/host.js";
+import { run, runTests } from "../src/index.js";
+import { FETCH_TIMEOUT_MS, fetchPage, sleep } from "./web.js";
+
+/**
+ * Why fetch got no answer in Tidepool. A browser only lets a page read
+ * another site if that site allows it, and most don't. It reports that
+ * the same way as no connection at all, without saying which, so this
+ * names both and points to the terminal, which has no such limit.
+ */
+const BROWSER_NO_ANSWER: NoAnswer = Object.assign(
+  new Error("the site doesn't let pages in a browser read it, or there's no connection"),
+  {
+    hint: "Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any site.",
+  },
+);
 
 /** Messages from the page to the worker. */
 export type ToWorker =
-  | { type: "run"; source: string }
+  /** Run a program; with `tests`, run its test blocks afterwards, like `tide test`. */
+  | { type: "run"; source: string; tests?: boolean }
   /** The reply to an `input` request: what was typed, or null for "no more input". */
   | { type: "answer"; text: string | null };
 
@@ -25,8 +40,12 @@ export type ToPage =
   | { type: "print"; text: string }
   /** The program called input(prompt) and is waiting for an `answer`. */
   | { type: "input"; prompt: string }
-  /** The program finished: `message` is the friendly error when it stopped with one. */
-  | { type: "done"; ok: true }
+  /**
+   * The program finished: `message` is the friendly error when it stopped
+   * with one. After a test run, `report` holds the test report and
+   * `passed` whether every test passed.
+   */
+  | { type: "done"; ok: true; report?: string; passed?: boolean }
   | { type: "done"; ok: false; message: string };
 
 /**
@@ -49,6 +68,14 @@ export class WorkerHost implements Host {
     });
   }
 
+  wait(milliseconds: number): Promise<void> {
+    return sleep(milliseconds);
+  }
+
+  fetch(url: string): Promise<WebPage> {
+    return fetchPage(url, FETCH_TIMEOUT_MS, BROWSER_NO_ANSWER);
+  }
+
   /** Handles one message from the page. */
   async receive(message: ToWorker): Promise<void> {
     if (message.type === "answer") {
@@ -58,7 +85,17 @@ export class WorkerHost implements Host {
       resolve?.(message.text);
       return;
     }
-    const result = await run(message.source, { host: this, fileName: "main.tide" });
+    const options = { host: this, fileName: "main.tide" };
+    if (message.tests) {
+      const result = await runTests(message.source, options);
+      this.send(
+        result.ok
+          ? { type: "done", ok: true, report: result.report, passed: result.passed }
+          : { type: "done", ok: false, message: result.message },
+      );
+      return;
+    }
+    const result = await run(message.source, options);
     this.send(result.ok ? { type: "done", ok: true } : { type: "done", ok: false, message: result.message });
   }
 }

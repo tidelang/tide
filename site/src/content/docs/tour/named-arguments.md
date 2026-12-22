@@ -2,7 +2,7 @@
 title: Named arguments
 description: Say what each value means, and give parameters default values.
 sidebar:
-  order: 10
+  order: 11
 ---
 
 What does `resize(photo, 800, true)` do? It's hard to tell without looking it up. In Tide, a call can name its values so it explains itself:

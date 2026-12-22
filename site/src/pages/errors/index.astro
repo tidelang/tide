@@ -1,0 +1,39 @@
+---
+// The list of every error code, linking to a page for each. Both are made
+// from src/explanations.ts, the text `tide explain` prints, so the site and
+// the command always agree.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { EXPLANATIONS } from "../../../../src/explanations.js";
+
+const groups = [
+  { heading: "Found while reading the code", prefix: "E1" },
+  { heading: "Found while running it", prefix: "E2" },
+];
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Error codes",
+    description: "Every error Tide shows has a code. Here is what each one means and how to fix it.",
+  }}
+>
+  <p>
+    Every error Tide shows has a short code, like <code>E201</code>. It never changes, so you can search for it or tell
+    someone "I got E201". In the terminal, <code>tide explain E201</code> shows the same explanation as these pages.
+  </p>
+  {
+    groups.map((group) => (
+      <>
+        <h2>{group.heading}</h2>
+        <ul>
+          {EXPLANATIONS.filter((e) => e.code.startsWith(group.prefix)).map((e) => (
+            <li>
+              <a href={`${base}/errors/${e.code.toLowerCase()}/`}>{e.code}</a>: {e.title}
+            </li>
+          ))}
+        </ul>
+      </>
+    ))
+  }
+</StarlightPage>

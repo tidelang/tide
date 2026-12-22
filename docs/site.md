@@ -21,11 +21,14 @@ Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`
 
 | Path | What it holds |
 | --- | --- |
-| `site/astro.config.mjs` | Site settings: the address, sidebar, highlighting and quiet code-block frames (a plain "Output" label, no terminal bar on shell commands), and the changelog page it writes from `CHANGELOG.md` on every build |
+| `site/astro.config.mjs` | Site settings: the address and sidebar, and the changelog page it writes from `CHANGELOG.md` on every build |
 | `site/src/content/docs/` | The pages, in Markdown. The folder path is the address: `tour/loops.md` is `/tide/tour/loops/` |
 | `site/src/content/docs/index.mdx` | The home page (MDX, so it can use Starlight's cards) |
 | `site/src/content/docs/tour/` | Tour of Tide: short lessons in order (`sidebar.order` in each page) |
 | `site/src/content/docs/reference/` | Language reference: one page per topic, rules in tables |
+| `site/src/pages/errors/` | The error-code pages: `index.astro` lists every code and `[code].astro` makes a page per code (`/tide/errors/e201/`), both from `src/explanations.ts` |
+| `site/ec.config.mjs` | Code-block settings (Expressive Code): the Tide grammar and themes and the quiet frames. In their own file because the `<Code>` component on the error pages can only read them from there |
+| `site/public/data/` | Small text files that the `fetch` examples get from the live site |
 | `site/src/content/docs/tidepool.mdx` | The Tidepool page; the playground itself is `site/src/components/Tidepool.astro` |
 | `site/src/styles/tide.css` | The ocean palette for the site's light and dark modes, one accent color for cards, and a simpler home page on phones |
 | `site/src/assets/tide-mark.svg`, `site/public/favicon.svg` | The logo (copies of `docs/images/tide-mark.svg` without its metadata) |
@@ -57,6 +60,7 @@ The Vite settings in `astro.config.mjs` let the site read files outside `site/` 
 - Without an Output block, the program must run without an error.
 - `<!-- tide: input Sam | 30 -->` on the line before a block answers `input()` with "Sam", then "30".
 - `<!-- tide: skip -->` on the line before a block doesn't run it. Use it only for syntax Tide doesn't support yet.
+- `<!-- tide: test -->` on the line before a block runs it the way `tide test` does: its Output block holds the program's output, then the test report.
 
 Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh ````, ```` ```js ```` or ```` ```python ```` for other languages. The same test checks that the grammar's keywords match the lexer's.
 
@@ -70,4 +74,4 @@ Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh `
 
 ## Deploying
 
-`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, and setting the domain in the same Pages settings.
+`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, removing `/tide` from the home page's links (`index.mdx`; they include it so they work at `/tide` without the last slash, and `tests/site.test.ts` checks them), and setting the domain in the same Pages settings.
