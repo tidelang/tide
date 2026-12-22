@@ -28,6 +28,10 @@ Feature: $ARGUMENTS
 
 Keep the rules in CLAUDE.md: BigInt and decimal.js only (never JS `number` for Tide values), `copyValue` on every store, no truthiness, lists from 1, every error a `TideError` with a span and a hint. `evaluate`/`execute` are async: `await` every call. Comments explain *why*, for a reader learning how languages work.
 
+### Check `tide explain`
+
+A new built-in needs its English in `src/english.ts`: what it gives (`GIVES`), what it does as a `then` step (`DOES`), or both. Without them it's still explained, but only as "calls round with x". A new kind of expression or statement needs its own words there or in `src/explain.ts` (TypeScript flags a missing one). Add a case to `tests/explain.test.ts`, then read `npm run dev -- explain <example>` from top to bottom: is every sentence true, and would a beginner follow it?
+
 ### Check `tide fmt`
 
 The formatter reads the lexer's tokens, so most new syntax works by itself. For any new keyword, operator, bracket or block, check these in `src/format.ts`:

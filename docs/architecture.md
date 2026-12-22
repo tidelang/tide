@@ -33,6 +33,8 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
 | `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
 | `src/format.ts` | `tide fmt`: rewrites code in the one official style, from the tokens and the comments between them (the tree has forgotten the comments) |
+| `src/explain.ts` | `tide explain cart.tide:4`: decides which lines have something to say, and writes a sentence for each kind of statement |
+| `src/english.ts` | Puts expressions into English for `explain.ts`: as a value, a yes-or-no, something done, or the steps of a pipeline |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
 | `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
@@ -53,6 +55,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
 | `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
 | `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
+| `tests/explain.test.ts` | `tide explain` for code: the words for each kind of expression and statement, the spec's example, and every line of every example |
 | `tests/format.test.ts` | `tide fmt`: spacing, lines and comments, and that every example means the same when tidied and is already tidy |
 | `tests/json.test.ts` | Reading JSON: exact numbers, every problem and its place, limits, and the `json` built-in |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |

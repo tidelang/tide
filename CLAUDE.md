@@ -67,6 +67,7 @@ A code change is done only when one full pass of this loop finds nothing to fix.
 3. **Review** every changed and new file (`git status`, `git diff`, untracked files) against this checklist:
    - It matches the spec, and every new `SPEC-GAP` has a row in `docs/decisions.md`.
    - New behavior has an example with a hand-checked `.out`. Every new code path has a test that would *fail if the code broke*, not just one that runs it.
+   - `tide explain` describes any new syntax or built-in truthfully (see "Check `tide explain`" in the `add-feature` skill).
    - `tide fmt` handles any new syntax (see "Check `tide fmt`" in the `add-feature` skill).
    - Errors are `TideError`s with a span, a friendly message and a hint where one helps.
    - `src/` has no Node or browser imports and no JS `number` for Tide values; stored values go through `copyValue`.
@@ -102,6 +103,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | --- | --- |
 | Add, remove or change a language feature, built-in or CLI command | `docs/status.md` (tables and "Suggested next steps"), `CHANGELOG.md` under **Unreleased**, `README.md` if user-facing usage changed, and the docs site's reference and tour pages (`docs/site.md`) |
 | Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer), then copy it to `vscode/syntaxes/` |
+| Add a built-in, or a kind of expression or statement | Its English in `src/english.ts` or `src/explain.ts`, and a case in `tests/explain.test.ts` |
 | Add or change syntax (a keyword, operator, bracket or block) | `src/format.ts` if `tide fmt` needs a rule for it, a messy → tidy case in `tests/format.test.ts`, and the site's `reference/formatting.md` if the style gained a rule |
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |

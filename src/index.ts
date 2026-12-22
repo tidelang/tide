@@ -11,6 +11,7 @@ import { parse } from "./parser.js";
 import type { Value } from "./values.js";
 
 export { TideError, formatError } from "./errors.js";
+export { explain, explainLine, formatLine, formatProgram, type LineExplanation } from "./explain.js";
 export { format } from "./format.js";
 export type { Host } from "./host.js";
 export { Interpreter, type InterpreterOptions, type TestResult } from "./interpreter.js";

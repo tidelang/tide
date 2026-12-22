@@ -4,6 +4,8 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- `tide explain cart.tide:4` says what a line of code does in plain English, and `tide explain cart.tide` explains the whole program. It doesn't run the code, and works offline.
+- Tidepool has an Explain button for the line the cursor is on, or the lines selected, and line numbers beside the code.
 - `tide fmt cart.tide` tidies a program into Tide's one official style: spacing, indenting, blank lines and lined-up comments. It never changes what the program does, and leaves a file with a mistake in it alone.
 - A VS Code extension, in `vscode/`: syntax highlighting, comment toggling, bracket closing, indenting, and the Tide Dark and Tide Light themes. It installs from this repository for now (`docs/vscode.md`).
 - A new, simpler logo: one bold wave, shaped like a tilde (`~`).

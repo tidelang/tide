@@ -39,6 +39,21 @@ Every error has a code, like `E201`. `tide explain` with the code tells you what
 tide explain E201
 ```
 
+## Ask what code does
+
+`tide explain` with a file and a line number says what that line does, in plain English. Without the number, it explains the whole program. See [Explaining code](../../reference/explain/).
+
+```sh
+tide explain hello.tide:2
+```
+
+```text
+print("Hello, {name}!")
+
+Shows "Hello, {name}!" on its own line.
+The {…} is replaced with the value of name.
+```
+
 ## Tidy your code
 
 `tide fmt` fixes a program's spacing and indenting, so you don't have to. It never changes what the program does. See [Formatting](../../reference/formatting/) for the style.
@@ -72,6 +87,7 @@ chmod +x hello.tide
 | `tide hello.tide` | The same, used by scripts that start with `#!/usr/bin/env tide` |
 | `tide test cart.tide` | Runs a program, then its `test` blocks (see [Tests](../../reference/tests/)) |
 | `tide fmt cart.tide` | Tidies a program into Tide's one style (see [Formatting](../../reference/formatting/)) |
+| `tide explain cart.tide:4` | Says what line 4 does in plain English; without `:4`, every line (see [Explaining code](../../reference/explain/)) |
 | `tide explain E201` | Explains an error code |
 | `tide repl` | Opens a prompt to try code line by line |
 | `tide --version` | Shows the installed version |

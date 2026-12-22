@@ -4,6 +4,7 @@
 //   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
 //   tide test cart.tide    run a program, then its test blocks
 //   tide fmt cart.tide     tidy a program into the one official style
+//   tide explain cart.tide:4  what a line of code does, in English
 //   tide explain E201      the story behind an error code
 //   tide repl              try code line by line
 //   tide --version
@@ -17,7 +18,21 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { didYouMean } from "../src/errors.js";
 import { EXPLANATIONS, findExplanation, formatExplanation } from "../src/explanations.js";
-import { Interpreter, TideError, VERSION, format, formatError, repr, run, runTests, type Host } from "../src/index.js";
+import {
+  Interpreter,
+  TideError,
+  VERSION,
+  explain,
+  explainLine,
+  format,
+  formatError,
+  formatLine,
+  formatProgram,
+  repr,
+  run,
+  runTests,
+  type Host,
+} from "../src/index.js";
 import { NodeHost } from "../hosts/node.js";
 
 /** A Host the CLI can also read REPL lines from, and close when done. */
@@ -56,12 +71,11 @@ Usage:
   tide <file.tide>       Run a program (same as tide run)
   tide test <file.tide>  Run a program, then its test blocks
   tide fmt <file.tide>   Tidy a program into Tide's one style
+  tide explain <file>    Say what code does in plain English: a whole file, or one line (cart.tide:4)
   tide explain E201      Explain an error code (tide explain lists them all)
   tide repl              Open an interactive prompt to try code line by line
   tide --version         Show the installed version
-  tide --help            Show this help
-
-Coming later: tide explain for lines of code`;
+  tide --help            Show this help`;
 
 const COMMANDS = ["run", "test", "fmt", "explain", "repl", "--version", "--help"];
 
@@ -114,7 +128,7 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     for (const path of rest) exitCode = Math.max(exitCode, await formatFile(path, io));
     return exitCode;
   }
-  if (command === "explain") return explain(rest[0], io);
+  if (command === "explain") return explainAnything(rest[0], io);
   if (command.endsWith(".tide")) return runFile(command, io);
 
   const suggestion = didYouMean(command, COMMANDS);
@@ -209,10 +223,12 @@ async function formatFile(path: string, io: CliIO): Promise<number> {
 }
 
 /**
- * `tide explain E201` prints the story behind an error code, from text
- * bundled with Tide, so it works offline. With no code, it lists them all.
+ * `tide explain` has two jobs. With an error code (E201) it prints the
+ * story behind it, and with a file (cart.tide, or cart.tide:4 for one line)
+ * it says what the code does. With nothing, it lists the error codes. All of
+ * it comes from text bundled with Tide, so it works offline.
  */
-function explain(what: string | undefined, io: CliIO): number {
+async function explainAnything(what: string | undefined, io: CliIO): Promise<number> {
   if (what === undefined) {
     io.out("Error codes. Run tide explain <code> for the whole story.\n");
     io.out("Found while reading the code:");
@@ -220,6 +236,7 @@ function explain(what: string | undefined, io: CliIO): number {
       if (e.code === "E201") io.out("\nFound while running it:");
       io.out(`  ${e.code}  ${e.title}`);
     }
+    io.out("\nTo explain code instead, name a file, like: tide explain hello.tide");
     return 0;
   }
   const found = findExplanation(what);
@@ -229,12 +246,30 @@ function explain(what: string | undefined, io: CliIO): number {
   }
   if (/^E\d+$/i.test(what)) {
     io.err(`Tide has no error code ${what.toUpperCase()}.\nRun tide explain to see them all.`);
-  } else {
-    // SPEC-GAP: explain-lines — the spec plans `tide explain file.tide:4`
-    // for v0.3; until then, anything that isn't a code gets this note.
-    io.err(
-      `tide explain explains error codes for now, like: tide explain E201\nExplaining lines of code, like tide explain ${what}, comes in v0.3.`,
-    );
+    return 1;
+  }
+  // The number after the last colon, so C:\code\cart.tide:4 works too.
+  const [, path, line] = /^(.+?)(?::(\d+))?$/.exec(what) ?? ["", what, undefined];
+  return explainFile(path, line === undefined ? null : Number(line), io);
+}
+
+async function explainFile(path: string, line: number | null, io: CliIO): Promise<number> {
+  const source = await readSource(path, io);
+  if (source === null) return 1;
+  try {
+    if (line === null) {
+      io.out(formatProgram(explain(source)));
+      return 0;
+    }
+    const explanation = explainLine(source, line);
+    if (explanation) {
+      io.out(formatLine(explanation));
+      return 0;
+    }
+    io.err(`There's no line ${line} in ${path}.`);
+  } catch (error) {
+    if (!(error instanceof TideError)) throw error;
+    io.err(formatError(error, source, path));
   }
   return 1;
 }

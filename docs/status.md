@@ -61,13 +61,13 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide --version`, `tide --help` | ✅ |
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
-| `tide explain file.tide:4` (explaining lines of code) | ❌ v0.3 |
+| `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
 | Error codes (`E101`–`E124` while reading, `E201`–`E227` while running), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 16-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 17-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (`vscode/`, see `docs/vscode.md`): highlighting, comment toggling, bracket closing, indenting, the two Tide themes | ✅ works locally; not published yet (steps in `docs/vscode.md`). `tests/vscode.test.ts` |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
@@ -96,8 +96,8 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors and `tide fmt`. The docs site already describes them (`docs/releasing.md`).
+1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors, `tide fmt` and `tide explain` for code. The docs site already describes them (`docs/releasing.md`).
 2. **The rest of the list helpers** above, then files and writing JSON.
 3. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
 4. **Publish the VS Code extension** and add it to the docs site so people can find it. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
-5. **v0.3 · Types and tools:** the type checker first (it can read the annotations already checked while running), then `tide explain` for lines of code, and challenges in Tidepool.
+5. **v0.3 · Types and tools:** the type checker first (it can read the annotations already checked while running), then challenges in Tidepool.

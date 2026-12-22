@@ -210,16 +210,53 @@ describe("tide command (in-process)", () => {
     expect(text.indexOf("E124")).toBeLessThan(text.indexOf("Found while running it"));
   });
 
-  it("explains an unknown code, and lines of code coming later", async () => {
+  it("says when there's no such code, and suggests explain for a typo", async () => {
     const unknown = fakeIO();
     expect(await main(["explain", "e999"], unknown.io)).toBe(1);
     expect(unknown.err.join("\n")).toBe("Tide has no error code E999.\nRun tide explain to see them all.");
-    const line = fakeIO();
-    expect(await main(["explain", "cart.tide:4"], line.io)).toBe(1);
-    expect(line.err.join("\n")).toContain("Explaining lines of code, like tide explain cart.tide:4, comes in v0.3.");
+
     const typo = fakeIO();
-    expect(await main(["explian"], typo.io)).toBe(1);
+    expect(await main(["explian", "E201"], typo.io)).toBe(1);
     expect(typo.err.join("\n")).toContain("Did you mean 'explain'?");
+  });
+
+  it("explains a file, or one line of it", async () => {
+    const files = { "a.tide": "print(1)\nprint(2)\n", "C:\\code\\a.tide": "print(3)" };
+    for (const [what, text] of [
+      ["a.tide", "Line 1: print(1)\n  Shows 1 on its own line.\n\nLine 2: print(2)\n  Shows 2 on its own line."],
+      ["a.tide:2", "print(2)\n\nShows 2 on its own line."],
+      ["C:\\code\\a.tide:1", "print(3)\n\nShows 3 on its own line."],
+    ]) {
+      const { io, out, err } = fakeIO({ files });
+      expect(await main(["explain", what], io)).toBe(0);
+      expect(out).toEqual([text]);
+      expect(err).toEqual([]);
+    }
+  });
+
+  it("says when a file or line can't be explained", async () => {
+    const files = { "a.tide": "print(1)\n", "bad.tide": "let = 5" };
+    for (const [what, message] of [
+      ["", "Can't open the file ''."],
+      ["nope.tide:4", "Can't open the file 'nope.tide'."],
+      ["a.tide:2", "There's no line 2 in a.tide."],
+      ["bad.tide:1", "Error E109 on line 1, column 5 in bad.tide"],
+    ]) {
+      const { io, out, err } = fakeIO({ files });
+      expect(await main(["explain", what], io)).toBe(1);
+      expect(err.join("\n")).toContain(message);
+      expect(out).toEqual([]);
+    }
+  });
+
+  it("reports a bug in tide explain as one", async () => {
+    const { io, err } = fakeIO({ files: { "a.tide": "print(1)" } });
+    const broken = vi.spyOn(String.prototype, "split").mockImplementationOnce(() => {
+      throw new Error("broken");
+    });
+    expect(await main(["explain", "a.tide"], io)).toBe(2);
+    broken.mockRestore();
+    expect(err[0]).toContain("this is a bug in Tide");
   });
 
   it("suggests the closest command for a typo", async () => {

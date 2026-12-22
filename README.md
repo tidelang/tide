@@ -23,6 +23,7 @@ npm install -g @tidelang/tide
 tide run hello.tide              # run a program
 tide test cart.tide              # run a program's test blocks
 tide fmt cart.tide               # tidy a program into the one official style
+tide explain cart.tide:4         # what a line of code does, in plain English
 tide explain E201                # the story behind an error code
 tide repl                        # try code line by line
 tide --help

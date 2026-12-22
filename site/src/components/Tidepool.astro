@@ -7,7 +7,7 @@
 // The editor colours code as you type with two layers: a <pre> with the
 // coloured code, and on top of it the real text box, whose text is
 // invisible. You type into the box and see the colours through it. The
-// script keeps the two scrolled together.
+// script keeps the two scrolled together, and the line numbers beside them.
 import { themeStyles, type Theme } from "../../../src/highlight.js";
 import darkTheme from "../../../syntax/tide-dark.json";
 import lightTheme from "../../../syntax/tide-light.json";
@@ -43,22 +43,28 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     <div class="actions">
       <span class="status" id="tp-status" role="status"></span>
       <button type="button" class="quiet" id="tp-share">Share</button>
+      <button type="button" class="quiet" id="tp-explain" title="Say what the line you're on does, or the lines you've selected">
+        Explain
+      </button>
       <button type="button" class="quiet" id="tp-stop" disabled>Stop</button>
       <button type="button" class="quiet" id="tp-test" title="Run the program, then its test blocks">Test</button>
       <button type="button" class="run" id="tp-run">Run</button>
     </div>
   </div>
   <div class="tp-editor">
-    <pre class="tp-layer" id="tp-layer" aria-hidden="true"></pre>
-    <textarea
-      id="tp-code"
-      aria-label="Tide code"
-      spellcheck="false"
-      autocapitalize="off"
-      autocomplete="off"
-      autocorrect="off"
-      wrap="off"
-      rows="14"></textarea>
+    <pre class="tp-numbers" id="tp-numbers" aria-hidden="true"></pre>
+    <div class="tp-text">
+      <pre class="tp-layer" id="tp-layer" aria-hidden="true"></pre>
+      <textarea
+        id="tp-code"
+        aria-label="Tide code"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        autocorrect="off"
+        wrap="off"
+        rows="14"></textarea>
+    </div>
   </div>
   <div class="label">Output</div>
   <pre class="output" id="tp-output" aria-live="polite"></pre>
@@ -73,6 +79,8 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
 
 <script>
   import { programFromFragment, shareFragment, type ToPage, type ToWorker } from "../../../hosts/browser.js";
+  import { TideError, formatError } from "../../../src/errors.js";
+  import { explain, explainLine } from "../../../src/explain.js";
   import { highlight } from "../../../src/highlight.js";
   // The examples are the programs in examples/, which the tests run, so
   // every one of them is known to work.
@@ -130,11 +138,13 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const code = byId<HTMLTextAreaElement>("tp-code");
   const layer = byId<HTMLPreElement>("tp-layer");
+  const numbers = byId<HTMLPreElement>("tp-numbers");
   const output = byId<HTMLPreElement>("tp-output");
   const status = byId<HTMLSpanElement>("tp-status");
   const runButton = byId<HTMLButtonElement>("tp-run");
   const testButton = byId<HTMLButtonElement>("tp-test");
   const stopButton = byId<HTMLButtonElement>("tp-stop");
+  const explainButton = byId<HTMLButtonElement>("tp-explain");
   const shareButton = byId<HTMLButtonElement>("tp-share");
   const examples = byId<HTMLSelectElement>("tp-examples");
   const inputForm = byId<HTMLFormElement>("tp-input");
@@ -161,18 +171,43 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     // so the layer can scroll exactly as far as the text box.
     pieces.append(" ");
     layer.replaceChildren(pieces);
+    paintNumbers();
     follow();
   }
 
-  /** Scrolls the coloured layer to wherever the text box is scrolled. */
+  /** The number of the line that a position in the code is on. */
+  const lineAt = (position: number) => code.value.slice(0, position).split("\n").length;
+
+  /** One number per line of code. They only change when the number of lines does. */
+  function paintNumbers() {
+    const count = lineAt(code.value.length);
+    while (numbers.childElementCount > count) numbers.lastElementChild!.remove();
+    while (numbers.childElementCount < count) {
+      const number = document.createElement("div");
+      number.textContent = String(numbers.childElementCount + 1);
+      numbers.append(number);
+    }
+    markCurrentLines();
+  }
+
+  /** Brightens the numbers of the lines Explain would explain: the cursor's, or the selected ones. */
+  function markCurrentLines() {
+    const first = lineAt(code.selectionStart);
+    const last = lineAt(code.selectionEnd);
+    [...numbers.children].forEach((number, i) => number.classList.toggle("current", i + 1 >= first && i + 1 <= last));
+  }
+
+  /** Scrolls the coloured layer and the line numbers to wherever the text box is scrolled. */
   function follow() {
     layer.scrollTop = code.scrollTop;
     layer.scrollLeft = code.scrollLeft;
+    numbers.scrollTop = code.scrollTop;
   }
 
   /** Puts a new program in the editor, scrolled to its start. */
   function setCode(text: string) {
     code.value = text;
+    code.setSelectionRange(0, 0);
     code.scrollTop = 0;
     code.scrollLeft = 0;
     paint();
@@ -180,12 +215,17 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
 
   code.addEventListener("input", paint);
   code.addEventListener("scroll", follow);
+  // Moving the cursor or selecting, by mouse, keyboard or touch. Firefox and
+  // Safari send this to the text box, and Chrome to the document.
+  document.addEventListener("selectionchange", markCurrentLines);
+  code.addEventListener("selectionchange", markCurrentLines);
   // The layer covers the text box's inside, minus any scroll bars, so both
   // can scroll the same distance. This keeps it that size when the box is
   // resized or a scroll bar appears.
   new ResizeObserver(() => {
     layer.style.width = `${code.clientWidth}px`;
     layer.style.height = `${code.clientHeight}px`;
+    numbers.style.height = `${code.clientHeight}px`;
     follow();
   }).observe(code);
 
@@ -325,6 +365,31 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   runButton.addEventListener("click", () => run());
   testButton.addEventListener("click", () => run(true));
 
+  /** Says what the selected lines do, or the one the cursor is on. */
+  function explainSelection() {
+    finish();
+    clearOutput();
+    const first = lineAt(code.selectionStart);
+    const last = lineAt(code.selectionEnd);
+    try {
+      const explanations =
+        first === last
+          ? [explainLine(code.value, first)]
+          : explain(code.value).filter(({ line }) => line >= first && line <= last);
+      for (const explanation of explanations) {
+        // Null is the empty line after the program's last one.
+        if (explanation === null) continue;
+        write(`Line ${explanation.line}: ${explanation.code}`, "echo");
+        write(explanation.sentences.join("\n") + "\n");
+      }
+      status.textContent = first === last ? `Line ${first}` : `Lines ${first} to ${last}`;
+    } catch (error) {
+      if (!(error instanceof TideError)) throw error;
+      write(formatError(error, code.value), "error");
+    }
+  }
+  explainButton.addEventListener("click", explainSelection);
+
   stopButton.addEventListener("click", () => {
     finish();
     write("Stopped.", "note");
@@ -385,8 +450,11 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
      below the examples menu as one row. */
   .actions {
     flex: 1 0 auto;
+    max-width: 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.5rem;
   }
   .status {
@@ -411,6 +479,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
      the colours drift away from the letters you type. */
   textarea,
   .tp-layer,
+  .tp-numbers,
   .output {
     font-family: var(--__sl-font-mono);
     font-size: var(--sl-text-code);
@@ -422,7 +491,8 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     tab-size: 2;
   }
   .tp-editor {
-    position: relative;
+    display: flex;
+    align-items: flex-start;
     border: 1px solid var(--sl-color-gray-5);
     border-radius: 0.5rem;
     overflow: hidden;
@@ -430,6 +500,31 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   .tp-editor:focus-within {
     outline: 2px solid var(--sl-color-accent);
     outline-offset: 1px;
+  }
+  .tp-text {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  .tp-numbers {
+    flex: none;
+    /* Room for two digits, so most programs' code never shifts sideways.
+       The height must match the text box's exactly, padding included, or
+       the numbers drift from their lines at the bottom. */
+    box-sizing: border-box;
+    min-width: calc(3ch + 0.75rem);
+    padding-inline: 0.75rem 0;
+    overflow: hidden;
+    text-align: end;
+    color: var(--sl-color-gray-3);
+    border: 0;
+    background: transparent;
+    user-select: none;
+  }
+  /* :global, because the script makes these. */
+  .tp-numbers :global(.current) {
+    color: var(--sl-color-white);
+    font-weight: 600;
   }
   .tp-layer {
     position: absolute;
@@ -485,6 +580,20 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     padding: 0.4rem 1rem;
     border-radius: 999px;
     cursor: pointer;
+  }
+  /* On a phone, narrower buttons fit on one row, with the status below
+     them so they don't move when it changes. */
+  @media (max-width: 30rem) {
+    .actions {
+      gap: 0.35rem;
+    }
+    .actions button {
+      padding-inline: 0.55rem;
+    }
+    .status {
+      order: 1;
+      flex: 1 0 100%;
+    }
   }
   button:disabled {
     cursor: default;
