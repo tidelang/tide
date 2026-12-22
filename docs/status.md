@@ -1,10 +1,12 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-22 (the type checker is complete, after 0.2.0).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-22 (version 0.3.0).
 
-**Roadmap position:** v0.1 · Foundations and v0.2 · Safety are complete; version 0.2.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.3 · Types and tools.
+**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.4 · Everyday scripts.
 
 **v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
+
+**v0.3 · Types and tools** is built (0.3.0): the type checker with `tide check` and its warnings, item and return types, `tide fmt`, `tide explain` for lines of code, the VS Code extension (not in its store yet), random numbers, `json`, and no runtime dependencies. Done-line "errors caught before running" ✅ (`examples/errors/checked_first.tide`).
 
 ## Language
 
@@ -96,16 +98,15 @@ Where the implementation stands against the spec. Update this with every change 
 
 In order; the first item is next.
 
-1. **GitHub Releases** (next): each version is already tagged by hand (`v0.2.0`); publish a GitHub Release for the tag, with notes from that version's `CHANGELOG.md` section. If the tool chosen reads commit prefixes (`docs/commits.md`), add a CI check on pull-request titles then.
+1. **GitHub Releases** (next): each version is already tagged by hand (`v0.3.0`); publish a GitHub Release for the tag, with notes from that version's `CHANGELOG.md` section. If the tool chosen reads commit prefixes (`docs/commits.md`), add a CI check on pull-request titles then.
 2. **Automated npm publish**: a workflow that runs on a version tag, runs `npm run check` and the build, and publishes `@tidelang/tide` with npm trusted publishing (no stored token) and provenance.
 3. **Standalone downloads** (the spec's install stage 2): `bun build --compile` binaries for macOS, Windows and Linux attached to each GitHub Release.
 
 ## Suggested next steps (language)
 
-1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors, `tide fmt`, `tide explain` for code and the type checker. The docs site describes them as soon as they're pushed, so publish to npm soon after (`docs/releasing.md`).
-2. **v0.4 · Everyday scripts** (the spec's Roadmap), in this order:
+1. **v0.4 · Everyday scripts** (the spec's Roadmap), in this order:
    1. The rest of the list helpers above, then files, CSV, writing JSON and dates.
    2. Tour examples to edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
    3. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
    4. Challenges in Tidepool.
-3. **Later:** pulling values out in a `match` case, `use` imports, and Tide for AI agents (`docs/agents.md`).
+2. **Later:** pulling values out in a `match` case, `use` imports, and Tide for AI agents (`docs/agents.md`).

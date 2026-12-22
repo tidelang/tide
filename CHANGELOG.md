@@ -4,6 +4,8 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+## 0.3.0
+
 - Tide now looks for mistakes before it runs a program: unknown names, values that don't mix (`"5" + 1`), wrong calls, missing fields, changes to a `let`, and values that don't fit a type. When one is on a line that's sure to run, the program doesn't start, so it prints nothing first. A program that would have worked is never stopped.
 - `tide check cart.tide` shows every mistake found, inside functions and `test` blocks too, without running anything. It also warns about a value that might be `none` where that wouldn't work, like `ages["Kim"] + 1`, and about a `match` with a missing case, like `6` for a dice roll.
 - `tide check` warns about a changed copy of a record that nothing keeps, like `cart.add("tea")` instead of `cart = cart.add("tea")` (new code `E301`).
