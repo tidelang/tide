@@ -31,7 +31,7 @@ Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`
 | `site/public/data/` | Small text files that the `fetch` examples get from the live site |
 | `site/src/content/docs/tidepool.mdx` | The Tidepool page; the playground itself is `site/src/components/Tidepool.astro` |
 | `site/src/styles/tide.css` | The ocean palette for the site's light and dark modes, one accent color for cards, and a simpler home page on phones |
-| `site/src/assets/tide-mark.svg`, `site/public/favicon.svg` | The logo (copies of `docs/images/tide-mark.svg` without its metadata) |
+| `site/src/assets/tide-mark.svg`, `site/public/favicon.svg` | The logo (copies of `docs/images/tide-mark.svg`) |
 | `syntax/tide.tmLanguage.json` | The TextMate grammar for highlighting Tide, shared with the future VS Code extension |
 | `syntax/tide-light.json`, `syntax/tide-dark.json` | The Tide Light and Tide Dark themes, from "Syntax highlighting" in the spec |
 

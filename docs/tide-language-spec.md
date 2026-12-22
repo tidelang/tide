@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · Austin Klein
 
-![Tide logo: a sea-glass wave curling under a sand-colored sun, beside the word tide and the tagline Code that flows.](images/tide-banner.png)
+![Tide logo: a sea-glass wave shaped like a tilde, beside the word tide and the tagline Code that flows.](images/tide-banner.png)
 
 ## Overview
 
@@ -61,7 +61,7 @@ The name is **Tide**. One small experimental language already uses it: [Stanisla
 | npm package | `@tidelang/tide`, in the `tidelang` npm organization (`tide-lang` was taken by another account in Nov 2026) |
 | Tagline | Code that flows. |
 | Playground name | Tidepool |
-| Logo | A sea-glass wave curling under a sand-colored sun on a night-sea tile (`images/tide-mark.svg`, `images/tide-banner.svg`); wordmark set in Outfit |
+| Logo | One bold sea-glass wave, shaped like a tilde (`~`), on a night-sea tile (`images/tide-mark.svg`, `images/tide-banner.svg`); wordmark set in Outfit |
 
 ## Syntax rules
 
