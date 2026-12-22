@@ -439,6 +439,14 @@ export const EXPLANATIONS = [
     broken: 'check(age) = if age < 0 { fail("An age can\'t be negative.") } else { age }\nprint(check(-1))',
     fixed: 'check(age) = if age < 0 { fail("An age can\'t be negative.") } else { age }\nprint(check(-1) else { 0 })',
   },
+  {
+    code: "E227",
+    title: "Text that isn't JSON",
+    what: "`json` was given text it can't read. The message says what's wrong and where in the text. This is a failure, which `else` can handle.",
+    why: "JSON has strict rules: keys and text in double quotes, and no comma after the last item. Text from the web can also be something else entirely, like an error page, so check `page.ok` first.",
+    broken: 'print(json("[1, 2,]"))',
+    fixed: 'print(json("[1, 2]"))',
+  },
 ] as const satisfies readonly Explanation[];
 
 /** Every error code, like "E201". */

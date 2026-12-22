@@ -4,6 +4,10 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- Random numbers: `random(1 to 6)` gives a number from a range, and `pick(["red", "green"])` an item from any list.
+- `json(text)` turns JSON, like a web API's answer, into maps and lists: `json(page.text)`. Numbers stay exact, `null` becomes `none`, and text that isn't JSON is a failure for `else err` (new code `E227`).
+- An error inside a function now lists the calls that led to it, like `'average' was called from line 5.`
+
 ## 0.2.0
 
 - `then` pipelines: `text then trim then split(" ")` passes each result into the next step, reading top to bottom. A step written as a call gets the value first: `text then split(",")` means `split(text, ",")`.

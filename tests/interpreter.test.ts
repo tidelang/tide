@@ -1250,3 +1250,79 @@ describe("tasks: start and together", () => {
     await expect(run("let t = start wait(1)\nt.result", { host })).rejects.toThrow("broken clock");
   });
 });
+
+describe("the calls that led to an error", () => {
+  /** The "was called from" lines of the error a program stops with. */
+  async function calls(source: string): Promise<string[]> {
+    const text = await runToText(source, "test.tide");
+    expect(text).toContain("Error E");
+    return text.split("\n").filter((line) => line.includes("called from") || line.startsWith("…"));
+  }
+
+  it("lists them, innermost first", async () => {
+    expect(await calls("a() = 1 / 0\nb() {\n  a()\n}\nb()")).toEqual([
+      "'a' was called from line 3.",
+      "'b' was called from line 5.",
+    ]);
+  });
+
+  it("adds nothing outside functions, or when the call itself is wrong", async () => {
+    expect(await calls("1 / 0")).toEqual([]);
+    expect(await calls("f(x) = x\nf()")).toEqual([]);
+    expect(await calls('f(x: Int) = x\nf("a")')).toEqual([]);
+    // …but the function around a wrong call still counts.
+    expect(await calls("f(x) = x\ng() = f()\ng()")).toEqual(["'g' was called from line 3."]);
+  });
+
+  it("names methods, functions given to map, and functions without a name", async () => {
+    expect(await calls("type T {\n  n\n  half() = self.n / 0\n}\nT(1).half()")).toEqual([
+      "'half' was called from line 5.",
+    ]);
+    expect(await calls("[1] then map(x => x / 0)")).toEqual(["The function given to map was called from line 1."]);
+    expect(await calls("(x => x / 0)(1)")).toEqual(["A function without a name was called from line 1."]);
+  });
+
+  it("counts a default as part of the function or type it belongs to", async () => {
+    expect(await calls("f(x = 1 / 0) = x\nf()")).toEqual(["'f' was called from line 2."]);
+    expect(await calls('f(x: Int = "a") = x\nf()')).toEqual(["'f' was called from line 2."]);
+    expect(await calls("type T { n = 1 / 0 }\nT()")).toEqual(["'T' was called from line 2."]);
+  });
+
+  it("cuts a long list in the middle", async () => {
+    // Two functions calling each other, so no two calls in a row are the same.
+    const pingPong = (n: number) =>
+      `ping(n) = if n == 0 { 1 / 0 } else { pong(n - 1) }\npong(n) = if n == 0 { 1 / 0 } else { ping(n - 1) }\nping(${n})`;
+    expect(await calls(pingPong(9))).toHaveLength(10);
+    const long = await calls(pingPong(2_000));
+    expect(long).toHaveLength(10);
+    expect(long[6]).toBe("… 1,992 more calls …");
+    expect(long[9]).toBe("'ping' was called from line 3.");
+  });
+
+  it("keeps each reader of a failed task's calls apart", async () => {
+    const source = (last: string) =>
+      `work() = ${last}\nlet t = start work()\nread() = t.result\nlet first = read() else { 0 }\nread()`;
+    expect(await calls(source('fail("no")'))).toEqual([
+      "'work' was called from line 2.",
+      "'read' was called from line 5.",
+    ]);
+    expect(await calls("work() = 1 / 0\nlet t = start work()\nread() = t.result\nread()")).toEqual([
+      "'work' was called from line 2.",
+      "'read' was called from line 4.",
+    ]);
+  });
+
+  it("leaves a bug in Tide itself alone", async () => {
+    const host = Object.assign(new MemoryHost(), {
+      print: () => {
+        throw new Error("a bug");
+      },
+    });
+    await expect(run('f() = print("hi")\nf()', { host })).rejects.toThrow("a bug");
+  });
+
+  it("shows them under a failing test", async () => {
+    const text = await runToText('a() = 1 / 0\ntest "t" { a() }', "test.tide", [], true);
+    expect(text).toContain("\n   'a' was called from line 2.\n");
+  });
+});

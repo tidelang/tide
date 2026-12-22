@@ -79,3 +79,23 @@ News: Tide 0.2 is coming soon.
 ```
 
 When there's no connection, `fetch` fails, and `else err` can handle it, like `int("abc")`. In Tidepool, most other sites fail too: a browser only lets a page read sites that allow it. In a terminal, `tide run` can fetch any site.
+
+## Using web data
+
+Many sites answer with JSON, a text format for data. `json` turns that text into maps and lists you already know:
+
+```tide
+let page = fetch("https://tidelang.github.io/tide/data/weather.json")
+let weather = json(page.text)
+print("{weather["city"]}: {weather["temp"]} degrees")
+for day in weather["days"] {
+  print("{day["day"]}: {day["high"]}")
+}
+```
+
+```text title="Output"
+Lisbon: 21.5 degrees
+Monday: 23
+Tuesday: 19
+Wednesday: 25
+```

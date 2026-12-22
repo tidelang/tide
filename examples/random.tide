@@ -1,0 +1,18 @@
+# random chooses a number from a range. Your numbers will be different
+# each time you run this.
+print("You rolled {random(1 to 6)} and {random(1 to 6)}.")
+
+# pick chooses an item from any list.
+let snacks = ["apple", "toast", "popcorn"]
+print("Today's snack: {pick(snacks)}")
+
+# Roll a die 600 times and count each side: about 100 of each.
+var counts = [0, 0, 0, 0, 0, 0]
+repeat 600 {
+  let side = random(1 to 6)
+  counts[side] = counts[side] + 1
+}
+for count, side in counts {
+  print("{side}: {count}")
+}
+print(sum(counts))

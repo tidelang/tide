@@ -27,7 +27,22 @@ export interface Span {
   length: number;
 }
 
+/** One function call that was running when an error happened. */
+export interface CallStep {
+  /** The function, as messages name it: "'average'", or "The function given to map". */
+  who: string;
+  /** The line it was called from. */
+  line: number;
+}
+
 export class TideError extends Error {
+  /**
+   * The calls that led to the error, innermost first. The interpreter adds
+   * one each time the error leaves a function on its way out, so nothing
+   * has to be recorded while a program runs well.
+   */
+  readonly calls: CallStep[] = [];
+
   constructor(
     /** The error's permanent code, like E201 (see src/explanations.ts). */
     public readonly code: ErrorCode,
@@ -43,6 +58,20 @@ export class TideError extends Error {
   ) {
     super(message);
     this.name = "TideError";
+  }
+
+  /**
+   * The same error with its own list of calls. A failed task hands its
+   * error to everyone who reads `.result`, and each reader's calls differ.
+   */
+  copy(): TideError {
+    return this.withCallsOf(new TideError(this.code, this.message, this.span, this.hint, this.incomplete));
+  }
+
+  protected withCallsOf<E extends TideError>(copy: E): E {
+    // A loop, not push(...this.calls): there can be 10,000 calls.
+    for (const step of this.calls) copy.calls.push(step);
+    return copy;
   }
 }
 
@@ -60,6 +89,10 @@ export class TideFailure extends TideError {
   constructor(code: ErrorCode, message: string, span: Span, hint?: string) {
     super(code, message, span, hint);
     this.name = "TideFailure";
+  }
+
+  override copy(): TideFailure {
+    return this.withCallsOf(new TideFailure(this.code, this.message, this.span, this.hint));
   }
 }
 
@@ -82,10 +115,48 @@ export function formatError(error: TideError, source: string, fileName?: string)
     lines.push("", `  ${gutter} | ${sourceLine}`, `  ${pad} | ${before}${carets}`);
   }
 
+  if (error.calls.length > 0) lines.push("", ...formatCalls(error.calls));
   if (error.hint) lines.push("", `Hint: ${error.hint}`);
   // The code leads to the longer story: what went wrong, why, and a fix.
   lines.push(`More: tide explain ${error.code}`);
   return lines.join("\n");
+}
+
+/** A long list of calls shows this many from the start and from the end. */
+const FIRST_CALLS = 6;
+const LAST_CALLS = 3;
+
+/**
+ * How the program got to an error, innermost call first:
+ *
+ *   'average' was called from line 6.
+ *   'report' was called from line 9.
+ *
+ * SPEC-GAP: error-calls — the spec's errors show only where the problem
+ * is. Inside a function that's often not the line to fix, so the calls
+ * that led there follow the code. The same call many times in a row (a
+ * function calling itself) is one line, and a long list is cut in the middle.
+ */
+function formatCalls(calls: CallStep[]): string[] {
+  const runs: { step: CallStep; times: number }[] = [];
+  for (const step of calls) {
+    const last = runs.at(-1);
+    if (last && last.step.who === step.who && last.step.line === step.line) last.times++;
+    else runs.push({ step, times: 1 });
+  }
+  const lines = runs.map(({ step, times }) => {
+    const often = times === 1 ? "" : `, ${times.toLocaleString("en-US")} times in a row`;
+    return `${step.who} was called from line ${step.line}${often}.`;
+  });
+  const hidden = runs.slice(FIRST_CALLS, -LAST_CALLS);
+  // Hiding a single line would only swap it for another.
+  if (hidden.length <= 1) return lines;
+  const count = hidden.reduce((total, { times }) => total + times, 0);
+  return [
+    ...lines.slice(0, FIRST_CALLS),
+    `… ${count.toLocaleString("en-US")} more calls …`,
+    ...lines.slice(-LAST_CALLS),
+  ];
 }
 
 // ---------------------------------------------------------------------------

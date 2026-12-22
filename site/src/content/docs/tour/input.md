@@ -66,3 +66,21 @@ Typing `4.50` prints:
 ```text title="Output"
 Two cost 9.00
 ```
+
+## Guess the number
+
+`random(1 to 10)` chooses a number for you, and `pick` chooses from any list. With `input`, that's enough for a game:
+
+<!-- tide: skip -->
+```tide
+let secret = random(1 to 10)
+var guess = 0
+while guess != secret {
+  guess = int(input("Your guess? "))
+  if guess < secret { print("Higher!") }
+  if guess > secret { print("Lower!") }
+}
+print(pick(["You got it!", "Well done!", "That's the one!"]))
+```
+
+Try it in [Tidepool](../../tidepool/): the number is different every time.

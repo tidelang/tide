@@ -36,6 +36,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       readLine: nextLine,
       wait: async () => {},
       fetch: async () => ({ status: 200, text: "" }),
+      random: () => 0,
       close: () => closed++,
     }),
   };

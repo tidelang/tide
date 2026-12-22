@@ -1,0 +1,9 @@
+# The mistake shows up inside average, but the line to fix is the last one.
+average(scores) = sum(scores) / scores.length
+
+report(name, scores) {
+  print("{name}: {average(scores)}")
+}
+
+report("Ana", [8, 9])
+report("Kim", [])

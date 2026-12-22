@@ -25,7 +25,8 @@ const DATA_DIR = fileURLToPath(new URL("../site/public/data/", import.meta.url))
 
 /**
  * A Host that keeps output in memory, answers input() from a list, and has
- * a fake clock and a fake web, so tests are instant, repeatable and offline.
+ * a fake clock, fake dice and a fake web, so tests are instant, repeatable
+ * and offline.
  */
 export class MemoryHost implements Host {
   readonly output: string[] = [];
@@ -89,6 +90,19 @@ export class MemoryHost implements Host {
       return existsSync(file) ? { status: 200, text: readFileSync(file, "utf8") } : { status: 404, text: "Not found" };
     }
     throw new Error("no connection, or the address doesn't exist");
+  }
+
+  private seed = 2026;
+
+  /**
+   * Fake dice: numbers that look random but are the same for every new
+   * host, so an example that rolls dice always has the same .out. (Each
+   * number is worked out from the last one: a "linear congruential
+   * generator", with the constants of the classic MINSTD.)
+   */
+  random(): number {
+    this.seed = (this.seed * 48271) % 2147483647;
+    return this.seed / 2147483647;
   }
 }
 

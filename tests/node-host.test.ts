@@ -88,3 +88,12 @@ describe("waiting and web requests (hosts/web.ts)", () => {
     expect(await host.fetch(`${base}/hello`)).toEqual({ status: 200, text: "Hello!" });
   });
 });
+
+describe("NodeHost.random", () => {
+  it("gives fractions from 0 up to 1, not always the same", () => {
+    const host = new NodeHost();
+    const rolls = Array.from({ length: 100 }, () => host.random());
+    expect(rolls.every((roll) => roll >= 0 && roll < 1)).toBe(true);
+    expect(new Set(rolls).size).toBeGreaterThan(1);
+  });
+});

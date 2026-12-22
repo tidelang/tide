@@ -28,6 +28,14 @@ export interface Host {
    * exist, or too slow).
    */
   fetch(url: string): Promise<WebPage>;
+
+  /**
+   * A random fraction from 0 up to (not including) 1, for `random` and
+   * `pick`. It comes from the host so the tests can roll the same "dice"
+   * every time. It's a JavaScript number because no program ever sees it:
+   * it only chooses a position in a list.
+   */
+  random(): number;
 }
 
 /**

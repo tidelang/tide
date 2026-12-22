@@ -1,0 +1,22 @@
+# Most web APIs answer with JSON. json turns that text into maps and lists.
+let page = fetch("https://tidelang.github.io/tide/data/weather.json")
+let weather = json(page.text)
+
+print("{weather["city"]}: {weather["temp"]} degrees")
+for day in weather["days"] {
+  print("{day["day"]}: up to {day["high"]}")
+}
+
+# JSON's null is none, so ?? gives a fallback.
+print(weather["warning"] ?? "No warnings")
+
+# From here on it's ordinary Tide.
+let warmest = weather["days"] then map(d => d["high"]) then sort
+print("Warmest: {warmest[-1]}")
+
+# Text that isn't JSON is a failure, which else err can handle.
+let broken = json("oops") else err {
+  print(err)
+  [:]
+}
+print(broken)

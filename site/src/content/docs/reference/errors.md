@@ -20,6 +20,34 @@ More: tide explain E201
 
 A misspelled name gets a "Did you mean …?" suggestion when a known name is close enough, counting two swapped letters as one mistake.
 
+## The calls that led there
+
+An error inside a function lists the calls that led to it, the nearest first:
+
+```tide
+average(scores) = sum(scores) / scores.length
+report(name, scores) {
+  print("{name}: {average(scores)}")
+}
+report("Kim", [])
+```
+
+```text title="Output"
+Error E207 on line 1, column 31 in main.tide
+Can't divide by zero.
+
+  1 | average(scores) = sum(scores) / scores.length
+    |                               ^
+
+'average' was called from line 3.
+'report' was called from line 5.
+
+Hint: Check that the number on the right isn't 0 first.
+More: tide explain E207
+```
+
+A function that calls itself many times gets one line with a count, and a list of more than 10 is cut in the middle.
+
 ## Error codes
 
 Every error has a short, permanent code, like `E201`. `tide explain E201` tells its whole story: what went wrong, why Tide works this way, and an example with its fix. Each code also has a page: see [all the error codes](../../errors/). Codes starting with `E1` are found while reading the code, before anything runs; those starting with `E2` are found while it runs.
@@ -65,6 +93,8 @@ That's not a number: int can't turn "twelve" into a whole number.
 | Fails when | Example |
 | --- | --- |
 | `int` or `decimal` gets text that isn't a number | `int("ten")` |
+| `json` gets text that isn't JSON | `json("oops")` |
+| `fetch` gets no answer | `fetch("https://no-such-site.invalid/")` |
 | `input()` finds no more input (a file piped in has ended) | `input("> ")` |
 | Your own code calls `fail(message)` | `fail("The cart is empty.")` |
 

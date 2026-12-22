@@ -115,6 +115,15 @@ describe("WorkerHost tests and tasks", () => {
     expect(sent[0]).toMatchObject({ type: "done", ok: false });
   });
 
+  it("rolls real dice", async () => {
+    const { host, sent } = makeHost();
+    await host.receive({ type: "run", source: "for i in 1 to 100 { print(random(1 to 1_000)) }" });
+    const rolls = sent.flatMap((message) => (message.type === "print" ? [Number(message.text)] : []));
+    expect(rolls).toHaveLength(100);
+    expect(rolls.every((roll) => roll >= 1 && roll <= 1_000)).toBe(true);
+    expect(new Set(rolls).size).toBeGreaterThan(1);
+  });
+
   it("waits and fetches for real", async () => {
     const { host } = makeHost();
     await host.wait(1);

@@ -305,3 +305,44 @@ describe("wait and fetch", () => {
     );
   });
 });
+
+describe("random and pick", () => {
+  /** A host whose dice always land on `fraction`. */
+  const rolling = (fraction: number) => Object.assign(new MemoryHost(), { random: () => fraction });
+
+  it("chooses every item from the first to the last", async () => {
+    for (const [fraction, expected] of [
+      [0, ["1", "a"]],
+      [0.5, ["4", "b"]],
+      [0.999999, ["6", "c"]],
+    ] as const) {
+      const host = rolling(fraction);
+      await run('print(random(1 to 6))\nprint(pick(["a", "b", "c"]))', { host });
+      expect(host.output).toEqual(expected);
+    }
+  });
+
+  it("follows the range: until leaves the end out", async () => {
+    const host = rolling(0.999999);
+    await run("print(random(1 until 6))\nprint(random(numbers: [0.5, 1.5]))", { host });
+    expect(host.output).toEqual(["5", "1.5"]);
+  });
+
+  it("gives a copy, so changing it leaves the list alone", async () => {
+    const source = "let rows = [[1]]\nvar row = pick(rows)\nrow.add(2)\nprint(rows)\nprint([1] then pick)";
+    expect(await output(source)).toBe("[[1]]\n1\n");
+  });
+
+  it("explains misuse", async () => {
+    expect(await output("random()")).toContain("random takes 1 value, but got 0.");
+    expect(await output("random(6)")).toContain("random needs a List for 'numbers', but this is an Int (6).");
+    expect(await output("random(6)")).toContain("Hint: For example: random(1 to 6)");
+    expect(await output('random(["a", "b"])')).toContain(
+      'random chooses a number, but this List has a String ("a") in it.',
+    );
+    expect(await output('random(["a", "b"])')).toContain("use pick: pick(items)");
+    expect(await output("random(6 to 1)")).toContain("random can't choose from an empty List.");
+    expect((await errorAt("pick([])")).message).toBe("pick can't choose from an empty List.");
+    expect((await errorAt("pick([])")).underline).toBe("     ^^");
+  });
+});

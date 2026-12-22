@@ -1,0 +1,11 @@
+{
+  "city": "Lisbon",
+  "temp": 21.5,
+  "sunny": true,
+  "warning": null,
+  "days": [
+    { "day": "Monday", "high": 23 },
+    { "day": "Tuesday", "high": 19 },
+    { "day": "Wednesday", "high": 25 }
+  ]
+}

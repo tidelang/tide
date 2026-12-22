@@ -4,5 +4,8 @@ Too many function calls inside each other (more than 10,000).
   2 | sum_to(n) = n + sum_to(n - 1)
     |                 ^^^^^^^^^^^^^
 
+'sum_to' was called from line 2, 9,999 times in a row.
+'sum_to' was called from line 3.
+
 Hint: A function that calls itself needs a case where it stops, like: if n == 0 { return 1 }
 More: tide explain E218

@@ -253,7 +253,10 @@ export class Interpreter {
   private async taskResult(task: TaskValue): Promise<Value> {
     if (!task.state.done) await this.turns.whileWaiting(task.state.settled);
     task.state.read = true;
-    if (task.state.failed) throw task.state.error;
+    if (task.state.failed) {
+      const { error } = task.state;
+      throw error instanceof TideError ? error.copy() : error;
+    }
     return copyValue(task.state.value);
   }
 
@@ -1058,18 +1061,23 @@ export class Interpreter {
     // Arguments are copies, like every other stored value, and parameters
     // can't be reassigned (see "parameter" in requireMutable).
     const scope = new Environment(fn.closure);
+    let inside = false;
     this.callDepth++;
     try {
       await this.bindArgs(fn.params, args, call, scope, `It needs: ${signature(fn.name ?? "", fn.params)}`);
       // A method gets the value it was called on as `self`, without
       // listing it as a parameter. It's a copy, like any argument.
       if (self) scope.declare("self", copyValue(self), "parameter");
+      inside = true;
       const result = await this.executeAll(fn.body.statements, scope);
       // The result is copied too: `get_items().add(4)` must not reach into
       // a list the function holds on to.
       return copyValue(result);
     } catch (signal) {
       if (signal instanceof ReturnSignal) return copyValue(signal.value);
+      // A mistake in the call itself (too few values, a wrong type) already
+      // points at the call. One from inside notes where the call was.
+      if (inside) noteCall(signal, call);
       throw signal;
     } finally {
       this.callDepth--;
@@ -1156,14 +1164,21 @@ export class Interpreter {
 
     for (const [i, param] of params.entries()) {
       let value = values[i];
-      let span = spans[i];
       if (value === undefined) {
         // A default is worked out fresh on each call, inside the call's
         // scope, so it can use the parameters before it: `area(w, h = w)`.
-        value = await this.evaluate(param.default as ast.Expr, scope);
-        span = (param.default as ast.Expr).span;
+        const fallback = param.default as ast.Expr;
+        try {
+          value = await this.evaluate(fallback, scope);
+          if (param.type) this.requireType(value, param.type, fallback.span, param.name, scope, needs);
+        } catch (error) {
+          // The default is written with the function, away from the call.
+          noteCall(error, call);
+          throw error;
+        }
+      } else if (param.type) {
+        this.requireType(value, param.type, spans[i], param.name, scope, needs);
       }
-      if (param.type) this.requireType(value, param.type, span, param.name, scope, needs);
       scope.declare(param.name, copyValue(value), "parameter", param.type);
     }
   }
@@ -1535,6 +1550,12 @@ const REDECLARE_HINTS: Record<BindingKind, (name: string) => string> = {
   function: () => "It's a function. Give one of them a different name.",
   type: () => "It's a type. Give one of them a different name.",
 };
+
+/** Adds a call to the ones an error shows it came through (see formatCalls in src/errors.ts). */
+function noteCall(error: unknown, { who, span }: CallSite): void {
+  if (!(error instanceof TideError)) return;
+  error.calls.push({ who: who === "This function" ? "A function without a name" : who, line: span.line });
+}
 
 /**
  * JavaScript throws a RangeError when a program asks for more than the

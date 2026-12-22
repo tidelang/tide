@@ -1,0 +1,8 @@
+Error E208 on line 1, column 7 in random_two_numbers.tide
+random takes 1 value, but got 2.
+
+  1 | print(random(1, 6))
+    |       ^^^^^^^^^^^^
+
+Hint: For example: random(1 to 6)
+More: tide explain E208

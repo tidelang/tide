@@ -4,5 +4,7 @@ Error E204 on line 3, column 3 in functions_change_parameter.tide
   3 |   items.add(item)
     |   ^^^^^
 
+'add_item' was called from line 6.
+
 Hint: To change a copy, make one with a new name: var my_items = items. To change the caller's value, return the new value instead.
 More: tide explain E204

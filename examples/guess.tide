@@ -1,0 +1,16 @@
+# Guess the number: the computer picks one, and you find it.
+let secret = random(1 to 100)
+var guess = 0
+var tries = 0
+
+print("I'm thinking of a number from 1 to 100.")
+while guess != secret {
+  guess = int(input("Your guess? "))
+  tries = tries + 1
+  if guess < secret {
+    print("Higher!")
+  } else if guess > secret {
+    print("Lower!")
+  }
+}
+print("You got it in {tries} tries.")

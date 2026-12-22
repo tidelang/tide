@@ -76,6 +76,10 @@ export class WorkerHost implements Host {
     return fetchPage(url, FETCH_TIMEOUT_MS, BROWSER_NO_ANSWER);
   }
 
+  random(): number {
+    return Math.random();
+  }
+
   /** Handles one message from the page. */
   async receive(message: ToWorker): Promise<void> {
     if (message.type === "answer") {

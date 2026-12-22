@@ -23,12 +23,13 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
 | `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, properties (`.length`, `.is_empty`) and methods (`.add`). Calls built-ins with each value in its parameter's place |
-| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`), with shared checks for their values |
+| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `json`, `wait`, `fetch`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter`), with shared checks for their values |
+| `src/json.ts` | JSON text → Tide values, for `json(text)`. Its own small parser, because JavaScript's would turn exact numbers into floats |
 | `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
 | `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length and characters |
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
-| `src/host.ts` | The `Host` interface: `print`, and async `input`, `wait` and `fetch`. The core's only door to the outside world |
+| `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, and `random` (so tests can fix the dice). The core's only door to the outside world |
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
 | `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
@@ -51,6 +52,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
 | `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
 | `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
+| `tests/json.test.ts` | Reading JSON: exact numbers, every problem and its place, limits, and the `json` built-in |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
 | `tests/browser-host.test.ts` | Tidepool's host: messages in and out for a run, `input()` round trips, errors, share links |
@@ -85,6 +87,8 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 **Errors carry a span and an optional hint.** Every stage throws `TideError`. A `TideFailure` (a subclass) is an expected failure, like `int("abc")`: `else err` catches only those, so a bug is never handled by accident. `incomplete: true` marks errors caused only by the code ending early (unclosed `{`, a line ending in `+`); the REPL uses it to ask for another line.
 
 **Every error has a permanent code.** `TideError`'s first argument is an `ErrorCode` (`E1xx` found while reading, `E2xx` while running), typed from the catalog in `src/explanations.ts`, so a code without an explanation doesn't compile. One code covers one kind of mistake, not one message. `tide explain` and the docs site's pages per code (`site/src/pages/errors/`) read the same catalog, and `tests/explanations.test.ts` runs each code's broken and fixed examples. A code is never reused or renumbered.
+
+**Errors collect their calls on the way out.** When a `TideError` leaves a function, `callFunction` adds that call to `error.calls` (`noteCall`), and `formatError` lists them. No call stack is kept while a program runs well. A task's error can be read more than once, so `.result` throws a `copy()`.
 
 **Newlines are decided in the lexer.** The lexer holds a newline as "pending" and only emits it if the statement really ends (see `continuesAfter` / `continuesBefore`), so the parser only sees meaningful newlines.
 

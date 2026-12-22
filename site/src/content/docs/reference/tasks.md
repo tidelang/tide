@@ -88,3 +88,33 @@ Hello from the web!
 - No answer at all (no connection, an address that doesn't exist, or 30 seconds without a reply) is a failure for `else err`.
 - The address must start with `https://` or `http://`.
 - In Tidepool, `fetch` only gets sites that let pages in a browser read them, and most sites don't: they fail with "the site doesn't let pages in a browser read it, or there's no connection". The files under `https://tidelang.github.io/tide/data/` always work. `tide run`, in a terminal, can fetch any site.
+
+## JSON
+
+Most web APIs answer with JSON, a text format for data. `json(text)` turns it into Tide values:
+
+| JSON | Tide |
+| --- | --- |
+| `{"temp": 21.5}` | a `Map`: `["temp": 21.5]` |
+| `[1, 2]` | a `List` |
+| `"text"`, `true`, `false` | a `String` or `Bool` |
+| `21`, `21.50`, `2e3` | an `Int`, or an exact `Decimal` for a number with a point or an exponent |
+| `null` | `none` |
+
+```tide
+let page = fetch("https://tidelang.github.io/tide/data/weather.json")
+let weather = json(page.text)
+print(weather["city"])
+print(weather["days"][1]["high"])
+print(weather["warning"] ?? "No warnings")
+```
+
+```text title="Output"
+Lisbon
+23
+No warnings
+```
+
+- Text that isn't JSON is a failure for `else err`. The message says what's wrong and where in the text.
+- A key that isn't there gives `none`, as in any map.
+- JSON can have at most 200 lists or maps inside each other.

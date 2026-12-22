@@ -17,6 +17,7 @@ Built-in functions take the value they work on first, and never change it: `sort
 | `decimal(value)` | Turns text like `"4.50"` or an `Int` into a `Decimal`, keeping the places typed. Text that isn't a number is a failure for `else err` |
 | `fail(message)` | Fails with `message`, for the caller's `else err` to handle (see [Errors](../errors/)) |
 | `wait(seconds)` | Pauses for `seconds` (0 to 86,400, an `Int` or a `Decimal`), letting other tasks run (see [Tasks](../tasks/)) |
+| `json(text)` | Turns JSON text into maps, lists and other values (see [Tasks and fetch](../tasks/#json)). Text that isn't JSON is a failure for `else err` |
 | `fetch(url)` | Gets a web page as a `Response` with `status`, `ok` and `text` (see [Tasks](../tasks/#fetch)) |
 
 ```tide
@@ -85,6 +86,27 @@ print(sort(["pear", "Fig", "apple"]))
 
 `map` and `filter` take any function: one made in your program, an arrow, or a built-in like `upper`. Every built-in takes the value it works on first, so it fits a `then` pipeline: `text then trim then split(" ")`.
 
+## Chance
+
+| Function | Gives |
+| --- | --- |
+| `random(numbers)` | a random number from a range: `random(1 to 6)` can give 6, `random(1 until 6)` can't. Any list of numbers works |
+| `pick(items)` | a random item from any list |
+
+Every number or item is as likely as the others. An empty list is an error. A range used here is a list, so it can have at most 1,000,000 numbers.
+
+```tide
+let roll = random(1 to 6)
+print(roll >= 1 and roll <= 6)
+let color = pick(["red", "green", "blue"])
+print(color.is_empty)
+```
+
+```text title="Output"
+true
+false
+```
+
 ## Facts
 
 Facts about a value are read without parentheses.
@@ -102,4 +124,4 @@ Facts about a value are read without parentheses.
 
 ## Coming next
 
-More of the standard library: random numbers, files, CSV and JSON, and dates and times.
+More of the standard library: files, CSV, writing JSON, and dates and times.

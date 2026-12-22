@@ -1,6 +1,6 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-21 (version 0.2.0).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-21 (random numbers, `json` and calls in errors, after 0.2.0).
 
 **Roadmap position:** v0.1 · Foundations and v0.2 · Safety are complete; version 0.2.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.3 · Types and tools.
 
@@ -45,9 +45,12 @@ Where the implementation stands against the spec. Update this with every change 
 | `test "name" { … }` blocks and `assert`, with messages showing what each side gave | ✅ | `examples/tests/cart.tide` |
 | Tasks: `start f(x)`, `task.result`, `together for`; tasks take turns (`src/tasks.ts`); a program waits for its tasks | ✅ | `examples/tasks.tide` |
 | `wait(seconds)` and `fetch(url)` (a `Response` with `status`, `ok`, `text`) | ✅ | `examples/fetch.tide` |
+| `random(1 to 6)` and `pick(items)` | ✅ | `examples/random.tide`, `examples/guess.tide` |
+| `json(text)`: JSON into maps and lists, with exact numbers (`src/json.ts`) | ✅ | `examples/json.tide`, `tests/json.test.ts` |
+| Errors list the function calls that led to them | ✅ | `examples/errors/call_chain.tide` |
 | `use` imports | ❌ later | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
-| More of the standard library: sorting by a key or largest first, `min` / `max`, `reverse`, `contains`; random numbers; files, CSV and JSON, dates, web requests | ❌ | |
+| More of the standard library: sorting by a key or largest first, `min` / `max`, `reverse`, `contains`; shuffling; files, CSV, writing JSON, dates | ❌ | |
 
 ## Tools
 
@@ -58,7 +61,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide --version`, `tide --help` | ✅ |
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
 | `tide fmt`, `tide explain file.tide:4` (explaining lines of code) | ❌ v0.3 |
-| Error codes (`E101`–`E124` while reading, `E201`–`E226` while running), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| Error codes (`E101`–`E124` while reading, `E201`–`E227` while running), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
@@ -79,7 +82,7 @@ Where the implementation stands against the spec. Update this with every change 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - Tidepool's editor is a text box with colours behind it: no line numbers, auto-indent or bracket matching.
-- Errors inside a function show where the error happened, but not the chain of calls that led there.
+- In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.
 - In Tidepool, `fetch` only gets sites that let browser pages read them (most don't). A browser reports that the same way as no connection, so the error names both.
 
 ## Project infrastructure roadmap
@@ -92,8 +95,7 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **JSON for `fetch`**: turning a response's text into maps and lists, so web data is usable without splitting text by hand.
-2. **Random numbers** (the stdlib's second priority, for guess-the-number), then the rest of the list helpers above.
-3. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions and methods.
-4. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
-5. **v0.3 · Types and tools:** the type checker first (it can read the annotations already checked while running), then `tide fmt`, `tide explain` for lines of code, and challenges in Tidepool.
+1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json` and calls in errors (`docs/releasing.md`).
+2. **The rest of the list helpers** above, then files and writing JSON.
+3. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
+4. **v0.3 · Types and tools:** the type checker first (it can read the annotations already checked while running), then `tide fmt`, `tide explain` for lines of code, and challenges in Tidepool.

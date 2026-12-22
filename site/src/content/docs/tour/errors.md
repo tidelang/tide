@@ -65,6 +65,34 @@ Hint: Lists start at 1 in Tide: items[1] is the first item and items[-1] is the 
 More: tide explain E205
 ```
 
+## Errors inside functions
+
+The line with the problem isn't always the line to fix. When an error happens inside a function, Tide lists the calls that led there, the nearest first:
+
+```tide
+average(scores) = sum(scores) / scores.length
+report(name, scores) {
+  print("{name}: {average(scores)}")
+}
+report("Kim", [])
+```
+
+```text title="Output"
+Error E207 on line 1, column 31 in main.tide
+Can't divide by zero.
+
+  1 | average(scores) = sum(scores) / scores.length
+    |                               ^
+
+'average' was called from line 3.
+'report' was called from line 5.
+
+Hint: Check that the number on the right isn't 0 first.
+More: tide explain E207
+```
+
+Dividing is fine in `average`; the empty list came from line 5.
+
 ## Reading an error
 
 - Start with the line and the `^`. The problem is usually right there or just before it.

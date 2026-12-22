@@ -1,0 +1,12 @@
+Ana: 8.5
+Error E207 on line 2, column 31 in call_chain.tide
+Can't divide by zero.
+
+  2 | average(scores) = sum(scores) / scores.length
+    |                               ^
+
+'average' was called from line 5.
+'report' was called from line 9.
+
+Hint: Check that the number on the right isn't 0 first.
+More: tide explain E207

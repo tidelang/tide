@@ -1,6 +1,6 @@
-// Built-in functions: print, input, int, decimal, fail, and the first part
-// of the standard library, for text (split, join, trim, upper, lower) and
-// lists (sort, sum, map, filter).
+// Built-in functions: print, input, int, decimal, json, fail, wait, fetch,
+// and the first part of the standard library, for text (split, join, trim,
+// upper, lower), lists (sort, sum, map, filter) and chance (random, pick).
 //
 // Every built-in is an ordinary function taking the value it works on
 // first: `upper(name)`, `split(text, ",")`, `map(items, x => x * 2)`. That
@@ -14,6 +14,7 @@
 import type { Span } from "./errors.js";
 import { TideError, TideFailure, countRange } from "./errors.js";
 import type { Host, NoAnswer } from "./host.js";
+import { JsonProblem, parseJson } from "./json.js";
 import { applyBinary } from "./operators.js";
 import {
   NONE,
@@ -33,6 +34,7 @@ import {
   TYPE_NAMES,
   withArticle,
   isCallable,
+  isNumber,
   bool,
   type Callable,
   type TypeValue,
@@ -214,6 +216,30 @@ async function eachItem(
   for (const item of items) use(item, await call.callFunction(fn, [item], who));
 }
 
+/** The List given to random or pick, which must have something in it to choose. */
+function itemsToPick(
+  name: string,
+  params: string[],
+  args: (Value | undefined)[],
+  call: BuiltinCall,
+  example: string,
+): Value[] {
+  expectArgs(name, params, args, call, 1, example);
+  const { items } = need(name, params, args, 0, "list", call, `For example: ${example}`);
+  if (items.length > 0) return items;
+  throw new TideError(
+    "E211",
+    `${name} can't choose from an empty List.`,
+    call.argSpans[0],
+    "A range that counts down, like 6 to 1, is empty too.",
+  );
+}
+
+/** One item, chosen by chance, each as likely as the others. */
+function anyOf(items: Value[], call: BuiltinCall): Value {
+  return copyValue(items[Math.floor(call.host.random() * items.length)]);
+}
+
 /**
  * Built-in functions. More arrive with the standard library.
  *
@@ -338,6 +364,71 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
+    // json reads the text web APIs answer with: json(page.text). Like int
+    // and decimal, it's named for what the text holds, and text that isn't
+    // JSON is an expected failure, since it usually comes from outside.
+    //
+    // SPEC-GAP: json-values — the spec lists JSON in the standard library
+    // without details. json(text) gives a Map for {…}, a List for […], none
+    // for null, an Int for a whole number and an exact Decimal for any
+    // other. Writing JSON comes later.
+    json: {
+      kind: "builtin",
+      params: ["text"],
+      async run(args, call) {
+        const example = "For example: json(page.text)";
+        expectArgs("json", this.params, args, call, 1, "json(page.text)");
+        const text = need("json", this.params, args, 0, "string", call, example).value;
+        try {
+          return parseJson(text);
+        } catch (error) {
+          if (!(error instanceof JsonProblem)) throw error;
+          throw new TideFailure(
+            "E227",
+            `json can't read this text: ${error.message}.`,
+            call.argSpans[0],
+            // A wrong address often answers with a page meant for people.
+            text.trimStart().startsWith("<")
+              ? "This looks like a web page, not JSON. Check the address it came from."
+              : "To handle it, add else: json(text) else err { … }",
+          );
+        }
+      },
+    },
+
+    // random and pick choose by chance: random for numbers, pick for the
+    // items of any List. A range is a List here, so random needs no rules
+    // of its own about where it ends: 1 to 6 includes 6, 1 until 6 doesn't.
+    //
+    // SPEC-GAP: random-builtins — the spec asks for random numbers without
+    // naming a function. random(1 to 6) reads aloud and says whether the
+    // end is included; pick(items) chooses from any List.
+    random: {
+      kind: "builtin",
+      params: ["numbers"],
+      async run(args, call) {
+        const items = itemsToPick("random", this.params, args, call, "random(1 to 6)");
+        const other = items.find((item) => !isNumber(item));
+        if (other) {
+          throw new TideError(
+            "E211",
+            `random chooses a number, but this List has ${showValue(other)} in it.`,
+            call.argSpans[0],
+            "To choose from any List, use pick: pick(items)",
+          );
+        }
+        return anyOf(items, call);
+      },
+    },
+
+    pick: {
+      kind: "builtin",
+      params: ["items"],
+      async run(args, call) {
+        return anyOf(itemsToPick("pick", this.params, args, call, 'pick(["red", "green", "blue"])'), call);
+      },
+    },
+
     // wait pauses for some seconds. On its own it just slows a program
     // down; with `start` and `together`, other tasks run while one waits.
     //
@@ -379,8 +470,7 @@ export const BUILTINS = new Map<string, Builtin>(
     // SPEC-GAP: fetch-results — the spec shows `page.status` but not the
     // rest. fetch gives a Response record with status, ok (status 200 to
     // 299) and text. Any answer counts, even 404 (check .ok); only no answer
-    // at all is a failure for else err. Turning JSON into maps and lists
-    // waits for the standard library.
+    // at all is a failure for else err. json(page.text) reads a JSON answer.
     fetch: {
       kind: "builtin",
       params: ["url"],

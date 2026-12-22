@@ -38,6 +38,10 @@ export class NodeHost implements Host {
     return fetchPage(url);
   }
 
+  random(): number {
+    return Math.random();
+  }
+
   /**
    * Reads one line from stdin, or null when stdin is closed. The REPL uses
    * this too, so REPL lines and `input()` answers come from one shared
