@@ -8,7 +8,7 @@ Tide grows in small versions. Each one ships when its goal works end to end.
 | Version | What it adds | Done when |
 | --- | --- | --- |
 | **v0.1 · Foundations** (released) | `let` and `var`, `if` and `else`, loops, functions and closures, interpolation and ranges, named arguments, no hidden conversions, friendly errors and a REPL | FizzBuzz and loops run |
-| **v0.2 · Safety** (built, to be released as 0.2.0) | Values that might be missing, marked with `?` · `match` · errors as values with `else err` · `then` pipelines · records and copies with `with` · `test` blocks · error codes you can look up with `tide explain E201` · `start` and `together` for doing things at once | A small shopping-cart program runs |
+| **v0.2 · Safety** (released) | Values that might be missing, marked with `?` · `match` · errors as values with `else err` · `then` pipelines · records and copies with `with` · `test` blocks · error codes you can look up with `tide explain E201` · `start` and `together` for doing things at once | A small shopping-cart program runs |
 | **v0.3 · Types and tools** | A type checker that runs before your program · the `tide fmt` formatter · a VS Code extension · `tide explain`, which describes code in plain English · challenges in Tidepool, small exercises checked as you go | Mistakes are caught before running |
 
 ## Coming soon

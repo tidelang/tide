@@ -4,6 +4,8 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+## 0.2.0
+
 - `then` pipelines: `text then trim then split(" ")` passes each result into the next step, reading top to bottom. A step written as a call gets the value first: `text then split(",")` means `split(text, ",")`.
 - `match`: `match score { 90 to 100 => "A" … _ => "Keep going!" }` picks the first case that fits. Cases can list several values (`"Sat", "Sun" =>`), use ranges, or run a block, and a match with no case that fits stops with an error.
 - Maps: `["Sam": 30, "Ana": 28]`, `[:]` for an empty one. A missing key gives `none`; `ages["Kim"] = 41` adds or changes a key; `.has(key)`, `.remove(key)`, `.keys`, `.values`, `.length`; `for name, age in ages`.

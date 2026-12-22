@@ -12,7 +12,7 @@ for fruit, n in ["apple", "banana"] {
 }
 ```
 
-> **Status:** v0.1, the first release: the core language and the `tide` command. The docs site, with the Tour of Tide, the language reference and Tidepool (a playground that runs Tide in your browser), is at https://tidelang.github.io/tide/. See [docs/status.md](docs/status.md) for exactly what works.
+> **Status:** v0.2: the core language, safety features (`match`, `else err`, records, `test` blocks), tasks with `start` and `together`, error codes with `tide explain`, and the `tide` command. The docs site, with the Tour of Tide, the language reference and Tidepool (a playground that runs Tide in your browser), is at https://tidelang.github.io/tide/. See [docs/status.md](docs/status.md) for exactly what works.
 
 ## Install
 

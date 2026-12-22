@@ -1,10 +1,10 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-20 (v0.2 language features added).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-21 (version 0.2.0).
 
-**Roadmap position:** v0.1 · Foundations is complete: version 0.1.0 is published on npm as `@tidelang/tide` (the `tide` command; `docs/releasing.md`). Done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built (`site/`, see `docs/site.md`), with a first version of Tidepool.
+**Roadmap position:** v0.1 · Foundations and v0.2 · Safety are complete; version 0.2.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.3 · Types and tools.
 
-**v0.2 · Safety** is built (unreleased): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test). Next: release 0.2.0.
+**v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
 
 ## Language
 
@@ -92,8 +92,8 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **Release 0.2.0** (`docs/releasing.md`), and deploy the site so `site/public/data/` is live for the `fetch` examples.
-2. **JSON for `fetch`**: turning a response's text into maps and lists, so web data is usable without splitting text by hand.
-3. **Random numbers** (the stdlib's second priority, for guess-the-number), then the rest of the list helpers above.
-4. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions and methods.
-5. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
+1. **JSON for `fetch`**: turning a response's text into maps and lists, so web data is usable without splitting text by hand.
+2. **Random numbers** (the stdlib's second priority, for guess-the-number), then the rest of the list helpers above.
+3. **A call chain in errors** (a short "called from line …" list), now that errors can happen deep inside functions and methods.
+4. **A better Tidepool:** Tour examples you can edit and run in place. Line numbers and auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
+5. **v0.3 · Types and tools:** the type checker first (it can read the annotations already checked while running), then `tide fmt`, `tide explain` for lines of code, and challenges in Tidepool.
