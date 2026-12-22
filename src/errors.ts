@@ -1,6 +1,6 @@
 // Friendly errors.
 //
-// Every stage of Tide (lexer, parser, interpreter) reports problems by
+// Every stage of Tide (lexer, parser, checker, interpreter) reports problems by
 // throwing a TideError. A TideError knows *where* the problem is (a Span),
 // has a permanent code (like E201, explained in src/explanations.ts) and can
 // carry a hint. `formatError` turns it into the message the user sees:

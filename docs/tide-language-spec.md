@@ -57,7 +57,7 @@ The name is **Tide**. One small experimental language already uses it: [Stanisla
 | Item | Choice |
 | --- | --- |
 | File extension | `.tide` |
-| Commands | `tide run main.tide` · `tide repl` · `tide test` · `tide fmt` |
+| Commands | `tide run main.tide` · `tide repl` · `tide test` · `tide check` · `tide fmt` · `tide explain` |
 | npm package | `@tidelang/tide`, in the `tidelang` npm organization (`tide-lang` was taken by another account in Nov 2026) |
 | Tagline | Code that flows. |
 | Playground name | Tidepool |
@@ -142,6 +142,7 @@ type Rect {
 - **What a map can do:** `.length`, `.is_empty`, `.keys` and `.values` (copies, in the order the keys were added), `has(key)`, and `remove(key)`, which does nothing for a missing key. `ages["Kim"] = 41` adds or changes a key.
 - **Loops over a map:** `for name in ages` goes through the keys and `for name, age in ages` gives each value too, in the order the keys were added.
 - **`??`** binds tighter than comparisons and looser than ranges and arithmetic: `count ?? 0 == 0` is `(count ?? 0) == 0`, and `a ?? b + 1` is `a ?? (b + 1)`. The right side is worked out only when the left is `none`.
+- **`items.first` and `items.last`** give a list's first and last items, or `none` for an empty list, so `scores.last ?? 0` works. `items[1]` on an empty list is still an error. To change one, use its position: `items[1] = …`.
 - **A `match` case** is `_`, a range, or a value compared with `==`. A name in a case is a value to compare with, never a new variable. A range of whole numbers also fits the decimals inside it (`89.5` fits `80 until 90`). Cases are tried from top to bottom, and only as needed. A case after `_` is an error, and so is a value no case fits.
 - **`else err`** catches an expected failure anywhere in the value before it, even inside functions it calls. The block's last line becomes the value, and the name is optional: `int(text) else { 0 }`. `err` shows as its message, which is also `err.message`. Bugs, like `items[0]` or a wrong type, are never caught.
 - **`fail(message)`** makes a program's own expected failure, handled the same way as `int("abc")`. `fail(err)` passes a failure on.
@@ -151,7 +152,7 @@ type Rect {
 
 - **`random(1 to 6)`** gives a random number from a range, or from any List of numbers. **`pick(items)`** gives a random item from any List. An empty List is an error.
 - **`wait(seconds)`** pauses for 0 to 86,400 seconds (a day), as an Int or a Decimal, while other tasks run.
-- **`fetch(url)`** gives a `Response` with `status`, `ok` (true for 200 to 299) and `text`. Any answer counts, even a 404. Only no answer is an expected failure: no connection, a bad address, or 30 seconds without a reply. The address starts with `https://` or `http://`.
+- **`fetch(url)`** gives a `Response` with `status`, `ok` (true for 200 to 299) and `text`. Any answer counts, even a 404. Only no answer is an expected failure: no connection, a bad address, or 30 seconds without a reply. The address starts with `https://` or `http://`. `Response` can be used in annotations, like a type the program made; a `type Response { … }` of its own takes its place.
 - **`json(text)`** reads JSON, like the text of a web API's answer: a Map for `{…}`, a List for `[…]`, `none` for `null`, an Int for a whole number and an exact Decimal for any other. When a key comes twice, the last one wins. Text that isn't JSON is an expected failure, and so is JSON nested more than 200 levels deep or with an exponent past 1,000. Writing JSON comes later.
 
 ## Core semantics
@@ -408,15 +409,22 @@ Tide uses gradual typing: annotations like `: Int` are allowed from day one but 
 
 v0.1 is the goal for the first few weekends: enough to write real programs and feel the difference. Each version ships when its done-line holds.
 
-![Tide roadmap: v0.1 Foundations, v0.2 Safety, v0.3 Types and tools](images/roadmap.png)
+![Tide roadmap: v0.1 Foundations, v0.2 Safety, v0.3 Types and tools, v0.4 Everyday scripts](images/roadmap.png)
 
 | Version | Scope | Done when |
 | --- | --- | --- |
 | **v0.1 · Foundations** | Lexer, parser, interpreter · `let` / `var`, `if` / `else`, loops · functions and closures · interpolation and ranges · named arguments · no coercion, no truthiness · friendly errors and a REPL | FizzBuzz and loops run |
 | **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · `then` pipelines · exact decimals, big integers · record copies using `with` · built-in `test` blocks · error codes and `tide explain E201` · async: `start` and `together` | The tour program runs |
-| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · bytecode VM if speed matters · `tide explain` for lines of code · challenges in Tidepool | Errors caught before running |
+| **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · `tide explain` for lines of code · random numbers and `json` · no packages needed to run | Errors caught before running |
+| **v0.4 · Everyday scripts** | More list helpers: `min`, `max`, `reverse`, `contains`, sorting by a key or largest first · files and CSV · writing JSON · dates and times · Tour examples to edit and run in place · challenges in Tidepool · the VS Code extension in its stores | A script turns a CSV file into a report |
 
-**Later:** pulling values out in a `match` case, like `Circle(r) => r * r`, so a case can both check a record and name its fields.
+**Later**, in no fixed order:
+
+- **Pulling values out in a `match` case**, like `Circle(r) => r * r`, so a case can both check a record and name its fields.
+- **`use` imports**, for programs in more than one file.
+- **Tide for AI agents:** a guide that lets AI coding tools write correct Tide (`agents.md`).
+- **Installing without Node:** a download for each system, then package managers (see "Installing and running Tide").
+- **A bytecode VM**, if speed matters.
 
 v0.1 ships as the `tide` command on npm. The docs site and Tidepool launch after it, then grow with each release.
 
@@ -424,11 +432,11 @@ v0.1 ships as the `tide` command on npm. The docs site and Tidepool launch after
 
 The whole language lives in one TypeScript package with no Node-only code, so the terminal CLI and the browser playground share every line.
 
-![Architecture: source text flows through the lexer, parser and interpreter to output; the CLI and Tidepool both import the same core](images/architecture.png)
+![Architecture: source text flows through the lexer, parser, checker and interpreter to output; the CLI and Tidepool both import the same core](images/architecture.png)
 
-Source text → Lexer (makes tokens) → Parser (builds a syntax tree) → Interpreter (runs the tree) → Output. The CLI (Node.js, `tide run main.tide`) and Tidepool (browser) both import this same core.
+Source text → Lexer (makes tokens) → Parser (builds a syntax tree) → Checker (looks for mistakes) → Interpreter (runs the tree) → Output. The CLI (Node.js, `tide run main.tide`) and Tidepool (browser) both import this same core.
 
-The v0.3 type checker slots in between the parser and the interpreter without changing either.
+The checker, new in v0.3, sits between the parser and the interpreter. It works out what each value could be without running anything.
 
 ```
 tide/
@@ -436,12 +444,13 @@ tide/
     lexer.ts         # text -> tokens
     parser.ts        # tokens -> syntax tree (AST)
     ast.ts           # the tree's node types
+    checker.ts       # finds mistakes before the program runs
     interpreter.ts   # walks the tree and runs it
     values.ts        # Int (BigInt), Decimal, String, List, none
     errors.ts        # friendly messages with line, column and hint
   hosts/node.ts      # print, input, files and fetch for the CLI
   hosts/browser.ts   # the same for Tidepool, with a pretend folder
-  cli/tide.ts        # tide run / repl / test / fmt / explain
+  cli/tide.ts        # tide run / repl / test / check / fmt / explain
   examples/          # .tide programs + expected output
   tests/run.ts       # runs every example and compares output
   site/              # Starlight docs + Tidepool
@@ -488,6 +497,7 @@ tide run hello.tide
 | `tide run hello.tide` | Runs a program |
 | `tide repl` | Opens an interactive prompt to try code line by line |
 | `tide test` | Runs every `test` block |
+| `tide check` | Finds mistakes without running the program |
 | `tide fmt` | Formats code in the one official style |
 | `tide explain hello.tide:4` | Explains a line in plain English |
 | `tide explain E201` | Explains an error code: why it happens and how to fix it |

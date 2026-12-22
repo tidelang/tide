@@ -153,7 +153,10 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
 /** The file's text, or null after saying it can't be opened. */
 async function readSource(path: string, io: CliIO): Promise<string | null> {
   try {
-    return await io.readFile(path);
+    // Some Windows editors start a file with an invisible mark (U+FEFF, the
+    // "byte order mark"). It says how the file is stored and isn't part of the
+    // code, so it goes here, before the lexer would call it a mistake.
+    return (await io.readFile(path)).replace(/^\uFEFF/, "");
   } catch {
     io.err(`Can't open the file '${path}'. Check the name and that the file exists.`);
     return null;

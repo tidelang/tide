@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1426" height="540" viewBox="0 0 1426 540" font-family="Outfit, Inter, Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-label="Tide roadmap: v0.1 Foundations and v0.2 Safety are released, v0.3 Types and tools is ready to release, and v0.4 Everyday scripts is next">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A9A9E"/></marker></defs>
+<rect width="1426" height="540" fill="#FFFFFF"/>
+<text x="42" y="58" font-size="28" fill="#24313A" font-weight="600" text-anchor="start">The Tide roadmap</text>
+<rect x="42" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="66" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.1 · Foundations</text>
+<text x="66" y="172" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Lexer, parser, interpreter</text>
+<text x="66" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">let / var, if / else, loops</text>
+<text x="66" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Functions and closures</text>
+<text x="66" y="268" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Text with {…}, and ranges</text>
+<text x="66" y="300" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Named arguments</text>
+<text x="66" y="332" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Friendly errors and a REPL</text>
+<line x1="66" y1="408" x2="328" y2="408" stroke="#C5C8BE" stroke-width="1.5"/>
+<text x="66" y="440" font-size="16" fill="#636D76" font-weight="400" text-anchor="start">Done: FizzBuzz and loops run</text>
+<line x1="354" y1="280" x2="383" y2="280" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="386" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="410" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.2 · Safety</text>
+<text x="410" y="172" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Missing values with ?</text>
+<text x="410" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">match with ranges</text>
+<text x="410" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Errors as values (else err)</text>
+<text x="410" y="268" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">then pipelines</text>
+<text x="410" y="300" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Records and test blocks</text>
+<text x="410" y="332" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">start and together</text>
+<text x="410" y="364" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Error codes</text>
+<line x1="410" y1="408" x2="672" y2="408" stroke="#C5C8BE" stroke-width="1.5"/>
+<text x="410" y="440" font-size="16" fill="#636D76" font-weight="400" text-anchor="start">Done: the tour program runs</text>
+<line x1="698" y1="280" x2="727" y2="280" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="730" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="754" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.3 · Types and tools</text>
+<text x="754" y="172" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Type checker before running</text>
+<text x="754" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Warnings from tide check</text>
+<text x="754" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">tide fmt</text>
+<text x="754" y="268" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">tide explain for code</text>
+<text x="754" y="300" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">VS Code extension</text>
+<text x="754" y="332" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Random numbers and JSON</text>
+<text x="754" y="364" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">No packages needed</text>
+<line x1="754" y1="408" x2="1016" y2="408" stroke="#C5C8BE" stroke-width="1.5"/>
+<text x="754" y="440" font-size="16" fill="#636D76" font-weight="400" text-anchor="start">Done: mistakes caught early</text>
+<line x1="1042" y1="280" x2="1071" y2="280" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="1074" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="1098" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.4 · Everyday scripts</text>
+<text x="1098" y="172" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">More list helpers</text>
+<text x="1098" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Files and CSV</text>
+<text x="1098" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Writing JSON</text>
+<text x="1098" y="268" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Dates and times</text>
+<text x="1098" y="300" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Tour examples you can edit</text>
+<text x="1098" y="332" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Challenges in Tidepool</text>
+<text x="1098" y="364" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">VS Code store</text>
+<line x1="1098" y1="408" x2="1360" y2="408" stroke="#C5C8BE" stroke-width="1.5"/>
+<text x="1098" y="440" font-size="16" fill="#636D76" font-weight="400" text-anchor="start">Done: a CSV becomes a report</text>
+<text x="42" y="512" font-size="18" fill="#636D76" font-weight="400" text-anchor="start">Later: pulling values out in a match · use imports · Tide for AI agents · installing without Node</text>
+</svg>

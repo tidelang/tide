@@ -113,14 +113,20 @@ Facts about a value are read without parentheses.
 
 | Fact | Works on | Gives |
 | --- | --- | --- |
-| `.length` | `String`, `List` | the number of characters (as people see them) or items |
-| `.is_empty` | `String`, `List` | `true` if there are none |
+| `.length` | `String`, `List`, `Map` | the number of characters (as people see them), items or keys |
+| `.is_empty` | `String`, `List`, `Map` | `true` if there are none |
+| `.first`, `.last` | `List` | the first or last item, or `none` if the list is empty |
+| `.keys`, `.values` | `Map` | a list of its keys or its values, in order |
+| `.result` | `Task` | what the call gave, waiting for it if needed (see [Tasks](../tasks/)) |
+| `.message` | `Error` | its text (see [Errors](../errors/#expected-failures-else-err)) |
 
 ## Methods
 
 | Method | Works on | Does |
 | --- | --- | --- |
 | `.add(item)` | a `List` made with `var` | puts `item` on the end |
+| `.has(key)` | a `Map` | gives `true` if the key is there |
+| `.remove(key)` | a `Map` made with `var` | takes the key out, if it's there |
 
 ## Coming next
 

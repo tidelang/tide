@@ -84,6 +84,7 @@ print(trim(page.text))
 Hello from the web!
 ```
 
+- Its type is `Response`, for annotations: `show(page: Response) { … }`.
 - A page that isn't there still answers: check `page.ok` or `page.status`.
 - No answer at all (no connection, an address that doesn't exist, or 30 seconds without a reply) is a failure for `else err`.
 - The address must start with `https://` or `http://`.

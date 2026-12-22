@@ -18,6 +18,7 @@ import { TideError, countRange, didYouMean, type Span } from "./errors.js";
 import { NONE_HINT } from "./operators.js";
 import {
   BUILTIN_TYPES,
+  NONE,
   bool,
   copyValue,
   isNumber,
@@ -399,6 +400,11 @@ const PROPERTIES: Partial<Record<Value["kind"], Map<string, (v: any) => Value>>>
   list: new Map<string, (v: ListValue) => Value>([
     ["length", (v: ListValue) => int(BigInt(v.items.length))],
     ["is_empty", (v: ListValue) => bool(v.items.length === 0)],
+    // An empty list has no first item, which is a missing value (none), not
+    // a mistake like items[1] past the end: `scores.first ?? 0`. The item
+    // itself, not a copy, so `grid.first.add(4)` works like `grid[1].add(4)`.
+    ["first", (v: ListValue) => v.items[0] ?? NONE],
+    ["last", (v: ListValue) => v.items.at(-1) ?? NONE],
   ]),
   string: new Map<string, (v: { value: string }) => Value>([
     ["length", (v: { value: string }) => int(BigInt(stringLength(v.value)))],
@@ -435,6 +441,11 @@ export function readProperty(expr: ast.MemberExpr, target: Value): Value {
   );
 }
 
+/** `items.first` or `items.last`. It's an item only if `items` is a list: a record can have a field called first. */
+export function isFirstOrLast(expr: ast.MemberExpr): boolean {
+  return expr.name === "first" || expr.name === "last";
+}
+
 /** The field `name` of a type, or a friendly error naming the fields it does have. */
 export function fieldOf(type: TypeValue, name: string, span: Span): ast.Param {
   const field = type.fields.find((f) => f.name === name);
@@ -469,6 +480,9 @@ export function requireRecordToChange(value: Value, target: ast.MemberExpr): Rec
     "E211",
     `Only the fields of a record can be changed with =, but this is ${describeType(value)}.`,
     target.span,
+    value.kind === "list" && isFirstOrLast(target)
+      ? `Change an item by its position: items[${target.name === "first" ? "1" : "-1"}] = …`
+      : undefined,
   );
 }
 

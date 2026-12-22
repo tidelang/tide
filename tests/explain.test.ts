@@ -68,6 +68,8 @@ describe("values", () => {
     ["a and b", "whether a is true and b is true"],
     ["x.length", "the length of x"],
     ["x.is_empty", "whether x is empty"],
+    ["x.first", "the first of x"],
+    ["x.last", "the last of x"],
     ["item.name", "item's name"],
     ["ages.keys", "the keys of ages"],
     ["f(1).name", "the name of (the result of calling f with 1)"],

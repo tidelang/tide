@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="520" viewBox="0 0 1400 520" font-family="Outfit, Inter, Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-label="Source text flows through the lexer, parser, checker and interpreter to output; the CLI and Tidepool both use the same core">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A9A9E"/></marker></defs>
+<rect width="1400" height="520" fill="#FFFFFF"/>
+<text x="42" y="58" font-size="28" fill="#24313A" font-weight="600" text-anchor="start">One TypeScript core runs Tide in the terminal and the browser</text>
+<rect x="42" y="90" width="1316" height="200" rx="12" fill="#F3F5F1" stroke="#C5C8BE" stroke-width="2"/>
+<text x="70" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">Tide core · one TypeScript package, no other packages needed</text>
+<rect x="70.0" y="160" width="184" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="162.0" y="205" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Source text</text>
+<text x="162.0" y="235" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">a .tide file</text>
+<line x1="256.0" y1="210" x2="282.0" y2="210" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="285.4" y="160" width="184" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="377.4" y="205" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Lexer</text>
+<text x="377.4" y="235" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">makes tokens</text>
+<line x1="471.4" y1="210" x2="497.4" y2="210" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="500.8" y="160" width="184" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="592.8" y="205" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Parser</text>
+<text x="592.8" y="235" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">builds a tree</text>
+<line x1="686.8" y1="210" x2="712.8" y2="210" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="716.2" y="160" width="184" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="808.2" y="205" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Checker</text>
+<text x="808.2" y="235" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">finds mistakes</text>
+<line x1="902.2" y1="210" x2="928.2" y2="210" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="931.6" y="160" width="184" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="1023.6" y="205" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Interpreter</text>
+<text x="1023.6" y="235" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">runs the tree</text>
+<line x1="1117.6" y1="210" x2="1143.6" y2="210" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="1147.0" y="160" width="184" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="1239.0" y="205" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Output</text>
+<text x="1239.0" y="235" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">printed result</text>
+<line x1="400" y1="380" x2="400" y2="294" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<line x1="1000" y1="380" x2="1000" y2="294" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<text x="700" y="342" font-size="19" fill="#636D76" font-weight="400" text-anchor="middle">both use the same core</text>
+<rect x="210" y="382" width="380" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="400" y="426" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">CLI · Node.js</text>
+<text x="400" y="456" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">tide run · test · check · fmt · explain</text>
+<rect x="810" y="382" width="380" height="100" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="1000" y="426" font-size="22" fill="#24313A" font-weight="600" text-anchor="middle">Tidepool · browser</text>
+<text x="1000" y="456" font-size="18" fill="#636D76" font-weight="400" text-anchor="middle">the playground on the docs site</text>
+</svg>

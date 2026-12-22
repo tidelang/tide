@@ -16,8 +16,22 @@ A `List` holds values in order: `[1, 2, 3]`. Items can be any values, including 
 | `items[-1]` | the last item |
 | `items[-2]` | the one before the last |
 | `items[0]` | an error, with a hint that lists start at 1 |
+| `items.first`, `items.last` | the first or last item, or `none` if the list is empty |
 
-Asking for a position past the end is an error too.
+Asking for a position past the end is an error too. `.first` and `.last` are for lists that may be empty: `scores.last ?? 0` gives a fallback.
+
+```tide
+let scores = [70, 85, 92]
+print(scores.first)
+print(scores.last)
+print([].last ?? 0)
+```
+
+```text title="Output"
+70
+92
+0
+```
 
 ## Facts and changes
 

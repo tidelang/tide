@@ -49,7 +49,15 @@
 // codes are for what only the checker can find.
 
 import type * as ast from "./ast.js";
-import { BUILTINS, RESPONSE, eachWho, requireAnswer, type Builtin, type BuiltinSite } from "./builtins.js";
+import {
+  BUILTINS,
+  RESPONSE,
+  eachWho,
+  requireAnswer,
+  withResponse,
+  type Builtin,
+  type BuiltinSite,
+} from "./builtins.js";
 import type { BindingKind } from "./environment.js";
 import { TideError, type Span } from "./errors.js";
 import { applyBinary } from "./operators.js";
@@ -64,6 +72,7 @@ import {
   NO_CASE_HINT,
   givenBy,
   heldBy,
+  isFirstOrLast,
   mapKey,
   matchArgs,
   methodArg,
@@ -448,14 +457,14 @@ class Checker {
     return could.reduce(merge, []);
   }
 
-  /** The types made with `type` that can be seen from `scope`. */
+  /** The record types that can be seen from `scope`. */
   private madeTypes(scope: Scope): MadeTypes {
     const typeNamed = (name: string) =>
       scope
         .find(name)
         .all.flatMap((known) => known.could())
         .find((value) => value.kind === "type");
-    return { find: typeNamed, names: () => scope.allNames().filter(typeNamed) };
+    return withResponse({ find: typeNamed, names: () => scope.allNames().filter(typeNamed) });
   }
 
   /** Checks a value against an annotation and gives what it could still be, or throws. */
@@ -835,7 +844,8 @@ class Checker {
         const field = record.type.fields.find((f) => f.name === expr.name);
         place = { type: field?.type ?? null, scope: this.homeOf(record.type) };
       }
-    } else if (expr.kind === "Index") {
+    }
+    if (!place && isItem(expr)) {
       const outer = this.holds(expr.target, scope);
       place = outer && { type: outer.type.of.at(-1)!, scope: outer.scope };
     }
@@ -862,8 +872,9 @@ class Checker {
     });
     if (container.kind === "Name") {
       for (const { loose } of scope.find(container.name).all) if (loose) this.learned.add(loose, changed);
-    } else if (container.kind === "Index") {
-      this.changeInside(container.target, changed, this.seen.get(container.index)!, scope);
+    } else if (isItem(container)) {
+      const at = container.kind === "Index" ? this.seen.get(container.index)! : [SOME.int];
+      this.changeInside(container.target, changed, at, scope);
     }
   }
 
@@ -1223,6 +1234,11 @@ class Checker {
     }
     if (target.kind === "task" && expr.name === "result") return insideOf(target).items;
     const value = readProperty(expr, target);
+    if (target.kind === "list" && isFirstOrLast(expr)) {
+      // Written out in the code, so it's known. Otherwise any item, or none
+      // for an empty list: too rarely forgotten by accident to warn about.
+      return target.items.length > 0 ? [value] : merge(insideOf(target).items, [UNLIKELY_NONE]);
+    }
     if (target.kind === "map" && value.kind === "list") {
       const { keys, items } = insideOf(target);
       return [holding("list", expr.name === "keys" ? keys : items)];
@@ -1533,6 +1549,11 @@ function writtenKey(could: Possible): string | null {
 function isOwnArrow(call: ast.CallExpr, fn: Callable): boolean {
   const written = [...call.args, ...call.named.map((arg) => arg.value)];
   return fn.kind === "function" && written.some((arg) => arg.kind === "Arrow" && arg.body === fn.body);
+}
+
+/** Whether an expression reads one item of a list or map: `grid[1]`, `ages["Sam"]` or `grid.first`. */
+function isItem(expr: ast.Expr): expr is ast.IndexExpr | ast.MemberExpr {
+  return expr.kind === "Index" || (expr.kind === "Member" && isFirstOrLast(expr));
 }
 
 /** Every type named in an annotation: List and Item in `List[Item]`. */

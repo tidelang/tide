@@ -376,6 +376,51 @@ describe("what lists and maps hold", () => {
   });
 });
 
+describe("the first and last items of a list", () => {
+  it("knows what they are, as it does for a position", () => {
+    expect(mistake('let xs = ["a", "b"]\nxs.first + 1')).toBe("Can't add a String and an Int.");
+    expect(mistake('let xs = [1, "b"]\nxs.last + 1')).toBe("Can't add a String and an Int.");
+    expect(mistake("f(xs: List[String]) = xs.first + 1")).toBe("Can't add a String and an Int.");
+    expect(mistake("[].first + 1")).toBe("Can't add none and an Int.");
+    expect(mistake("var n = 1\nn.first")).toBe("An Int has no properties.");
+  });
+
+  it("stays quiet about a list that might be empty or change", () => {
+    quiet('let xs = [1, "b"]\nxs.first + 1');
+    quiet('var xs = [1]\nxs.add("a")\nxs.last + "b"');
+    quiet("var xs = []\nxs.add(1)\nxs.first + 1");
+    quiet("f(xs) = xs.first + 1\nf([1])");
+    quiet("f(xs: List[Int]) = xs.last * 2\nprint((f([1]) ?? 0) + 1)");
+  });
+
+  it("follows changes made through them", () => {
+    quiet('var g = [[1]]\ng.first.add("a")\ng[1][2] + "b"');
+    quiet('var g = [[1]]\ng.last[1] = "a"\ng[1][1] + "b"');
+    quiet('type T { first }\nvar t = T([1])\nt.first.add("a")\nt.first.length + 1');
+    expect(mistake('var g: List[List[Int]] = []\ng.first.add("a")')).toContain("Each item in this List[Int]");
+    expect(mistake('type T { first: List[Int] }\nvar t = T([])\nt.first.add("a")')).toContain("in this List[Int]");
+  });
+});
+
+describe("Response as a type", () => {
+  const page = 'let page = fetch("https://a.test")\n';
+  it("is what fetch gives", () => {
+    quiet(`${page}let same: Response = page\nlet all: List[Response] = [page]\nlet maybe: Response? = none`);
+    quiet("ok(p: Response): Bool = p.ok");
+    expect(mistake("let p: Response = 5")).toContain("'p' should be a Response, but this is an Int (5).");
+    expect(mistake("f(p: Response) = p.txt")).toBe("Response has no field 'txt'.");
+    expect(mistake("f(p: Response) = p.status + p.text")).toBe("Can't add an Int and a String.");
+    expect(mistake("type Item { name }\nf(p: Response): Item = p")).toContain(
+      "should give an Item, but this is a Response",
+    );
+  });
+
+  it("can be replaced by a type of the program's own", () => {
+    quiet('type Response { answer }\nlet r: Response = Response("yes")\nr.answer');
+    expect(mistake("type Response { answer }\nf(r: Response) = r.status")).toBe("Response has no field 'status'.");
+  });
+});
+
 describe("what functions give back", () => {
   it("works it out from the code", () => {
     expect(mistake('shout(s) = upper(s) + "!"\nshout("a") + 1')).toBe("Can't add a String and an Int.");

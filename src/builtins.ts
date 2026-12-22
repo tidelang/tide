@@ -43,6 +43,7 @@ import {
   type StringValue,
   type TypeValue,
   type Value,
+  type MadeTypes,
 } from "./values.js";
 
 /** Where a call to a built-in is, for its errors. */
@@ -187,6 +188,18 @@ export const RESPONSE: TypeValue = {
   methods: new Map(),
   closure: NOWHERE,
 };
+
+/**
+ * The record types an annotation can use from `made` (the program's own
+ * types), plus Response. The program's own names come first, as with
+ * built-in functions: `type Response { … }` replaces it.
+ */
+export function withResponse(made: MadeTypes): MadeTypes {
+  return {
+    find: (name) => made.find(name) ?? (name === RESPONSE.name ? RESPONSE : undefined),
+    names: () => [...made.names(), RESPONSE.name],
+  };
+}
 
 /** How to handle running out of input, shown when nothing does. */
 const INPUT_END_HINT = 'To handle it, add else: input("> ") else err { … }';

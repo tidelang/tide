@@ -17,6 +17,8 @@ npm run site:preview         # serve site/dist/ to check a build
 
 Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`. `site:preview` serves the last build and doesn't watch for changes: run `site:build` again to see edits (or use `site:dev`). Every build is a full one (`astro build --force`): Astro's content cache otherwise keeps unchanged pages pointing at an old, deleted stylesheet for code blocks after the highlighting settings change. The site is small, so a full build takes about a second. Installing stays a separate step on purpose: `.claude/settings.json` lets agents run `npm run …` freely but asks before installing packages, and a `site:install` script would get around that.
 
+`overrides` in `site/package.json` replaces two packages that have known security problems with newer versions. `docs/overrides.md` explains why, and when they can go.
+
 ## Files
 
 | Path | What it holds |

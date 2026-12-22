@@ -73,6 +73,17 @@ describe("docs stay in sync with the code", () => {
     expect(stale, "keys in docs/decisions.md with no SPEC-GAP comment left in the code").toEqual([]);
   });
 
+  it("every npm override is explained in docs/overrides.md, and nothing stale is", async () => {
+    const rows = [...(await readDocGroup("overrides")).matchAll(/^\| `([^`]+)` \| (\S+) \| `([^`]+)` \|/gm)];
+    const explained = rows.map(([, name, version, file]) => `${file}: ${name} ${version}`);
+    const used: string[] = [];
+    for (const file of ["package.json", "site/package.json"]) {
+      const overrides: Record<string, string> = JSON.parse(await read(file)).overrides ?? {};
+      for (const [name, version] of Object.entries(overrides)) used.push(`${file}: ${name} ${version}`);
+    }
+    expect(explained.sort()).toEqual(used.sort());
+  });
+
   it("every source file appears in the file map in docs/architecture.md", async () => {
     const architecture = await readDocGroup("architecture");
     const missing = (await sourceFiles()).filter((file) => !architecture.includes(`\`${file}\``));

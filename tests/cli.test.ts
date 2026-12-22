@@ -64,6 +64,14 @@ describe("tide fmt", () => {
     expect(written.size).toBe(0);
   });
 
+  it("drops the invisible mark some Windows editors put at the start of a file", async () => {
+    const files = { "a.tide": "\uFEFFprint( 1 )", "tidy.tide": "\uFEFFprint(1)\n" };
+    const { io, err, written } = fakeIO({ files });
+    expect(await main(["fmt", "a.tide", "tidy.tide"], io)).toBe(0);
+    expect(written).toEqual(new Map([["a.tide", "print(1)\n"]]));
+    expect(err).toEqual([]);
+  });
+
   it("shows a mistake, leaves that file alone and still tidies the others", async () => {
     const { io, err, written } = fakeIO({ files: { "bad.tide": "let = 5", "good.tide": "print( 1 )" } });
     expect(await main(["fmt", "bad.tide", "good.tide"], io)).toBe(1);
@@ -209,6 +217,20 @@ describe("tide command (in-process)", () => {
     expect(text).toContain("Found while checking or running it:\n  E201  Unknown name");
     expect(text.indexOf("E124")).toBeLessThan(text.indexOf("Found while checking or running it"));
   });
+
+  it.each(["run", "test", "check", "explain"])(
+    "%s reads a file that starts with an invisible mark",
+    async (command) => {
+      // Only the first one is dropped: a mark anywhere else is a mistake.
+      const files = { "a.tide": '\uFEFFprint("hi")\ntest "t" { assert true }', "b.tide": "print(\uFEFF1)" };
+      const good = fakeIO({ files });
+      expect(await main([command, "a.tide"], good.io)).toBe(0);
+      expect(good.err).toEqual([]);
+      const bad = fakeIO({ files });
+      expect(await main([command, "b.tide"], bad.io)).toBe(1);
+      expect(bad.err.join("\n")).toContain("Error E106 on line 1, column 7");
+    },
+  );
 
   it("checks files without running them, and shows every mistake", async () => {
     const files = {

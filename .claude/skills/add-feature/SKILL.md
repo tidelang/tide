@@ -43,7 +43,7 @@ The formatter reads the lexer's tokens, so most new syntax works by itself. For 
 - A keyword that is a value, like `none`, goes in `endsValue`.
 - A new bracket goes in `OPENERS` and `CLOSERS`. A new kind of comment or string needs its own look.
 
-Then write the syntax badly spaced, and over several lines, in a scratch file, and run `npm run dev -- fmt <file>`. Add a messy → tidy case to `tests/format.test.ts` for each new piece of syntax, even if the formatter needed no change. If the style itself gains a rule, add it to `site/src/content/docs/reference/formatting.md` and the `fmt-style` row in `docs/decisions.md`.
+Then write the syntax badly spaced, and over several lines, in a scratch file, and run `npm run dev -- fmt <file>`. Add a messy → tidy case to `tests/format.test.ts` for each new piece of syntax, even if the formatter needed no change. If the style itself gains a rule, add it to `site/src/content/docs/reference/formatting.md` and to "Formatting" in the spec.
 
 ## 3. Prove it
 

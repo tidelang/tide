@@ -17,7 +17,18 @@ Type annotations are optional. When you write one, Tide checks it [before the pr
 | What a function gives back | `add(a: Int, b: Int): Int = a + b` |
 | Fields of a [record](../records/) | `type Item { name: String, price: Decimal }` |
 
-The types are `Int`, `Decimal`, `String`, `Bool`, `List`, `Map` and `Function`, plus any you make with `type` (see [Records and types](../records/)). A `Decimal` also accepts an `Int`, since the two mix in arithmetic.
+The types are `Int`, `Decimal`, `String`, `Bool`, `List`, `Map`, `Function`, `Error` (from `else err`), `Task` (from `start`) and `Response` (from `fetch`), plus any you make with `type` (see [Records and types](../records/)). A `Decimal` also accepts an `Int`, since the two mix in arithmetic.
+
+```tide
+average(total: Decimal, count: Int) = total / count
+print(average(10, 4))
+print(average(7.50, 3))
+```
+
+```text title="Output"
+2.5
+2.50
+```
 
 ## Values that may be missing
 
@@ -33,17 +44,6 @@ print(nickname ?? "no nickname")
 ```text title="Output"
 no nickname
 Sammy
-```
-
-```tide
-average(total: Decimal, count: Int) = total / count
-print(average(10, 4))
-print(average(7.50, 3))
-```
-
-```text title="Output"
-2.5
-2.50
 ```
 
 ## What a list or map holds

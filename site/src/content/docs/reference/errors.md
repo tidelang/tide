@@ -50,7 +50,7 @@ A function that calls itself many times gets one line with a count, and a list o
 
 ## Error codes
 
-Every error has a short, permanent code, like `E201`. `tide explain E201` tells its whole story: what went wrong, why Tide works this way, and an example with its fix. Each code also has a page: see [all the error codes](../../errors/). Codes starting with `E1` are found while reading the code, before anything runs; those starting with `E2` are found while it runs.
+Every error has a short, permanent code, like `E201`. `tide explain E201` tells its whole story: what went wrong, why Tide works this way, and an example with its fix. Each code also has a page: see [all the error codes](../../errors/). Codes starting with `E1` are about how the code is written. Those starting with `E2` are about what it does, found while it runs or [before](../checking/) when Tide can tell. `E3` codes are warnings that only `tide check` gives.
 
 ## What stops a program
 

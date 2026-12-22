@@ -14,6 +14,7 @@
 // the call structure with no tables needed.
 
 import type * as ast from "./ast.js";
+import { RESPONSE } from "./builtins.js";
 import { TideError, didYouMean, type Span } from "./errors.js";
 import type { ErrorCode } from "./explanations.js";
 import { MAX_NESTING, tokenize, type Token } from "./lexer.js";
@@ -530,7 +531,12 @@ class Parser {
       throw this.error("E116", token, `Unknown type '${token.text}'.`, `Tide calls it ${other}.`);
     }
     if (!/^[A-Z]/.test(token.text)) {
-      throw this.error("E116", token, `Unknown type '${token.text}'.`, didYouMean(token.text, TYPE_NAMES) ?? known);
+      throw this.error(
+        "E116",
+        token,
+        `Unknown type '${token.text}'.`,
+        didYouMean(token.text, [...TYPE_NAMES, RESPONSE.name]) ?? known,
+      );
     }
     const name = token.text;
     let end = spanOf(token);

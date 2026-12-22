@@ -140,6 +140,28 @@ describe("interpreter", () => {
     expect(await output("print([1].ad)")).toContain("Did you mean 'add'?");
   });
 
+  it("gives the first and last items of a list, or none when it's empty", async () => {
+    expect(await output("let xs = [1, 2, 3]\nprint(xs.first)\nprint(xs.last)")).toBe("1\n3\n");
+    expect(await output("print([7].first == [7].last)")).toBe("true\n");
+    expect(await output("print([].first)\nprint([].last ?? 0)")).toBe("none\n0\n");
+    expect(await output('print("abc".first)')).toContain("Unknown property 'first' on a String.");
+    expect(await output("print([1].first())")).toContain("'first' is a property, not a method.");
+    // A record's own field called first is still its field.
+    expect(await output('type Name { first, last }\nprint(Name("Ana", "Lee").last)')).toBe("Lee\n");
+  });
+
+  it("changes what's inside the first or last item in place, but only in a var", async () => {
+    const change = "g.first.add(9)\ng.last[1] = 7\nprint(g)";
+    expect(await output(`var g = [[1], [2]]\n${change}`)).toBe("[[1, 9], [7]]\n");
+    expect(await output(`let g = [[1], [2]]\n${change}`)).toContain("'g' was made with let");
+    expect(await output("var g = [[1]]\nvar row = g.first\nrow.add(2)\nprint(g)")).toBe("[[1]]\n");
+    expect(await output("type T { n }\nvar ts = [T(1)]\nts.last.n = 5\nprint(ts)")).toBe("[T(n: 5)]\n");
+    expect(await output("var g = [1]\ng.first = 2")).toContain("Hint: Change an item by its position: items[1] = …");
+    expect(await output("var g = [1]\ng.last = 2")).toContain("Hint: Change an item by its position: items[-1] = …");
+    expect(await output("var g = [1]\ng.size = 2")).not.toContain("by its position");
+    expect(await output("var g = 1\ng.first = 2")).not.toContain("by its position");
+  });
+
   it("checks calls and methods", async () => {
     const notFunction = await output("let x = 1\nx(2)");
     expect(notFunction).toContain("'x' is an Int, not a function.");

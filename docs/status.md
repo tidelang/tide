@@ -18,7 +18,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `and` / `or` / `not` (short-circuit, Bool only) | ✅ | `tests/interpreter.test.ts` |
 | String interpolation, escapes, `"""` multi-line | ✅ | `tests/lexer.test.ts` |
 | List literals, 1-based indexing, negative indexes, `items[i] = x` | ✅ | `examples/lists.tide` |
-| `.length` (graphemes for strings), `.is_empty`, `.add(x)` | ✅ | `examples/lists.tide` |
+| `.length` (graphemes for strings), `.is_empty`, `.first` / `.last` (`none` for an empty list), `.add(x)` | ✅ | `examples/lists.tide` |
 | `let` (frozen) / `var`, reassignment | ✅ | `examples/errors/let_frozen*.tide` |
 | `if` / `else` / `else if` as expressions; block value = last line | ✅ | `examples/loops.tide` |
 | `while`, `repeat N`, `for x in`, `for x, n in`, `1 to 10`, `1 until 10` | ✅ | `examples/loops.tide` |
@@ -48,7 +48,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Item types `List[Int]` and `Map[String, Int]`; return types `f(x): Int = …` | ✅ | `examples/typed_lists.tide`, `examples/errors/list_wrong_item.tide`, `examples/errors/wrong_result.tide` |
 | `test "name" { … }` blocks and `assert`, with messages showing what each side gave | ✅ | `examples/tests/cart.tide` |
 | Tasks: `start f(x)`, `task.result`, `together for`; tasks take turns (`src/tasks.ts`); a program waits for its tasks | ✅ | `examples/tasks.tide` |
-| `wait(seconds)` and `fetch(url)` (a `Response` with `status`, `ok`, `text`) | ✅ | `examples/fetch.tide` |
+| `wait(seconds)` and `fetch(url)` (a `Response` with `status`, `ok`, `text`; also a type for annotations) | ✅ | `examples/fetch.tide` |
 | `random(1 to 6)` and `pick(items)` | ✅ | `examples/random.tide`, `examples/guess.tide` |
 | `json(text)`: JSON into maps and lists, with exact numbers (`src/json.ts`) | ✅ | `examples/json.tide`, `tests/json.test.ts` |
 | Errors list the function calls that led to them | ✅ | `examples/errors/call_chain.tide` |
@@ -82,7 +82,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Tidepool: editable Tour examples | ❌ |
 | Tidepool's Test button runs a program's `test` blocks and shows the report | ✅ `tests/browser-host.test.ts` |
 | Tidepool links an error's code to its docs page | ✅ |
-| Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.3 |
+| Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.4 |
 
 ## Known limitations
 
@@ -96,16 +96,16 @@ Where the implementation stands against the spec. Update this with every change 
 
 In order; the first item is next.
 
-1. **Git tags and GitHub Releases** (next): tag each version (`v0.1.0`) and publish a GitHub Release whose notes come from that version's `CHANGELOG.md` section. If the tool chosen reads commit prefixes (`docs/commits.md`), add a CI check on pull-request titles then.
+1. **GitHub Releases** (next): each version is already tagged by hand (`v0.2.0`); publish a GitHub Release for the tag, with notes from that version's `CHANGELOG.md` section. If the tool chosen reads commit prefixes (`docs/commits.md`), add a CI check on pull-request titles then.
 2. **Automated npm publish**: a workflow that runs on a version tag, runs `npm run check` and the build, and publishes `@tidelang/tide` with npm trusted publishing (no stored token) and provenance.
 3. **Standalone downloads** (the spec's install stage 2): `bun build --compile` binaries for macOS, Windows and Linux attached to each GitHub Release.
 
 ## Suggested next steps (language)
 
-1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors, `tide fmt`, `tide explain` for code and the type checker. The docs site already describes them (`docs/releasing.md`).
-2. **The rest of the list helpers** above, then files and writing JSON.
-3. **A better Tidepool:** Tour examples you can edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
-4. **Publish the VS Code extension** and add it to the docs site so people can find it. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
-5. **v0.3 · Types and tools:** challenges in Tidepool, which finish this version. The type checker is done.
-6. **Pulling values out in a `match` case**, like `Circle(r) => r * r` (the spec's Roadmap, "Later").
-7. **Tide for AI agents:** a skill, `llms.txt`, `tide check --json` and a scorecard. The plan is in `docs/agents.md`.
+1. **Release what's under Unreleased** in `CHANGELOG.md`: random numbers, `json`, calls in errors, `tide fmt`, `tide explain` for code and the type checker. The docs site describes them as soon as they're pushed, so publish to npm soon after (`docs/releasing.md`).
+2. **v0.4 · Everyday scripts** (the spec's Roadmap), in this order:
+   1. The rest of the list helpers above, then files, CSV, writing JSON and dates.
+   2. Tour examples to edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
+   3. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
+   4. Challenges in Tidepool.
+3. **Later:** pulling values out in a `match` case, `use` imports, and Tide for AI agents (`docs/agents.md`).

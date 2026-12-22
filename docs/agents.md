@@ -1,12 +1,12 @@
 # Tide for AI agents (planned)
 
-The idea: package Tide so an AI agent can load it as a skill and write correct Tide straight away. Nothing here is built yet. It comes after the type checker, which it depends on.
+The idea: package Tide so an AI agent can load it as a skill and write correct Tide straight away. Nothing here is built yet. It needed the type checker first, which is now done.
 
 ## Why Tide suits it
 
 - The language is small: the site's whole reference is about 42 KB, which an agent can read in one go.
 - The site's Tide examples are tested, so an agent doesn't learn from broken code.
-- An agent can check its own work: errors have hints and permanent codes (`tide explain E201`), and there's `tide test` and `tide fmt`.
+- An agent can check its own work: errors have hints and permanent codes (`tide explain E201`), and there's `tide check`, `tide test` and `tide fmt`.
 
 ## What makes it hard
 

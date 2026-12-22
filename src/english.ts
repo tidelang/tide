@@ -288,7 +288,8 @@ export class English {
   private member(e: ast.MemberExpr): string {
     if (e.name === "is_empty") return this.whether(e);
     // "Sam's age", but "the keys of ages", since "ages's keys" is hard to read.
-    if (e.target.kind === "Name" && e.name !== "length" && !e.target.name.endsWith("s"))
+    // "the first of cart" fits a list, and a record with a field called first.
+    if (e.target.kind === "Name" && !["length", "first", "last"].includes(e.name) && !e.target.name.endsWith("s"))
       return `${possessive(this.noun(e.target))} ${e.name}`;
     return `the ${e.name} of ${this.part(e.target)}`;
   }

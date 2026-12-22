@@ -22,7 +22,7 @@
 // the loops below are the natural place to count steps.
 
 import type * as ast from "./ast.js";
-import { BUILTINS, type Builtin, type BuiltinCall } from "./builtins.js";
+import { BUILTINS, withResponse, type Builtin, type BuiltinCall } from "./builtins.js";
 import { MOST_PLACES } from "./decimal/decimal.js";
 import { Environment, type Binding, type BindingKind } from "./environment.js";
 import { TideError, TideFailure, type Span } from "./errors.js";
@@ -801,8 +801,8 @@ export class Interpreter {
   /**
    * Tries each case in order; the first that fits runs, and its value is
    * the match's value. No case fitting is an error, not a silent `none`:
-   * a forgotten case is a bug worth hearing about (v0.3's type checker
-   * will warn about it before the program even runs).
+   * a forgotten case is a bug worth hearing about (`tide check` warns
+   * about it before the program even runs).
    */
   private async evaluateMatch(expr: ast.MatchExpr, env: Environment): Promise<Value> {
     const value = await this.evaluate(expr.value, env);
@@ -1182,10 +1182,10 @@ function isWrittenValue(expr: ast.Expr): boolean {
   return ["Int", "Decimal", "Bool", "None"].includes(expr.kind);
 }
 
-/** The types made with `type` that can be seen from `env`. */
+/** The record types that can be seen from `env`. */
 function typesFrom(env: Environment): MadeTypes {
-  return {
+  return withResponse({
     find: (name) => env.lookup(name)?.value,
     names: () => env.allNames().filter((n) => env.lookup(n)?.value.kind === "type"),
-  };
+  });
 }

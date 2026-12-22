@@ -3,11 +3,13 @@ let page = fetch("https://tidelang.github.io/tide/data/hello.txt")
 print(page.status)
 print(trim(page.text))
 
+# Its type is Response, so a function can ask for one.
+describe(p: Response): String = if p.ok { "All good" } else { "Not found: {p.status}" }
+print(describe(page))
+
 # A page that isn't there still answers, with a status like 404.
 let missing = fetch("https://tidelang.github.io/tide/data/nothing.txt")
-if not missing.ok {
-  print("Not found: {missing.status}")
-}
+print(describe(missing))
 
 # Start two requests at once, then use them when they're ready.
 let weather = start fetch("https://tidelang.github.io/tide/data/weather.txt")

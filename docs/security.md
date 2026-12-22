@@ -4,7 +4,7 @@ How this repository and the `@tidelang/tide` package are protected, and what the
 
 ## What a Tide program can do
 
-Nothing outside `print` and `input`: the core in `src/` has no file, network or process access (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
+Print, ask for input, wait, and get web pages with `fetch` (GET requests to `http://` and `https://` addresses only). Nothing else: the core in `src/` has no file or process access, and reaches the web only through its `Host` (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). `fetch` can reach anything the computer can, local addresses included, and an address can carry what someone typed, so a stranger's program is worth reading first. Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
 
 ## Dependencies (supply chain)
 
@@ -17,6 +17,8 @@ Nothing outside `print` and `input`: the core in `src/` has no file, network or 
 | No runtime dependencies, no install scripts in the package, a `files` allowlist | `package.json`, checked by the tests | Running code on users' machines at install; publishing stray files like `.env` |
 | The docs site is a separate `private` package with its own lockfile and `.npmrc`, under the same rules (registry-only lockfile, install scripts off, Dependabot cooldown, `npm audit signatures`) | `site/`, checked by the tests | Site dependencies reaching the npm package; publishing the site by accident |
 | Tidepool runs a visitor's program (maybe from someone else's share link) in a Web Worker, and shows its output as text only, never as HTML | `site/src/components/Tidepool.astro` | A shared program freezing the page, or its output running as script on the site |
+
+When a package deep in the site's tree has a security problem and no normal update fixes it, `overrides` picks a safe version. Each one is explained in `docs/overrides.md`.
 
 Adding a dependency is a deliberate act: check who publishes it, how widely it's used and whether it has install scripts. A new runtime dependency also needs `tests/security.test.ts` updated.
 

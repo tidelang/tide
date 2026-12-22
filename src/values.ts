@@ -67,7 +67,7 @@ export interface Holds {
   made: MadeTypes;
 }
 
-/** How a type annotation finds a type made with `type`, by name. */
+/** How a type annotation finds a record's type by name: one made with `type`, or the built-in Response. */
 export interface MadeTypes {
   find(name: string): Value | undefined;
   /** Every type that can be seen from there, for suggestions. */

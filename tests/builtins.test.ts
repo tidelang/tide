@@ -267,6 +267,19 @@ describe("wait and fetch", () => {
     expect(host.fetched).toEqual(["https://example.com/"]);
   });
 
+  it("lets a type say Response, unless the program makes its own", async () => {
+    const pages = { "https://example.com/": { status: 200, text: "Hi" } };
+    const host = new MemoryHost([], pages);
+    const source = 'say(p: Response): Response? = p\nprint((say(fetch("https://example.com/")) ?? 0) == none)';
+    expect((await run(source, { host })).ok).toBe(true);
+    expect(host.output).toEqual(["false"]);
+    // On a line that may not run, so it's the running program that says no.
+    expect(await output('f(x) {\n  let p: Response = x\n}\nf(json("5"))')).toContain("'p' should be a Response");
+    expect(await output('type Response { a }\nlet r: Response = Response("own")\nprint(r.a)')).toBe("own\n");
+    expect(await output("let r: Respons = 1")).toContain("Did you mean 'Response'?");
+    expect(await output("let r: response = 1")).toContain("Did you mean 'Response'?");
+  });
+
   it("treats any answer as a page, with ok only for 200 to 299", async () => {
     const pages = {
       "http://a.test/199": { status: 199, text: "" },

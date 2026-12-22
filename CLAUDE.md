@@ -93,6 +93,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/commits.md`: the commit message format (Conventional Commits).
 - `docs/releasing.md`: publishing a version to npm (the owner does this by hand).
 - `docs/security.md`: the security guardrails and the owner's settings checklist.
+- `docs/overrides.md`: every npm `overrides` entry, why it's there and when to remove it.
 - `docs/agents.md`: the plan for packaging Tide for AI agents (not built yet).
 - `docs/vscode.md`: the VS Code extension in `vscode/`: trying it, installing it locally, what publishing needs.
 - `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
@@ -112,6 +113,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
 | Learn something non-obvious a future session would need (a trap, a convention) | This file, in the relevant section |
+| Add or remove an npm `overrides` entry | `docs/overrides.md` (a row and its reason) |
 | Bump the version | `package.json`, `src/version.ts`, and rename **Unreleased** in `CHANGELOG.md` |
 
 `tests/docs.test.ts` enforces the mechanical parts: every `SPEC-GAP` key is in `docs/decisions.md` (and no stale ones), every source file is in the architecture file map, the version matches everywhere, and `src/` has no Node or browser imports. Keep docs short and factual; describe what *is*, not history (history goes in the changelog).

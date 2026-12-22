@@ -24,6 +24,8 @@ cherry
 
 Negative positions count from the end: `fruits[-1]` is the last item and `fruits[-2]` the one before it. Asking for item `0` is an error with a hint, because it's almost always a habit carried over from a language that counts from 0.
 
+`fruits.first` and `fruits.last` read the two ends by name. On an empty list they give `none`, Tide's word for "no value", instead of an error.
+
 ## Changing a list
 
 A list made with `var` can change. `.add` puts an item on the end, and you can replace an item by its position:
