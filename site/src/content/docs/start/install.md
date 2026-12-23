@@ -12,6 +12,17 @@ tide --version
 
 To try Tide without installing anything, use [Tidepool](../../tidepool/), which runs it in your browser.
 
+## In one project only
+
+`-g` installs Tide for your whole computer. To keep it inside one project instead, leave that out:
+
+```sh
+npm install @tidelang/tide
+npx @tidelang/tide run hello.tide
+```
+
+There's no `tide` command then, so write `npx @tidelang/tide` wherever these docs say `tide`. Use the full name: the package called just `tide` on npm is something else.
+
 ## Your first program
 
 Save this as `hello.tide`:
@@ -106,7 +117,7 @@ chmod +x hello.tide
 | `tide run --allow ~/Music hello.tide` | Lets it use the files in another folder too (see [Running programs safely](../safety/#the-flags)) |
 | `tide run --allow-web hello.tide` | Lets it use the web without limits (see [Running programs safely](../safety/#the-flags)) |
 | `tide hello.tide` | The same as `tide run hello.tide`, used by scripts that start with `#!/usr/bin/env tide` |
-| `tide test cart.tide` | Runs a program, then its `test` blocks (see [Tests](../../reference/tests/)) |
+| `tide test cart.tide` | Runs a program, then its `test` blocks, without changing any files (see [Tests](../../reference/tests/)) |
 | `tide check cart.tide` | Finds mistakes without running the program (see [Checking before running](../../reference/checking/)) |
 | `tide check --json cart.tide` | The same, as JSON for [other programs to read](../../reference/checking/#for-other-programs) |
 | `tide fmt cart.tide` | Tidies a program into Tide's one style (see [Formatting](../../reference/formatting/)) |

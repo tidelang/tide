@@ -33,6 +33,8 @@ tide repl                        # try code line by line
 tide --help
 ```
 
+To install Tide in one project only, use `npm install @tidelang/tide` there, and write `npx @tidelang/tide` where these commands say `tide`.
+
 Programs can only use the folder you run them from, unless you add a flag. [Running programs safely](https://tidelang.github.io/tide/start/safety/) explains the flags, and what to watch for when an AI agent runs commands. [Tide with AI agents](https://tidelang.github.io/tide/start/agents/) is about the guide that teaches an agent to write Tide: run `tide agents` in your project to add it.
 
 A file that starts with `#!/usr/bin/env tide` runs on its own once it's executable (`chmod +x hello.tide`, then `./hello.tide`).

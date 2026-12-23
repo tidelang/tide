@@ -1,0 +1,8 @@
+Error E109 on line 4, column 3 in list_missing_comma.tide
+Expected a comma or ] after this item.
+
+  4 |   "eggs"
+    |   ^^^^^^
+
+Hint: Put a comma after each one, even when they're on lines of their own.
+More: tide explain E109

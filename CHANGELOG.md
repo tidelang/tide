@@ -5,6 +5,9 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 ## Unreleased
 
 - `tide agents` gives the AI agents you use the guide to writing Tide: run it in your project, or `tide agents --global` for all of them. Run it again after updating Tide. It asks before replacing a guide you edited.
+- `tide test` no longer changes files. The program still reads the real ones and sees what it wrote, but that stays in memory, so tests can run as often as you like. **If you used `tide test` to make a file, use `tide run`.**
+- A forgotten comma in a list, a map or a call over several lines gets a hint.
+- The guide and the docs say what to type when Tide is installed inside a project: `npx @tidelang/tide`.
 - The guide answers what an agent had to guess in its first real project: commas in long lists, `else` blocks with several lines, `Date?`, comparing lists, and what `tide test` runs.
 
 ## 0.4.0

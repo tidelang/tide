@@ -11,11 +11,11 @@ Tide looks like Python and JavaScript, but guesses based on them are often wrong
 
 1. Write the program in a `.tide` file.
 2. `tide check --json program.tide` finds mistakes without running it. Fix every finding, warnings too. Each has a `line`, a `message` and usually a `hint`. `tide explain E205` explains a code.
-3. Put `test` blocks beside anything that calculates, and run `tide test program.tide`.
+3. Put `test` blocks beside calculations, and run `tide test program.tide`.
 4. `tide fmt program.tide` tidies it.
-5. `tide run program.tide`. If you weren't asked to run it, show it to the person first. `tide explain program.tide` puts each line in plain English.
+5. `tide run program.tide`. If you weren't asked to run it, show it to the person first. `tide explain program.tide` says it in plain English.
 
-If you can't run commands, ask the person to run `tide check`.
+No `tide` command? Use `npx @tidelang/tide`. If you can't run commands, ask the person to run `tide check`.
 
 If `tide` doesn't know a function in this guide, it's too old. Ask before updating it: `npm install -g @tidelang/tide`, then `tide agents` to update this guide.
 
@@ -159,7 +159,7 @@ B
 
 ## When something can go wrong
 
-Things that can fail in a correct program (text that isn't a number, a missing file or page, `input` that has ended) are handled with `else` where they happen. Its block can have several lines, and the last is the value (`none` is fine). Bugs, like a position that isn't there, stop the program.
+What can fail in a correct program (text that isn't a number, a missing file or page, `input` that has ended) is handled with `else` where it happens. Its block can have several lines, and the last is the value (`none` is fine). Bugs, like a position that isn't there, stop the program.
 
 ```tide
 ask_age(text) {
@@ -183,7 +183,7 @@ Skipped: 'ten' isn't an age.
 
 ## Tests
 
-`tide run` skips `test` blocks. `tide test` runs the whole program (writing its files), then the tests.
+`tide run` skips `test` blocks. `tide test` runs the whole program, then the tests, and saves no files.
 
 <!-- tide: test -->
 ```tide
@@ -232,9 +232,9 @@ The only methods: `.add(item)`, `.insert_at(position, item)` and `.remove_at(pos
 - `min`, `max`, `average`, `find`, `position_of`, `.first` and `.last` can give `none`. Add `?? fallback`.
 - `sort`'s `by` is a function that gives what to sort by. Ties keep their order: for two things, sort by the less important one first.
 - `split` without `by` splits at spaces and new lines. Text over several lines goes in `"""`. `trim` a file's text before splitting its lines.
-- `list_folder` gives sorted names without the path. A folder's ends in `/`.
-- Rounding 5 to 2 places gives `5.00`.
-- `csv` takes text, not a path, and gives a list of maps. Every cell is a `String`: use `int` or `decimal`. `to_json` keeps a Decimal's zeros: `4.50`.
+- `list_folder` gives sorted names, not paths. A folder's ends in `/`.
+- Decimals keep their zeros, in `to_json` too: `round(5, 2)` is `5.00`.
+- `csv` takes text, not a path, and gives a list of maps. Every cell is a `String`: use `int` or `decimal`.
 - Dates are written `"2026-12-23"` and print the same. Times are written `"2026-12-23 14:30"`. Zones are like `"Asia/Tokyo"`. `days_between` is above 0 if the second is later. `add_hours` adds real hours, even when clocks change.
 
 ```tide

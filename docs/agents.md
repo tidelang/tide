@@ -60,7 +60,7 @@ The agents run inside this project, and most reported that `CLAUDE.md`, which ho
 
 The agents also said what they had to guess. They guessed rightly each time, and the guide has been filled in since: testing with `== none`, reading a file line by line, what `by` takes in `sort` and what ties do, `round` keeping its zeros, passing a function's name, dates and zones, input that ends, testing a failure, giving back two values, and failures inside `together`. The owner skipped the run for 0.4.0, to save tokens.
 
-Instead, the owner gave an agent a small project outside this repository, with Tide 0.4.0 from npm and only the guide: a sales report from a CSV file with mistakes in it. Every number was right, and its 8 tests passed. It had one error on the way, a list over several lines without commas, and `tide check` was enough to fix it. The guide now covers that and the other five things it had to guess. No agent has tried it since.
+Instead, the owner gave an agent a small project outside this repository, with Tide 0.4.0 from npm and only the guide: a sales report from a CSV file with mistakes in it. Every number was right, and its 8 tests passed. It had one error on the way, a list over several lines without commas, and `tide check` was enough to fix it. The guide now covers that and the other five things it had to guess, and the error has a hint. Its `tide test` also rewrote the report's real file, which is why `tide test` now leaves files alone. No agent has tried the guide since.
 
 ### Later: other models
 

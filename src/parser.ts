@@ -1047,7 +1047,7 @@ class Parser {
           this.advance();
           this.skipNewlines();
         } else if (!this.checkOp("}")) {
-          throw this.error("E109", this.current(), "Expected a comma or } after this change.");
+          throw this.error("E109", this.current(), "Expected a comma or } after this change.", this.lineHabit());
         }
       }
       return this.advance();
@@ -1146,6 +1146,12 @@ class Parser {
     if (this.checkKeyword("in")) return "To look for something in a list or in text, use contains: contains(items, x)";
     if (this.checkOp("?")) return 'To choose between two values, use if: if ready { "yes" } else { "no" }';
     return undefined;
+  }
+
+  /** A hint for going to the next line instead of writing a comma, as a block of statements would. */
+  private lineHabit(): string | undefined {
+    if (this.current().line === this.tokens[this.pos - 1].line) return undefined;
+    return "Put a comma after each one, even when they're on lines of their own.";
   }
 
   /** The same for operators made of two of Tide's: `n ** 2`, `n += 1`, `n++` and `a === b`. */
@@ -1350,7 +1356,7 @@ class Parser {
         "E109",
         this.current(),
         `Expected a comma or ${close} after this ${what}.`,
-        this.operatorHabit(),
+        this.operatorHabit() ?? this.lineHabit(),
       );
     }
   }

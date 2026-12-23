@@ -185,6 +185,12 @@ describe("parser", () => {
     expect(parseError("x[1 2]").message).toBe("Expected ] after the index.");
     expect(parseError("(1 2)").message).toBe("Expected ) to close the (.");
     expect(parseError("[1 2]").message).toBe("Expected a comma or ] after this item.");
+    expect(parseError("[1 2]").hint).toBeUndefined();
+    // A bracket that never closes has a hint of its own.
+    expect(parseError("[1\n2").hint).toBe("Add a matching ].");
+    for (const code of ["[\n  1\n  2\n]", '["a": 1\n"b": 2]', "f(1\n2)", "p with {\n  x: 1\n  y: 2\n}"]) {
+      expect(parseError(code).hint, code).toBe("Put a comma after each one, even when they're on lines of their own.");
+    }
     expect(parseError("f(1 2)").message).toBe("Expected a comma or ) after this argument.");
     expect(parseError("x.5").message).toBe("Expected a property name after the dot.");
     expect(parseError("let x = *").message).toBe("Expected a value here, but found '*'.");

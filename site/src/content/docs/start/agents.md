@@ -28,7 +28,7 @@ After you update Tide, run this again to update the guide.
 That's all most agents need. The guide is an [Agent Skill](https://agentskills.io/), an open format that many agents read, and they load it by themselves when you mention Tide. It matches the Tide you have, so your agent learns the functions yours really has.
 
 - **For all your projects:** `tide agents --global` puts the guide in your home folder instead. Agents differ more in where they look there, so if yours doesn't find it, run `tide agents` in the project.
-- **If you installed Tide inside a project,** without `-g`, write `npx tide agents`.
+- **If you installed Tide inside a project,** without `-g`, write `npx @tidelang/tide agents`. See [In one project only](../install/#in-one-project-only).
 - **To share it:** commit both files, and everyone on the project has the guide.
 - **To remove it:** delete the two `skills/tide` folders.
 

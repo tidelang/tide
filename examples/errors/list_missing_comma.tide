@@ -1,0 +1,6 @@
+let shopping = [
+  "milk",
+  "bread"
+  "eggs"
+]
+print(shopping)
