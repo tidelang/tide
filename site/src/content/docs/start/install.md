@@ -33,7 +33,13 @@ Hello, Tide!
 
 ## Use it with an AI agent
 
-Tide comes with a guide that teaches AI agents to write it, whichever one you use. It's already on your computer once Tide is installed (version 0.4 or newer). [Tide with AI agents](../agents/) shows how to give it to yours.
+Tide comes with a guide that teaches AI agents to write it, whichever one you use. Run this in your project's folder to add it:
+
+```sh
+tide agents
+```
+
+[Tide with AI agents](../agents/) says what that does, and what to do for an agent that doesn't find it.
 
 ## Look up an error
 
@@ -106,6 +112,8 @@ chmod +x hello.tide
 | `tide fmt cart.tide` | Tidies a program into Tide's one style (see [Formatting](../../reference/formatting/)) |
 | `tide explain cart.tide:4` | Says what line 4 does in plain English; without `:4`, every line (see [Explaining code](../../reference/explain/)) |
 | `tide explain E201` | Explains an error code |
+| `tide agents` | Adds the guide for AI agents to your project (see [Tide with AI agents](../agents/)) |
+| `tide agents --global` | Adds it for all your projects |
 | `tide repl` | Opens a prompt to try code line by line |
 | `tide --version` | Shows the installed version |
 | `tide --help` | Lists the commands |

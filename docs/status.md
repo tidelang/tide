@@ -81,6 +81,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
 | Error codes (`E101`–`E125` while reading, `E201`–`E232` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| `tide agents`, `tide agents --global`: copies the guide for AI agents into a project or the home folder | ✅ `tests/agents.test.ts` |
 | For AI agents (`docs/agents.md`): the guide `skills/tide/SKILL.md`, and `llms.txt` and `llms-full.txt` on the site | ✅ `tests/skill.test.ts` |
 | Scorecard for AI agents (`/scorecard`, `scripts/scorecard.ts`): ten tasks for fresh agents that have only the guide, before each release | ✅ with Claude, `tests/scorecard.test.ts`; ❌ other models |
 | `npm run browser:check`: Tidepool in real Chrome, every example and what the browser provides (`docs/maintenance.md`). By hand, not in CI | ✅ |

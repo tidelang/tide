@@ -28,11 +28,12 @@ tide check cart.tide             # find mistakes without running the program
 tide fmt cart.tide               # tidy a program into the one official style
 tide explain cart.tide:4         # what a line of code does, in plain English
 tide explain E201                # the story behind an error code
+tide agents                      # teach the AI agents in this project to write Tide
 tide repl                        # try code line by line
 tide --help
 ```
 
-Programs can only use the folder you run them from, unless you add a flag. [Running programs safely](https://tidelang.github.io/tide/start/safety/) explains the flags, and what to watch for when an AI agent runs commands. [Tide with AI agents](https://tidelang.github.io/tide/start/agents/) shows how to use the guide that comes with Tide, which teaches an agent to write it.
+Programs can only use the folder you run them from, unless you add a flag. [Running programs safely](https://tidelang.github.io/tide/start/safety/) explains the flags, and what to watch for when an AI agent runs commands. [Tide with AI agents](https://tidelang.github.io/tide/start/agents/) is about the guide that teaches an agent to write Tide: run `tide agents` in your project to add it.
 
 A file that starts with `#!/usr/bin/env tide` runs on its own once it's executable (`chmod +x hello.tide`, then `./hello.tide`).
 

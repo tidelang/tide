@@ -41,6 +41,8 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       if (path.startsWith("locked")) throw new Error(`EACCES: ${path}`);
       written.set(path, text);
     },
+    home: "home",
+    guide: async () => "the guide",
     createHost: (from) => ({
       files: new MemoryFiles(),
       args: (given.push(from), from.args),
@@ -116,6 +118,24 @@ describe("tide fmt", () => {
     expect(await main(["fmt", "a.tide"], io)).toBe(2);
     broken.mockRestore();
     expect(err[0]).toContain("this is a bug in Tide");
+  });
+});
+
+describe("tide agents", () => {
+  // The rest is in tests/agents.test.ts, with real files.
+  it("adds the guide to the project, or with --global to the home folder", async () => {
+    for (const [args, base] of [
+      [["agents"], ""],
+      [["agents", "--global"], "home"],
+    ] as const) {
+      const { io, err, written, closedCount } = fakeIO();
+      expect(await main([...args], io)).toBe(0);
+      expect([...written.keys()]).toEqual(
+        [".agents", ".claude"].map((folder) => join(base, folder, "skills", "tide", "SKILL.md")),
+      );
+      expect(err).toEqual([]);
+      expect(closedCount()).toBe(1);
+    }
   });
 });
 

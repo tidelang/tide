@@ -7,6 +7,7 @@ Tide comes with a guide that teaches an AI agent to write it, and a scorecard th
 | Piece | Where | Kept true by |
 | --- | --- | --- |
 | **The guide**, an agent skill: the steps to follow, safety rules, habits to drop, the language on a page, every built-in | `skills/tide/SKILL.md`, in the npm package, and on the site at `/tide/skill/SKILL.md` | `tests/skill.test.ts` |
+| **`tide agents`**: copies the guide to where agents look for it, in a project or (`--global`) the home folder | `cli/agents.ts` | `tests/agents.test.ts` |
 | **`llms.txt`**, a short index of the docs, and **`llms-full.txt`**, the reference and the safety page as one file (about 83 KB) | the site, made by `site/src/llms.ts` | made from the pages on every build |
 | **`tide check --json`**: mistakes and warnings with a code, line, column, message and hint | the CLI | `tests/cli.test.ts` |
 | **A page for people**: giving an agent the guide, and checking what it writes | `site/src/content/docs/start/agents.md` | |
@@ -16,7 +17,8 @@ Tide comes with a guide that teaches an AI agent to write it, and a scorecard th
 - **One file, under 12 KB.** An agent loads the whole guide each time it writes Tide, so everything in it costs space. Rare details stay in `llms-full.txt`, which the guide links to.
 - **Mistakes come first.** Models have seen a lot of Python and JavaScript and almost no Tide. The table of habits is what the reference doesn't have. The tests run both sides of every row: the left must fail and the right must work.
 - **The guide lives in this repository**, beside the code its tests check it against. It ships with the npm package, so each installed Tide has the guide that matches it, and the site serves the newest.
-- **It works with any agent or model.** It's plain Markdown in the open [Agent Skills](https://agentskills.io/) format, with only the fields every agent knows, and names no product (a test checks). The site's page starts with the shared folder, `.agents/skills`, which Codex, Gemini CLI, Cursor, GitHub Copilot and OpenCode read (checked December 2026). Claude Code reads `.claude/skills`. These can change, so look again at each release.
+- **It works with any agent or model.** It's plain Markdown in the open [Agent Skills](https://agentskills.io/) format, with only the fields every agent knows, and names no product (a test checks). The site's page starts with the shared folder, `.agents/skills`, which Codex, Gemini CLI, Cursor, GitHub Copilot and OpenCode read (checked December 2026). Claude Code reads `.claude/skills`. These can change, so look again at each release, and change `PLACES` in `cli/agents.ts` with the page. Sources agree on the project folders but not on every agent's home folder, so the project is the default.
+- **Copying the guide is a command, not part of installing.** An install script would break our own security rules, many people turn those off, and installing a language shouldn't quietly change what someone's agent reads. `tide agents` ends each copy with a comment holding a fingerprint, so a later run replaces an old copy without asking, and asks about an edited one.
 - **It tells agents to ask before `--allow` or `--allow-web`.** That's a request, not a lock: `docs/security.md` has what Tide enforces.
 - **`llms.txt` sits under `/tide/`**, since that's where the site is. Tools that look only at the top of a domain won't find it until the site has its own, so the guide and the site link to it.
 
@@ -56,7 +58,9 @@ The wrong first draft, in `meetings`, used the keyword `start` as a name (E111).
 
 The agents run inside this project, and most reported that `CLAUDE.md`, which holds some of Tide's rules, was in their view. So these scores are a good sign, not proof that the guide is enough alone.
 
-The agents also said what they had to guess. They guessed rightly each time, and the guide has been filled in since: testing with `== none`, reading a file line by line, what `by` takes in `sort` and what ties do, `round` keeping its zeros, passing a function's name, dates and zones, input that ends, testing a failure, giving back two values, and failures inside `together`. No agent has tried that guide yet: the owner skipped the run for 0.4.0, to save tokens.
+The agents also said what they had to guess. They guessed rightly each time, and the guide has been filled in since: testing with `== none`, reading a file line by line, what `by` takes in `sort` and what ties do, `round` keeping its zeros, passing a function's name, dates and zones, input that ends, testing a failure, giving back two values, and failures inside `together`. The owner skipped the run for 0.4.0, to save tokens.
+
+Instead, the owner gave an agent a small project outside this repository, with Tide 0.4.0 from npm and only the guide: a sales report from a CSV file with mistakes in it. Every number was right, and its 8 tests passed. It had one error on the way, a list over several lines without commas, and `tide check` was enough to fix it. The guide now covers that and the other five things it had to guess. No agent has tried it since.
 
 ### Later: other models
 

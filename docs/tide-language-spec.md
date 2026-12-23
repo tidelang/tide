@@ -556,6 +556,7 @@ tide run hello.tide
 | `tide fmt` | Formats code in the one official style |
 | `tide explain hello.tide:4` | Explains a line in plain English |
 | `tide explain E201` | Explains an error code: why it happens and how to fix it |
+| `tide agents` | Copies the guide for AI agents into the project, where agents look for it. `tide agents --global` copies it into the home folder, for every project. It asks before replacing a guide somebody edited |
 | `tide --version` | Shows the installed version |
 
 **Script files:** a file whose first line is `#!/usr/bin/env tide` runs directly, like a shell script, once it's marked executable.

@@ -10,6 +10,7 @@
 //   tide fmt cart.tide     tidy a program into the one official style
 //   tide explain cart.tide:4  what a line of code does, in English
 //   tide explain E201      the story behind an error code
+//   tide agents            give AI agents the guide to writing Tide
 //   tide repl              try code line by line
 //   tide --version
 //   tide --help
@@ -19,7 +20,9 @@
 // in-process with fake input and check exactly what it prints. cli/tide.ts
 // is the real entry point and just calls `main` with the real terminal.
 
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname } from "node:path";
 import { didYouMean } from "../src/errors.js";
 import { EXPLANATIONS, findExplanation, formatExplanation } from "../src/explanations.js";
 import {
@@ -43,6 +46,7 @@ import {
 import { NodeFiles } from "../hosts/node-files.js";
 import { NodeHost } from "../hosts/node.js";
 import { shown } from "../hosts/terminal.js";
+import { giveGuide, ownGuide } from "./agents.js";
 
 /** A Host the CLI can also read REPL lines from, and close when done. */
 export interface CliHost extends Host {
@@ -56,8 +60,12 @@ export interface CliIO {
   /** Prints a line to standard error (error messages). */
   err(text: string): void;
   readFile(path: string): Promise<string>;
-  /** Replaces what's in a file. */
+  /** Replaces what's in a file, and makes the folders it goes in if they're missing. */
   writeFile(path: string, text: string): Promise<void>;
+  /** The person's home folder. */
+  home: string;
+  /** The guide for AI agents that came with this Tide. */
+  guide(): Promise<string>;
   /** Makes the host that programs and the REPL talk to. */
   createHost(given: Given): CliHost;
 }
@@ -78,7 +86,12 @@ export function nodeIO(): CliIO {
     out: (text) => console.log(shown(text, process.stdout)),
     err: (text) => console.error(shown(text, process.stderr)),
     readFile: (path) => readFile(path, "utf8"),
-    writeFile: (path, text) => writeFile(path, text),
+    writeFile: async (path, text) => {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, text);
+    },
+    home: homedir(),
+    guide: () => ownGuide(),
     createHost: ({ allow, allowWeb, args }) =>
       new NodeHost(process.stdin, process.stdout, new NodeFiles(process.cwd(), allow), args, allowWeb),
   };
@@ -97,11 +110,13 @@ Usage:
   tide fmt <file.tide>   Tidy a program into Tide's one style
   tide explain <file>    Say what code does in plain English: a whole file, or one line (cart.tide:4)
   tide explain E201      Explain an error code (tide explain lists them all)
+  tide agents            Teach the AI agents you use in this project to write Tide
+  tide agents --global   The same, for all your projects
   tide repl              Open an interactive prompt to try code line by line
   tide --version         Show the installed version
   tide --help            Show this help`;
 
-const COMMANDS = ["run", "test", "check", "fmt", "explain", "repl", "--version", "--help"];
+const COMMANDS = ["run", "test", "check", "fmt", "explain", "agents", "repl", "--version", "--help"];
 
 /** Runs the `tide` command and returns its exit code: 0 ok, 1 an error in the program or arguments, 2 a bug in Tide. */
 export async function main(args: string[], io: CliIO = nodeIO()): Promise<number> {
@@ -156,6 +171,7 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     return exitCode;
   }
   if (command === "explain") return explainAnything(rest[0], io);
+  if (command === "agents") return giveGuide(rest, io);
   if (command.endsWith(".tide")) return runFile(command, { allow: [], allowWeb: false, args: rest }, io);
 
   const suggestion = didYouMean(command, COMMANDS);

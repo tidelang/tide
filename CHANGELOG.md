@@ -4,6 +4,9 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- `tide agents` gives the AI agents you use the guide to writing Tide: run it in your project, or `tide agents --global` for all of them. Run it again after updating Tide. It asks before replacing a guide you edited.
+- The guide answers what an agent had to guess in its first real project: commas in long lists, `else` blocks with several lines, `Date?`, comparing lists, and what `tide test` runs.
+
 ## 0.4.0
 
 - Spreadsheets: `csv(text)` reads CSV into a list of maps, and `to_csv(rows)` writes maps or records. A row with the wrong number of cells is a failure for `else` that names the line (new code `E231`).
