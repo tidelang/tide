@@ -1,10 +1,11 @@
 // Files: the built-ins, the real files behind `tide run` (hosts/node-files.ts)
 // and the pretend ones in Tidepool (hosts/memory-files.ts). What a program
 // must never reach is tested on a real disk, with real links.
+import { Stats } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFiles } from "../hosts/memory-files.js";
 import { NodeFiles } from "../hosts/node-files.js";
 import { NodeHost } from "../hosts/node.js";
@@ -254,6 +255,18 @@ describe("the limit on real files", () => {
   it.skipIf(process.platform === "win32")("doesn't wait forever on something that isn't a file", async () => {
     const files = new NodeFiles(home, ["/dev"]);
     expect((await problem(files.read("/dev/null"))).message).toBe("it isn't an ordinary file");
+  });
+
+  // So this one stands in for it, on every system: a file that says it isn't one.
+  it("refuses anything that's neither a file nor a folder", async () => {
+    const files = new NodeFiles(home);
+    await files.write("printer", "x");
+    const isFile = vi.spyOn(Stats.prototype, "isFile").mockReturnValue(false);
+    try {
+      expect((await problem(files.read("printer"))).message).toBe("it isn't an ordinary file");
+    } finally {
+      isFile.mockRestore();
+    }
   });
 });
 

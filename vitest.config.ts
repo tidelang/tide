@@ -7,6 +7,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
+    // CI's computers can be ten times slower than a laptop, and the usual 5
+    // seconds is too short there for the tests that do thousands of sums.
+    // This is only for noticing a test that's stuck.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts", "hosts/**/*.ts", "cli/**/*.ts"],

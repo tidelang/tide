@@ -60,7 +60,7 @@ Full test coverage is required: 100% of statements, branches, functions and line
 - Edge cases and error paths: unit tests in the matching `tests/*.test.ts` file (see the table in `docs/architecture.md`).
 - The CLI: `tests/cli.test.ts`, through `main()` with fake I/O; real-process tests only for exit codes and the entry point.
 - Never lower the thresholds. If code truly can't be reached, prefer restructuring it so it doesn't exist (for example, narrower types). Otherwise mark it `/* v8 ignore next */` with a comment explaining why.
-- Tests must pass on Linux and Windows (CI runs both): use `path.join`, don't assume `/`, and keep `.out` files LF.
+- Tests must pass on Linux and Windows (CI runs both): use `path.join`, don't assume `/`, and keep `.out` files LF. CI's computers are also set to UTC and up to ten times slower: run `TZ=UTC npm test` after changing anything about time, and give a test that takes over 3 seconds here a longer `timeout` than the 30 seconds in `vitest.config.ts`.
 
 ## Definition of done
 

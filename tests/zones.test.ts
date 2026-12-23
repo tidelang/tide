@@ -376,8 +376,9 @@ describe("the computer's clock (hosts/clock.ts)", () => {
 
   it("knows the time, its zone, and the names of the others", () => {
     expect(Math.abs(systemClock.now() - Date.now())).toBeLessThan(1000);
+    // Taken from 0, since -60 * 0 is -0 in JavaScript, which `toBe` tells apart from 0. CI's computers are on UTC.
     expect(systemClock.offset(systemClock.zone(), Date.UTC(2026, 0, 1))).toBe(
-      -60 * new Date(Date.UTC(2026, 0, 1)).getTimezoneOffset(),
+      0 - 60 * new Date(Date.UTC(2026, 0, 1)).getTimezoneOffset(),
     );
     expect(systemClock.names()).toContain("Europe/Lisbon");
     expect(systemClock.find("europe/lisbon")).toBe("Europe/Lisbon");
@@ -390,7 +391,7 @@ describe("the computer's clock (hosts/clock.ts)", () => {
       options.mockReturnValueOnce({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
       expect(systemClock.zone()).toBe("local");
     }
-    expect(systemClock.offset("local", 0)).toBe(-60 * new Date(0).getTimezoneOffset());
+    expect(systemClock.offset("local", 0)).toBe(0 - 60 * new Date(0).getTimezoneOffset());
   });
 
   it("is right in real processes set to other zones", { timeout: 60_000 }, async () => {

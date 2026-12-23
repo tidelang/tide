@@ -263,10 +263,12 @@ describe("the same answers as decimal.js", () => {
   });
 
   it("// and %, worked out with enough digits to be exact", () => {
-    same((a, b) => [`${d(a).dividedDown(d(b))}`, text(new Exact(a).div(b).floor())], true);
+    // Both at once, because decimal.js takes a while to divide this exactly.
     same((a, b) => {
       const x = new Exact(a);
-      return [d(a).remainder(d(b)).toText(), text(new Rounded(x.minus(x.div(b).floor().times(b))).plus(0))];
+      const whole = x.div(b).floor();
+      const left = new Rounded(x.minus(whole.times(b))).plus(0);
+      return [`${d(a).dividedDown(d(b))} and ${d(a).remainder(d(b)).toText()}`, `${text(whole)} and ${text(left)}`];
     }, true);
   });
 
