@@ -7,6 +7,7 @@
 
 import type { Block, Param, TypeAnnotation, TypeName } from "./ast.js";
 import type { Builtin } from "./builtins.js";
+import { DAY_SECONDS, clockText, dayOf, dayText, offsetText } from "./dates.js";
 import { Decimal, PRECISION } from "./decimal/decimal.js";
 import { Environment } from "./environment.js";
 
@@ -19,6 +20,8 @@ export type Value =
   | MapValue
   | RecordValue
   | TypeValue
+  | DateValue
+  | DateTimeValue
   | ErrorValue
   | TaskValue
   | NoneValue
@@ -72,6 +75,31 @@ export interface MadeTypes {
   find(name: string): Value | undefined;
   /** Every type that can be seen from there, for suggestions. */
   names(): string[];
+}
+/** A day, kept as its number (see src/dates.ts), so comparing two dates or moving one is whole-number arithmetic. */
+export interface DateValue {
+  kind: "date";
+  day: bigint;
+}
+/**
+ * A moment, and the time zone whose clocks show it. The moment is what's
+ * compared and counted; the offset is what the clocks add to it, kept so
+ * that showing one never has to ask the host (see src/zones.ts).
+ */
+export interface DateTimeValue {
+  kind: "datetime";
+  /** Seconds since the start of the year 1, in UTC. */
+  moment: bigint;
+  /** How many seconds the zone's clocks are ahead of UTC at that moment. */
+  offset: bigint;
+  zone: Zone;
+}
+
+export interface Zone {
+  /** Like "Asia/Tokyo". */
+  name: string;
+  /** True when the program chose it. Then it's shown; the computer's own zone goes without saying. */
+  named: boolean;
 }
 export interface NoneValue {
   kind: "none";
@@ -198,6 +226,15 @@ export function decimalFromText(text: string): DecimalValue {
   return decimal(Decimal.fromText(text), text.length - text.indexOf(".") - 1);
 }
 export const str = (value: string): StringValue => ({ kind: "string", value });
+export const date = (day: bigint): DateValue => ({ kind: "date", day });
+export const datetime = (moment: bigint, offset: bigint, zone: Zone): DateTimeValue => ({
+  kind: "datetime",
+  moment,
+  offset,
+  zone,
+});
+/** What the clocks show, as seconds since the start of the year 1. */
+export const shownBy = ({ moment, offset }: DateTimeValue): bigint => moment + offset;
 export const bool = (value: boolean): BoolValue => (value ? TRUE : FALSE);
 export const list = (items: Value[]): ListValue => ({ kind: "list", items });
 
@@ -215,6 +252,8 @@ export const SOME = {
   decimal: decimalFromText("1.5"),
   string: str("text"),
   bool: { kind: "bool", value: true },
+  date: date(1n),
+  datetime: datetime(0n, 0n, { name: "UTC", named: false }),
   list: list([]),
   map: { kind: "map", entries: new Map() },
   record: {
@@ -280,6 +319,8 @@ export const BUILTIN_TYPES: readonly TypeName[] = [
   "List",
   "Map",
   "Function",
+  "Date",
+  "DateTime",
   "Error",
   "Task",
 ];
@@ -295,6 +336,8 @@ export const TYPE_NAMES: Record<Value["kind"], string> = {
   // A record's type name is its own type's name (see typeName).
   record: "Record",
   type: "Type",
+  date: "Date",
+  datetime: "DateTime",
   error: "Error",
   task: "Task",
   none: "none",
@@ -323,7 +366,7 @@ export function showValue(value: Value): string {
   ) {
     return describeType(value);
   }
-  return `${describeType(value)} (${repr(value)})`;
+  return `${describeType(value)} (${isDate(value) ? display(value) : repr(value)})`;
 }
 
 /** "an Int", "a Decimal": a type name with "a" or "an" in front. */
@@ -353,6 +396,10 @@ export function hasType(value: Value, type: TypeName): boolean {
       return value.kind === "map";
     case "Function":
       return isCallable(value);
+    case "Date":
+      return value.kind === "date";
+    case "DateTime":
+      return value.kind === "datetime";
     case "Error":
       return value.kind === "error";
     case "Task":
@@ -367,6 +414,12 @@ export function hasType(value: Value, type: TypeName): boolean {
 /** How `print` and `{…}` interpolation show a value: strings appear as-is. */
 export function display(value: Value): string {
   if (value.kind === "error") return value.message;
+  if (value.kind === "date") return dayText(value.day);
+  if (value.kind === "datetime") {
+    const shown = shownBy(value);
+    const zone = value.zone.named ? ` ${value.zone.name}` : "";
+    return `${dayText(dayOf(shown))} ${clockText(shown % DAY_SECONDS)}${zone}`;
+  }
   return value.kind === "string" ? value.value : repr(value);
 }
 
@@ -401,6 +454,14 @@ export function repr(value: Value): string {
       return `<function ${value.name}(${value.params.join(", ")})>`;
     case "type":
       return `<type ${value.name}>`;
+    case "date":
+      return `date("${display(value)}")`;
+    case "datetime": {
+      const text = display(value);
+      // A time that happens twice needs its offset to say which one it is.
+      const offset = value.zone.named && !/^[+-]/.test(value.zone.name) ? offsetText(value.offset) : "";
+      return `datetime("${text.slice(0, 19)}${offset}${text.slice(19)}")`;
+    }
     case "error":
       return `<error: ${value.message}>`;
     case "task":
@@ -459,6 +520,11 @@ export function valuesEqual(a: Value, b: Value): boolean {
         a.type === b.type &&
         [...a.fields].every(([name, field]) => valuesEqual(field, b.fields.get(name) as Value))
       );
+    case "date":
+      return b.kind === "date" && a.day === b.day;
+    case "datetime":
+      // The same moment, whatever each zone's clocks show, so exactly one of <, == and > is true.
+      return b.kind === "datetime" && a.moment === b.moment;
     case "error":
       return b.kind === "error" && a.message === b.message;
     case "none":
@@ -532,6 +598,20 @@ export function isNumber(value: Value): value is IntValue | DecimalValue {
   return value.kind === "int" || value.kind === "decimal";
 }
 
+export function isDate(value: Value): value is DateValue | DateTimeValue {
+  return value.kind === "date" || value.kind === "datetime";
+}
+
+/**
+ * The entries of a map under text names, for JSON and CSV, where every name
+ * is text. Null if two would get the same name (the keys 1 and "1"), since
+ * one of them would be lost.
+ */
+export function byTextName(map: MapValue): Map<string, Value> | null {
+  const named = new Map([...map.entries.values()].map(({ key, value }) => [display(key), value]));
+  return named.size === map.entries.size ? named : null;
+}
+
 export function toDecimal(value: IntValue | DecimalValue): Decimal {
   return value.kind === "int" ? Decimal.fromInt(value.value) : value.value;
 }
@@ -571,6 +651,12 @@ export function compareText(a: string, b: string): number {
   const lowerB = b.toLowerCase();
   if (lowerA !== lowerB) return lowerA < lowerB ? -1 : 1;
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** The order of two dates, for `<` and `sort`: the earlier one first. Both are Dates, or both DateTimes. */
+export function compareDates(a: DateValue | DateTimeValue, b: DateValue | DateTimeValue): number {
+  const count = (value: DateValue | DateTimeValue) => (value.kind === "date" ? value.day : value.moment);
+  return Number(count(a) - count(b));
 }
 
 /** The characters of a text as people see them, so "👋🏽!" is two: "👋🏽" and "!". */

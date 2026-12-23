@@ -1,0 +1,35 @@
+# A meeting at 9 in the morning in New York. What time is that elsewhere?
+let meeting = datetime("2026-03-06 09:00", "America/New_York")
+for zone in ["Europe/London", "Asia/Kolkata", "Asia/Tokyo"] {
+  let there = in_zone(meeting, zone)
+  print("{there.time} on {there.weekday} in {there.zone}")
+}
+
+# It's one moment, whatever each clock shows.
+print(in_zone(meeting, "Asia/Tokyo") == meeting)
+
+# On 8 March, New York's clocks go forward an hour. Three days later it's
+# still at 9:00, but 72 hours later the clocks show 10:00.
+print(add_days(meeting, 3))
+print(add_hours(meeting, 72))
+
+# That night there was no 2:30: the clocks went from 2:00 to 3:00.
+print(datetime("2026-03-08 02:30", "America/New_York"))
+
+# In November they go back, and 1:30 happens twice.
+let first = datetime("2026-11-01 01:30", "America/New_York")
+let second = datetime("2026-11-01 01:30", "America/New_York", disambiguation: "later")
+print("{first.offset} then {second.offset}")
+print(seconds_between(first, second) // 60)
+
+# When a guess won't do, refuse a time that isn't exactly one moment.
+let shift = datetime("2026-03-08 02:30", "America/New_York", disambiguation: "reject") else err {
+  print(err.message)
+  datetime("2026-03-08 04:00", "America/New_York")
+}
+print(shift)
+
+# Other programs send the offset, or count seconds since 1970.
+print(datetime("2026-12-23T14:30:00Z", "Asia/Tokyo"))
+print(from_unix(1_798_029_000, "UTC"))
+print(to_json(meeting))

@@ -6,7 +6,7 @@
 // photos. Every path a program gives goes through `locate` first. Hidden
 // files are off limits too, unless named themselves (see hosts/limits.ts).
 
-import { lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { FileProblem, type Files } from "../src/host.js";
@@ -144,13 +144,22 @@ export class NodeFiles implements Files {
     });
   }
 
-  async write(path: string, text: string): Promise<void> {
+  write(path: string, text: string): Promise<void> {
+    return this.change(path, (place) => writeFile(place, text));
+  }
+
+  append(path: string, text: string): Promise<void> {
+    return this.change(path, (place) => appendFile(place, text));
+  }
+
+  /** Writes to a file with `save`, once it's sure the program can. */
+  private async change(path: string, save: (place: string) => Promise<void>): Promise<void> {
     const work = attempt(async () => {
       const place = await this.locate(path);
       refuseProgram(basename(place));
       if (await exists(place)) await requireFile(place);
       await mkdir(dirname(place), { recursive: true });
-      await writeFile(place, text);
+      await save(place);
     });
     // Writing says nothing about the files that are there, unless it fails.
     await work.catch((problem) => {

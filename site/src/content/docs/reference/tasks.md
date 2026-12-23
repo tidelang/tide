@@ -119,4 +119,5 @@ No warnings
 
 - Text that isn't JSON is a failure for `else err`. The message says what's wrong and where in the text.
 - A key that isn't there gives `none`, as in any map.
+- To write JSON, use [`to_json`](../data/#writing-json).
 - JSON can have at most 200 lists or maps inside each other.

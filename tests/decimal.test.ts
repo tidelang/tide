@@ -255,6 +255,13 @@ describe("the same answers as decimal.js", () => {
   it("*", () => same((a, b) => [d(a).times(d(b)).toText(), text(new Rounded(a).times(b))]));
   it("/", () => same((a, b) => [d(a).dividedBy(d(b)).toText(), text(new Rounded(a).div(b))], true));
 
+  it("square roots", () => {
+    same((a) => {
+      const size = a.replace("-", "");
+      return [d(size).squareRoot().toText(), text(new Rounded(size).sqrt())];
+    });
+  });
+
   it("// and %, worked out with enough digits to be exact", () => {
     same((a, b) => [`${d(a).dividedDown(d(b))}`, text(new Exact(a).div(b).floor())], true);
     same((a, b) => {

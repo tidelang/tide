@@ -7,8 +7,8 @@ for item, n in items {
   print("{n}. {item}")
 }
 
-# write_file replaces what was there, so join the old and the new.
-write_file("shopping/list.txt", join(items + ["honey"], "\n"))
+# write_file replaces what was there. append_file adds to the end.
+append_file("shopping/list.txt", "\nhoney")
 print(read_file("shopping/list.txt") then split("\n"))
 
 # A file that isn't there is a failure, which else can handle.

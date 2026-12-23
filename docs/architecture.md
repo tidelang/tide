@@ -26,15 +26,23 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/rules.ts` | What each operation needs and the error when it gets something else, once, for both the checker and the interpreter |
 | `src/habits.ts` | Hints for habits from other languages (`len(items)`, `"sea".upper()`, `const`), by word. Used by the parser and `src/rules.ts`; they never change what is an error |
 | `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls, `return`, `break` and `continue`, and methods. Calls built-ins with each value in its parameter's place |
-| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `read_file`, `write_file`, `rename_file`, `list_folder`, `arguments`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `slice`, `find`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), each split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
-| `src/json.ts` | JSON text → Tide values, for `json(text)`. Its own small parser, because JavaScript's would turn exact numbers into floats |
+| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder`, `arguments`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `slice`, `find`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), and the list of all of them. Each is split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
+| `src/builtins/shared.ts` | What a built-in is (`Builtin`), and what they share: checking the values given, running a function on each item, using files |
+| `src/builtins/order.ts` | Putting values in order, for `sort`, `min` and `max` |
+| `src/builtins/data.ts` | `csv`, `to_csv`, `to_json`, `group_by` |
+| `src/builtins/dates.ts` | The date and time built-ins, from `today` to `seconds_between` |
+| `src/builtins/helpers.ts` | Small helpers for lists (`unique`, `any`, `all`, `shuffle`, `position_of`), numbers (`abs`, `round_up`, `round_down`, `average`, `power`, `sqrt`, `with_commas`) and text (`align_left`, `align_right`, `repeat_text`) |
+| `src/json.ts` | JSON text → Tide values, and back. Its own small parser, because JavaScript's would turn exact numbers into floats |
+| `src/csv.ts` | CSV text → a list of maps, and rows of cells → CSV text |
+| `src/dates.ts` | The calendar: dates as day numbers, so moving and comparing them is whole-number arithmetic. Our own, not JavaScript's `Date` |
+| `src/zones.ts` | Time zones: from a moment to what a clock shows and back, with the skipped and repeated hours when clocks change |
 | `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
 | `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length and characters |
 | `src/decimal/decimal.ts` | Exact decimal numbers: reading, writing, arithmetic and comparing. The folder uses nothing else in the project |
 | `src/decimal/digits.ts` | What decimals are built from: counting and dropping digits of whole numbers, rounding, dividing down |
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
-| `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, `files`, the program's `args`, and `random` (so tests can fix the dice). The core's only door to the outside world |
+| `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, `files`, the program's `args`, `clock` (the time and the zones), and `random` (so tests can fix the clock and the dice). The core's only door to the outside world |
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
 | `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running, E3xx only from the checker) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
 | `src/format.ts` | `tide fmt`: rewrites code in the one official style, from the tokens and the comments between them (the tree has forgotten the comments) |
@@ -47,10 +55,12 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `hosts/node-web.ts` | Which web addresses need `--allow-web`: those on this computer or its network |
 | `hosts/terminal.ts` | Takes the hidden codes out of text shown in a terminal |
 | `hosts/memory-files.ts` | A pretend folder in memory, for Tidepool and the tests. Left out of the npm package |
-| `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
+| `hosts/clock.ts` | The clock and the world's time zones, from `Date.now` and `Intl`, shared by both hosts |
+| `hosts/web.ts` | Real waiting (`setTimeout`), chance and web requests (`fetch`, with a 30-second timeout), shared by both hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
 | `cli/main.ts` | The `tide` command's logic: `run`, `test`, `check`, `fmt`, `explain`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
+| `scripts/browser-check.ts` | `npm run browser:check`: runs every example, and what comes from the browser, in Tidepool in real Chrome (`docs/maintenance.md`) |
 | `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
 
 ## Tests and tooling
@@ -73,6 +83,10 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/json.test.ts` | Reading JSON: exact numbers, every problem and its place, limits, and the `json` built-in |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
+| `tests/data.test.ts` | Reading and writing CSV, writing JSON, `group_by` |
+| `tests/dates.test.ts` | The calendar against JavaScript's, for every month of 9,999 years; the date built-ins and values |
+| `tests/zones.test.ts` | Time zones: computers in different zones, clock changes, real processes with `TZ` set, and every change from 1970 to 2040 against Temporal (Node 26) |
+| `tests/helpers.test.ts` | The small helpers for lists, numbers and text |
 | `tests/files.test.ts` | Files: the same tests on real and pretend ones, every way out of the folder (`..`, full paths, links), and the built-ins |
 | `tests/browser-host.test.ts` | Tidepool's host: messages in and out for a run, `input()` round trips, errors, share links |
 | `tests/node-host.test.ts` | The terminal host, through in-memory streams; real waiting and fetching (`hosts/web.ts`) against a web server on 127.0.0.1 |
@@ -105,11 +119,14 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 | Tide | Terminal | Tidepool |
 | --- | --- | --- |
-| `read_file`, `write_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
+| `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
 | `print`, `input` | `process.stdout`, `node:readline` | messages to the page |
 | `fetch`, `wait` | Node's `fetch` and `setTimeout` (`hosts/web.ts`), and `node:dns` and `node:net` to refuse private addresses | the browser's own |
-| `random`, `pick` | `crypto.getRandomValues` | `crypto.getRandomValues` |
+| `today`, `now` and time zones | `Date.now`, and the zone rules in `Intl.DateTimeFormat` (`hosts/clock.ts`) | the browser's own, in the same file |
+| `random`, `pick`, `shuffle` | `crypto.getRandomValues` | `crypto.getRandomValues` |
 | `arguments` | `process.argv` | always empty |
+
+What to do when one of these changes is in `docs/maintenance.md`. Everything else is Tide's own code in `src/`: CSV, JSON, the calendar and decimals use no package and nothing from Node. The core does use what's built into JavaScript itself, the same in Node and browsers: `BigInt`, `Map`, `Intl.Segmenter` (characters as people see them), `toUpperCase`/`toLowerCase` (Unicode capitals), and `JSON.parse`/`JSON.stringify` for text in quotes only, never for numbers.
 
 **The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()`, `wait`, `fetch`, a task's `.result`) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
 

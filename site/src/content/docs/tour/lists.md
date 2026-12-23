@@ -94,7 +94,7 @@ print(scores)
 [88, 72, 95]
 ```
 
-`sort` puts text in order too, as long as the items are all numbers or all text.
+`sort` puts text in order too, as long as the items are all of one kind.
 
 ## From text to a list and back
 

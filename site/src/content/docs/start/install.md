@@ -3,7 +3,7 @@ title: Install Tide
 description: Install the tide command and run your first program.
 ---
 
-Tide runs in your terminal through the `tide` command. You'll need [Node.js](https://nodejs.org/) 24 or newer: Tide runs on it, and uses its built-in tools for [files](../../reference/files/#how-it-works), typing and the web.
+Tide runs in your terminal through the `tide` command. You'll need [Node.js](https://nodejs.org/) 24 or newer: Tide runs on it, and uses its built-in tools for [files](../../reference/files/#how-it-works), typing, the web, the clock and random numbers. Nothing else is installed with it. [What Tide runs on](../under-the-hood/) has the details.
 
 ```sh
 npm install -g @tidelang/tide

@@ -27,6 +27,10 @@ describe("hints for habits from other languages", () => {
     ["[1].max", "max is a function in Tide: max(items)"],
     ["[1].size", "To count the items in a list, or the characters in text, read .length: items.length"],
     ['" a ".strip()', "In Tide, that's trim(text)"],
+    ["today().add_days(7)", "add_days is a function in Tide: add_days(day, days)"],
+    ["now().add_days(7)", "add_days is a function in Tide: add_days(time, days)"],
+    ['["a": 1].to_json()', "to_json is a function in Tide: to_json(ages)"],
+    ["Math.floor(2.5)", "Tide's number functions stand alone, like round(2.5), abs(-5) and max(items)"],
     // Methods with another way
     ["var xs = [1]\nxs.push(2)", "To put an item at the end, use add: items.add(4)"],
     ["var xs = [1]\nxs.pop()", "Read the last item with items.last, and take it out with items.remove_at(-1)"],
@@ -45,7 +49,7 @@ describe("hints for habits from other languages", () => {
     ["let p = new Point(1)", "Leave out new: a type is called like a function, as in Point(1, 2)"],
     ["let a = 5 5", "Put each statement on its own line."],
     // Operators
-    ["print(2 ** 8)", "Tide has no powers. Multiply instead: n * n"],
+    ["print(2 ** 8)", "Tide has no **. Use power instead: power(2, 8)"],
     ["var n = 1\nn += 2", "Write it out in full, like: count = count + 1"],
     ["var n = 1\nn *= 2", "Write it out in full, like: count = count * 1"],
     ["var n = 1\nn++", "Write it out in full, like: count = count + 1"],

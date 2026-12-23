@@ -481,6 +481,38 @@ export const EXPLANATIONS = [
     broken: 'let page = fetch("http://localhost:8000/")',
     fixed: 'let page = fetch("https://tidelang.github.io/tide/data/tides.json") else { none }\nprint(page != none)',
   },
+  {
+    code: "E231",
+    title: "Text that isn't CSV",
+    what: "`csv` was given text it can't read as rows and columns: a row with more or fewer cells than the first one, a double quote that's never closed, two columns with one name, or nothing at all. This is a failure: something that can go wrong even in a correct program.",
+    why: "Files come from other people and programs. If Tide guessed which cell was missing, your numbers could end up under the wrong name. The message says which line to look at, and `else` handles it.",
+    broken: 'let rows = csv("name,price\\nTea,3,hot")',
+    fixed: 'let rows = csv("name,price\\nTea,3")\nprint(rows[1]["price"])',
+  },
+  {
+    code: "E232",
+    title: "Text that isn't a date",
+    what: "`date` or `datetime` was given text it can't read, or a day that doesn't exist, like 30 February. This is a failure: something that can go wrong even in a correct program.",
+    why: "Is 03/04/2026 in March or April? That depends on where you live, so Tide reads only the order that means one thing everywhere: year, month, day. Handle other text with `else`.",
+    broken: 'print(date("2026-02-30"))',
+    fixed: 'print(date("2026-02-28"))',
+  },
+  {
+    code: "E233",
+    title: "A time zone that doesn't exist",
+    what: "Something like `now` or `in_zone` was given the name of a time zone there isn't, like `Tokyo` or `EST`. This is a failure: something that can go wrong even in a correct program.",
+    why: "Zones have full names, like `Asia/Tokyo`: a part of the world, then a big city. Short names are left out because they mean different things in different places (IST is used in India, Ireland and Israel), and `EST` is only New York's time in winter.",
+    broken: 'print(now("Tokyo"))',
+    fixed: 'print(now("Asia/Tokyo").zone)',
+  },
+  {
+    code: "E234",
+    title: "A time that clocks skip, or show twice",
+    what: "`datetime` was told to `\"reject\"` a time that isn't exactly one moment, and this one isn't. This is a failure: something that can go wrong even in a correct program.",
+    why: 'Where clocks change for summer, one hour a year never happens, and another happens twice. Without `"reject"`, Tide picks the usual answer. `"earlier"` and `"later"` choose one yourself.',
+    broken: 'print(datetime("2026-11-01 01:30", "America/New_York", disambiguation: "reject"))',
+    fixed: 'print(datetime("2026-11-01 01:30", "America/New_York", disambiguation: "later"))',
+  },
 
   // ---------------------------------------------------------------------------
   // E3xx: found only by the checker

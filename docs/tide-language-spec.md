@@ -44,7 +44,7 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 - **`split(text, by)`** gives the pieces between each `by`, keeping empty ones (`split("a,,b", ",")` is `["a", "", "b"]`). Without `by` it gives the words, split at any run of spaces, tabs or new lines; with `""` it gives the characters as people see them, as `.length` counts them.
 - **`join(items, between)`** joins a List of Strings, with nothing between when `between` is left out. An item that isn't a String is an error.
 - **`trim`, `upper` and `lower`** take a String and follow Unicode: `upper("straße")` is `"STRASSE"`.
-- **`sort(items, by, largest_first)`** gives the items smallest first. They must be all numbers or all Strings, and Strings are ordered as `<` orders them. `by` is a function that gives what to sort each item by (`sort(cart, by: item => item.price)`), and then only what it gives has to be all numbers or all Strings. `largest_first: true` turns the order around. Equal items keep their order either way.
+- **`sort(items, by, largest_first)`** gives the items smallest first. They must be all numbers, all Strings, all Dates or all DateTimes, and Strings are ordered as `<` orders them. `by` is a function that gives what to sort each item by (`sort(cart, by: item => item.price)`), and then only what it gives has to be all one of those. `largest_first: true` turns the order around. Equal items keep their order either way.
 - **`reverse(items)`** gives the items back to front.
 - **`min(items)` and `max(items)`** give the smallest and largest item, in the order `sort` uses. An empty list has neither, so they give `none`, as `.first` and `.last` do: `max(scores) ?? 0`.
 - **`contains(value, item)`** says whether a List has an item, or a String has some text in it: `contains(line, "error")`. It compares as `==` does, so capitals count. For a map's keys, use `has`.
@@ -53,11 +53,41 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 - **`find(items, fn)`** gives the first item for which `fn` gives `true`, or `none` if there isn't one, so `??` gives a fallback.
 - **`slice(value, first, last)`** takes part of a List or a String. Positions count as in `items[…]`, both ends are included (as in `1 to 3`), and without `last` it goes to the end. Asking for more than there is gives what there is, so `slice(items, 1, 10)` works on a list of 3. Position 0 is an error.
 - **`replace(text, old, new)`** replaces every match, as plain text. An empty `old` is an error.
-- **`starts_with(text, start)` and `ends_with(text, end)`** say whether text begins or ends that way. Capitals count.
+- **`unique(items)`** drops repeats, as `==` compares, keeping the first of each. **`shuffle(items)`** gives the items in a random order.
+- **`any(items, fn)` and `all(items, fn)`** say whether `fn` gives `true` for at least one item, or for every item. For an empty list, `any` is `false` and `all` is `true`.
+- **`position_of(value, item)`** gives where an item first is in a List, or some text in a String, counting from 1, or `none`. It never gives -1, which is the last position in Tide.
+- **`align_left(text, width)` and `align_right(text, width)`** fill text with spaces to `width` characters, and never cut it. **`repeat_text(text, times)`** repeats it.
+- **`starts_with(text, beginning)` and `ends_with(text, ending)`** say whether text begins or ends that way. Capitals count.
+
+**Number functions**
+
+- **`abs(number)`** drops the minus sign. **`round_up(number)` and `round_down(number)`** give the whole number above or below, as an Int.
+- **`average(items)`** is the sum divided by the count, or `none` for an empty list.
+- **`power(number, exponent)`** takes a whole exponent from 0 to 10,000, so Ints stay exact and a typing mistake can't freeze the computer. **`sqrt(number)`** gives a Decimal to 34 digits; below zero is an error.
+- **`with_commas(number)`** gives a String with a comma between every three digits, the same on every computer.
+
+**CSV and JSON**
+
+- **`csv(text, by)`** takes text, not a path. The first row names the columns, and each row after it is a Map. Every value is a String, so `007` stays `007`. Blank lines are skipped. A row of another length, a repeated name, a quote that's never closed or an empty text is an expected failure. `by` is what's between the cells, a comma if left out.
+- **`to_csv(rows, by)`** writes a List of Maps or records. The columns are every name used, in the order they first appear; a missing value or `none` is an empty cell. Cells that start with `=` are written as they are.
+- **`to_json(value, pretty)`** writes one line, or one item per line with `pretty: true`. Records are written like maps, dates as text and `none` as `null`, and numbers keep every digit. Functions, tasks, types and errors are an error.
+- **`group_by(items, fn)`** gives a Map from what `fn` gives (a String or an Int) to a List of the items, in the order they first appear.
+
+**Dates and times**
+
+- A **`Date`** is a day. A **`DateTime`** is a moment, in whole seconds, on the clocks of a time zone. Both cover the years 1 to 9999. `today(zone)` and `now(zone)` read the computer's clock, in its own zone if none is given.
+- **`date(text)` and `datetime(text)`** read year-month-day only (`"2026-12-23"`, `"2026-12-23 14:30"`), since `03/04` means different days in different countries. Anything else, or a day that doesn't exist, is an expected failure.
+- **Time zones** have full names (`"Asia/Tokyo"`), or are `"UTC"`, an offset like `"+05:30"`, or `"local"` for the computer's own. Any other name is an expected failure; short names like `EST` are left out because they mean different things in different places. The rules come from Node or the browser.
+- **`datetime(text, zone, disambiguation)`**: a zone or offset in the text says where it was written; otherwise `zone` does, or else the computer's own. When both are given, the moment is shown in `zone`. If the text has an offset, that settles the moment. Text with only an offset is shown on the computer's own clock.
+- **When clocks change**, one hour is skipped and another happens twice. `disambiguation` says what a time in one of them means, with the names and meanings of JavaScript's Temporal: `"compatible"` (the default) moves a skipped time on by as much as the clocks do (2:30 is 3:30) and takes the first of two; `"earlier"` moves a skipped time back (1:30) and takes the first; `"later"` moves it on and takes the second; `"reject"` makes both an expected failure. It changes nothing for other times, or when the text has an offset. `add_days` and `add_months` always use `"compatible"`.
+- **`in_zone(datetime, zone)`** shows the same moment elsewhere. **`from_unix(seconds, zone)`** reads seconds since 1970 began in UTC, and `.unix` gives them.
+- **`add_days` and `add_months`** move by the calendar, so a DateTime keeps its time of day. A day the new month doesn't have becomes its last one: 31 January plus a month is 28 or 29 February. **`add_hours`, `add_minutes` and `add_seconds`** add time that really passes. A minus goes back. **`days_between` and `seconds_between`** count from the first to the second.
+- `date + 7` is an error with a hint, since it doesn't say 7 of what. `<`, `>` and `sort` put earlier ones first, and a Date only compares with a Date. DateTimes compare as moments, so 14:30 in Paris `==` 22:30 in Tokyo.
+- They have `.year`, `.month`, `.day`, `.month_name` and `.weekday`; a DateTime also has `.hour`, `.minute`, `.second`, `.date`, `.time` (`"14:30"`), `.zone`, `.offset` (`"+09:00"`) and `.unix`. They print as `2026-12-23` and `2026-12-23 14:30:00`, with the zone after it if the program chose one, and inside a list as the code that makes them. JSON gets the offset: `"2026-12-23T14:30:00+09:00"`.
 
 **Files and arguments**
 
-- **`read_file(path)` and `write_file(path, text)`** work with UTF-8 text. Reading turns Windows line endings into `\n`, so splitting into lines works everywhere. Writing replaces what was in the file, and makes the file and any missing folders.
+- **`read_file(path)` and `write_file(path, text)`** work with UTF-8 text. Reading turns Windows line endings into `\n`, so splitting into lines works everywhere. Writing replaces what was in the file, and makes the file and any missing folders. **`append_file(path, text)`** adds exactly `text` to the end instead.
 - **`rename_file(path, new_path)`** renames or moves a file, and fails if the new name is taken. Nothing deletes a file.
 - **`list_folder(path)`** gives the names in a folder in order, without hidden files. A folder's name ends with `/`. Without `path`, it lists the folder `tide` is run from.
 - **`arguments()`** gives the words after the program's name, as a List of Strings: `tide run report.tide june`. Options for `tide` itself come before the program's name, so a program's arguments can't give it more access.
@@ -174,7 +204,7 @@ type Rect {
 - **`random(1 to 6)`** gives a random number from a range, or from any List of numbers. **`pick(items)`** gives a random item from any List. An empty List is an error.
 - **`wait(seconds)`** pauses for 0 to 86,400 seconds (a day), as an Int or a Decimal, while other tasks run.
 - **`fetch(url)`** gives a `Response` with `status`, `ok` (true for 200 to 299) and `text`. Any answer counts, even a 404. Only no answer is an expected failure: no connection, a bad address, or 30 seconds without a reply. The address starts with `https://` or `http://`. `Response` can be used in annotations, like a type the program made; a `type Response { … }` of its own takes its place.
-- **`json(text)`** reads JSON, like the text of a web API's answer: a Map for `{…}`, a List for `[…]`, `none` for `null`, an Int for a whole number and an exact Decimal for any other. When a key comes twice, the last one wins. Text that isn't JSON is an expected failure, and so is JSON nested more than 200 levels deep or with an exponent past 1,000. Writing JSON comes later.
+- **`json(text)`** reads JSON, like the text of a web API's answer: a Map for `{…}`, a List for `[…]`, `none` for `null`, an Int for a whole number and an exact Decimal for any other. When a key comes twice, the last one wins. Text that isn't JSON is an expected failure, and so is JSON nested more than 200 levels deep or with an exponent past 1,000.
 
 ## Core semantics
 
@@ -191,7 +221,7 @@ Tide is garbage-collected and strongly typed with gradual checking, and every va
 | Numbers | `Int` uses `BigInt`; `Decimal` is exact to about 34 significant digits (built on `BigInt`, with no packages); `1 / 3` prints rounded. An `Int` and a `Decimal` can be mixed and give a `Decimal` (`2 * 1.5` is `3.0`): both are numbers, so this isn't a hidden conversion | `0.1 + 0.2 == 0.3` with rules simple enough to explain |
 | Decimal places | A `Decimal` keeps the places it was written with (`4.50` prints `4.50`). `+`, `-` and `%` keep the larger number of places (`4.50 + 4.50` is `9.00`); `*` adds them (`1.5 * 1.25` is `1.875`, `4.50 * 2` is `9.00`); an exact `/` keeps the left side's places minus the right side's (`9.00 / 2` is `4.50`, `7 / 2` is `3.5`), and one that never ends uses all 34 digits. An `Int` has 0 places. Places change only how a number looks: `9.00 == 9` | Money and measurements print the way people write them, as in Python's `decimal` |
 | Whole-number division | `//` rounds down, toward minus infinity (`-7 // 2` is `-4`), and always gives an `Int`, even from Decimals (`7.5 // 2` is `3`). `%` is the matching remainder, with the sign of the right side (`-7 % 3` is `2`), so `(a // b) * b + a % b == a` | One consistent rule, as in Python |
-| Equality and order | `==` compares numbers by value (`2 == 2.0` is `true`); values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works. Two functions are equal only if they are the same function. `<` and `>` work on two numbers or two Strings; Strings compare by their letters ignoring case, with case only breaking ties (`"adam" < "Zoe"`, `"Apple" < "apple"`). Letters compare by Unicode code once lowercased, the same on every computer, so accented letters come after `z` | Predictable, and no surprise errors from `==` |
+| Equality and order | `==` compares numbers by value (`2 == 2.0` is `true`); values of different types are simply unequal (`"5" == 5` is `false`), never an error, so comparing with `none` always works. Two functions are equal only if they are the same function. `<` and `>` work on two numbers, two Strings, two Dates or two DateTimes; Strings compare by their letters ignoring case, with case only breaking ties (`"adam" < "Zoe"`, `"Apple" < "apple"`). Letters compare by Unicode code once lowercased, the same on every computer, so accented letters come after `z` | Predictable, and no surprise errors from `==` |
 | Multi-line statements | A line continues if it ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.` | Long `then` chains read naturally |
 | Types match by name | An `Item` and a `Product` with the same fields are different types | Clearer errors |
 | Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion: more than 10,000 calls inside each other) stop with a friendly message at the line. So does code nested more than 200 levels deep (brackets, blocks, `-`, `not`, strings inside `{…}`) or with more than 200 operators in a row, and anything too big for memory | Recoverable problems and real bugs never get mixed up |

@@ -1,0 +1,43 @@
+# Turns a spreadsheet, saved as CSV, into a report.
+write_file(
+  "sales.csv",
+  """
+  day,item,city,price
+  2026-12-01,Tea,Lisbon,3.50
+  2026-12-01,"Cake, lemon",Oslo,4.25
+  2026-12-02,Tea,Oslo,3.50
+  2026-12-03,Coffee,Lisbon,2.75
+  """
+)
+
+# Each row is a map. Every cell is text, so say which ones are numbers.
+let rows = csv(read_file("sales.csv"))
+print(rows[2]["item"])
+let price = row => decimal(row["price"])
+
+# Put the sales in groups, one for each city, and add up each group.
+let by_city = group_by(rows, row => row["city"])
+print("{align_left("City", 8)}{align_right("Sales", 6)}{align_right("Total", 8)}")
+print(repeat_text("-", 22))
+for city, sales in by_city {
+  let total = sum(map(sales, price))
+  print("{align_left(city, 8)}{align_right("{sales.length}", 6)}{align_right("{total}", 8)}")
+}
+
+# Records can be rows too. Save the totals as a new spreadsheet, and as JSON.
+type Total { city, total }
+var totals = []
+for city, sales in by_city {
+  totals.add(Total(city, sum(map(sales, price))))
+}
+write_file("totals.csv", to_csv(totals))
+print(read_file("totals.csv") then split())
+print(to_json(totals))
+print(to_json(totals[1], pretty: true))
+
+# A file someone else made can have mistakes in it, so handle them.
+let broken = csv("name,age\nSam,30\nAna") else err {
+  print(err.message)
+  []
+}
+print(broken.length)

@@ -1,4 +1,5 @@
-// Built-in functions: print, input, int, decimal, round, json, fail, wait,
+// Built-in functions. The ones for data (CSV, JSON), dates and small jobs are
+// in src/builtins/; here are print, input, int, decimal, round, json, fail, wait,
 // fetch, and the first part of the standard library, for text (split, join,
 // trim, upper, lower, replace, starts_with, ends_with), lists (sort, reverse,
 // min, max, sum, contains, slice, find, map, filter) and chance (random, pick).
@@ -13,17 +14,38 @@
 // copies: no function, built-in or not, can reach into your variables.
 
 import type { Span } from "./errors.js";
-import { TideError, TideFailure, countRange } from "./errors.js";
-import { FileProblem, type Host, type NoAnswer } from "./host.js";
+import { TideError, TideFailure } from "./errors.js";
+import { type NoAnswer } from "./host.js";
 import { JsonProblem, parseJson } from "./json.js";
 import { Decimal } from "./decimal/decimal.js";
 import { NONE_HINT, applyBinary } from "./operators.js";
+import { DATA_BUILTINS } from "./builtins/data.js";
+import { DATE_BUILTINS } from "./builtins/dates.js";
+import { HELPER_BUILTINS } from "./builtins/helpers.js";
+import { type NumberValue, inOrder, requireOrder, requireOneKind, requireSortKey } from "./builtins/order.js";
+import {
+  type BuiltinCall,
+  type Builtin,
+  type BuiltinBody,
+  expectArgs,
+  need,
+  textOf,
+  itemsOf,
+  NUMBER_TEXT,
+  TEXT_HINT,
+  checkEach,
+  needFunction,
+  requireNumbers,
+  requireAnswer,
+  eachWho,
+  eachItem,
+  checkTexts,
+  useFiles,
+} from "./builtins/shared.js";
 import {
   NONE,
   NOWHERE,
-  type SOME,
   characters,
-  compareText,
   copyValue,
   decimal,
   decimalFromText,
@@ -34,137 +56,26 @@ import {
   showValue,
   str,
   toDecimal,
-  TYPE_NAMES,
   valuesEqual,
-  withArticle,
-  isCallable,
   isNumber,
   bool,
   type Callable,
   type IntValue,
-  type ListValue,
-  type StringValue,
   type TypeValue,
   type Value,
   type MadeTypes,
 } from "./values.js";
 
-/** Where a call to a built-in is, for its errors. */
-export interface BuiltinSite {
-  /** The whole call, for errors about the call as a whole. */
-  span: Span;
-  /** Where each value was written, by parameter position (the call's span for one that wasn't given). */
-  argSpans: Span[];
-  /** True when a `then` pipeline put the first value in. */
-  piped: boolean;
-}
-
-/** What a built-in gets besides its values when it runs: the outside world, and a way to call Tide functions. */
-export interface BuiltinCall extends BuiltinSite {
-  host: Host;
-  /**
-   * Runs a function (made in Tide, or another built-in) on some values,
-   * for `map` and `filter`. `who` names it in errors: "The function given
-   * to map takes 2 values…".
-   */
-  callFunction(fn: Callable, values: Value[], who: string): Promise<Value>;
-  /**
-   * Waits for something slow from the host (a timer, a web page) while
-   * letting other tasks run (see src/tasks.ts). `input` doesn't use it:
-   * while someone is typing, everything waits, so two tasks can never ask
-   * questions at the same time.
-   */
-  waitFor<T>(promise: Promise<T>): Promise<T>;
-}
-
-/**
- * A built-in function. It's a value like a function made in Tide, so it
- * can be stored and passed: `map(words, upper)`. `params` names its
- * parameters, so each value can be given by name like in any function
- * (`split(text, by: ",")`). `check` and `run` get the values in parameter
- * order; one that wasn't given is `undefined`, and each built-in checks its
- * own values so its messages can be specific.
- */
-export interface Builtin {
-  kind: "builtin";
-  name: string;
-  params: string[];
-  /**
-   * Checks how many values were given and what kind each is, without
-   * running anything, so the checker can ask before the program runs.
-   */
-  check(args: (Value | undefined)[], call: BuiltinSite): void;
-  /** Runs it. The values have passed `check`; an optional one that wasn't given is undefined. */
-  run(args: Value[], call: BuiltinCall): Promise<Value>;
-  /** The kinds of value it can give, for the checker. "any" when only running tells; none at all when it always fails. */
-  gives: "any" | readonly (keyof typeof SOME)[];
-}
-
-/** A built-in as written below; its name comes from its key in BUILTINS. */
-type BuiltinBody = Omit<Builtin, "name">;
-
-// ---------------------------------------------------------------------------
-// Checking what a built-in was given
-// ---------------------------------------------------------------------------
-
-/**
- * Checks that a built-in got its required values and no extra ones.
- * `least` is how many are required; the rest are optional.
- */
-function expectArgs(
-  name: string,
-  params: string[],
-  args: (Value | undefined)[],
-  call: BuiltinSite,
-  least: number,
-  example: string,
-): void {
-  const given = args.filter((arg) => arg !== undefined).length;
-  if (args.length > params.length || (given === 0 && least > 0)) {
-    throw new TideError(
-      "E208",
-      `${name} takes ${countRange(least, params.length)}, but got ${args.length}.`,
-      call.span,
-      call.piped ? PIPED_HINT : `For example: ${example}`,
-    );
-  }
-  // A value given only by name can leave an earlier one out: split(by: ",").
-  const missing = params.findIndex((_, i) => i < least && args[i] === undefined);
-  if (missing !== -1) {
-    throw new TideError(
-      "E208",
-      `${name} is missing a value for '${params[missing]}'.`,
-      call.span,
-      `For example: ${example}`,
-    );
-  }
-}
-
-/** Checks that parameter `i` was given a value of the kind `kind`. */
-function need(
-  name: string,
-  params: string[],
-  args: (Value | undefined)[],
-  i: number,
-  kind: Value["kind"],
-  call: BuiltinSite,
-  hint?: string,
-): void {
-  const value = args[i] as Value;
-  if (value.kind === kind) return;
-  throw new TideError(
-    "E211",
-    `${name} needs ${withArticle(TYPE_NAMES[kind])} for '${params[i]}', but this is ${showValue(value)}.`,
-    call.argSpans[i],
-    hint,
-  );
-}
-
-// What a value is once `check` has let it through, for `run` to use.
-const textOf = (value: Value) => (value as StringValue).value;
-const itemsOf = (value: Value) => (value as ListValue).items;
-
-const FILE_HINT = 'Paths start in the folder you run tide from. To handle this, use else: read_file(path) else { "" }';
+export { requireGroupKey } from "./builtins/data.js";
+export { requireSortKey } from "./builtins/order.js";
+export {
+  PIPED_HINT,
+  eachWho,
+  requireAnswer,
+  type Builtin,
+  type BuiltinCall,
+  type BuiltinSite,
+} from "./builtins/shared.js";
 
 /** The longest wait: a day. Longer is almost surely a mistake (and too long for timers). */
 const MAX_WAIT_SECONDS = 86_400;
@@ -209,15 +120,6 @@ export function withResponse(made: MadeTypes): MadeTypes {
 /** How to handle running out of input, shown when nothing does. */
 const INPUT_END_HINT = 'To handle it, add else: input("> ") else err { … }';
 
-/** Why a call in a pipeline got one more value than its brackets show. */
-export const PIPED_HINT = "then passes the value on its left in as the first value, so leave it out of the brackets.";
-
-/** Text that holds a number the way Tide writes one: "42", " -4.50 ", "1_000". */
-const NUMBER_TEXT = /^\s*[+-]?\d+(_\d+)*(\.\d+(_\d+)*)?\s*$/;
-
-/** The friendly hint when a built-in that works on text gets something else. */
-const TEXT_HINT = 'To put a value inside text, use interpolation: "{…}"';
-
 // ---------------------------------------------------------------------------
 // The built-ins
 // ---------------------------------------------------------------------------
@@ -237,107 +139,6 @@ function textBuiltin(name: string, change: (text: string) => string): BuiltinBod
       return str(change(textOf(text)));
     },
   };
-}
-
-/** An example of each built-in that runs a function on each item. */
-const EACH_EXAMPLES = {
-  map: "map(numbers, n => n * 2)",
-  filter: "filter(numbers, n => n > 2)",
-  find: "find(numbers, n => n > 2)",
-};
-
-/** What map, filter and find need: a List, and a function to run on each item. */
-function checkEach(name: keyof typeof EACH_EXAMPLES, args: (Value | undefined)[], call: BuiltinSite): void {
-  const params = ["items", "fn"];
-  const example = EACH_EXAMPLES[name];
-  expectArgs(name, params, args, call, 2, example);
-  need(name, params, args, 0, "list", call);
-  needFunction(name, params, args, call, example);
-}
-
-/** Checks that the second value is a function. `need` can't: a built-in and a type can be called too. */
-function needFunction(
-  name: string,
-  params: string[],
-  args: (Value | undefined)[],
-  call: BuiltinSite,
-  example: string,
-): void {
-  const fn = args[1] as Value;
-  if (isCallable(fn)) return;
-  throw new TideError(
-    "E212",
-    `${name} needs a Function for '${params[1]}', but this is ${showValue(fn)}.`,
-    call.argSpans[1],
-    `For example: ${example}`,
-  );
-}
-
-/** What the function given to filter or find gives. No truthiness here either: it must be true or false. */
-export function requireAnswer(name: string, answer: Value, call: BuiltinSite): boolean {
-  if (answer.kind === "bool") return answer.value;
-  throw new TideError(
-    "E203",
-    `The function given to ${name} must give true or false, but it gave ${showValue(answer)}.`,
-    call.argSpans[1],
-    `Give back a comparison, like: ${name}(numbers, n => n > 2)`,
-  );
-}
-
-/** How the function given to map, filter, find or sort is named in errors. */
-export function eachWho(name: string, fn: Callable): string {
-  return fn.name === null ? `The function given to ${name}` : `'${fn.name}'`;
-}
-
-/** Runs the function given second on every item, in order, for map, filter and sort. */
-async function eachItem(
-  name: string,
-  args: Value[],
-  call: BuiltinCall,
-  use: (item: Value, result: Value) => void,
-): Promise<void> {
-  const fn = args[1] as Callable;
-  for (const item of itemsOf(args[0])) use(item, await call.callFunction(fn, [item], eachWho(name, fn)));
-}
-
-/** What the file built-ins need: a String for every value. */
-function checkTexts(name: string, params: string[], args: (Value | undefined)[], call: BuiltinSite, example: string) {
-  expectArgs(name, params, args, call, params.length, example);
-  params.forEach((_, i) => need(name, params, args, i, "string", call, `For example: ${example}`));
-}
-
-/**
- * Does something with files, and turns what goes wrong into a Tide error. A
- * missing file is a failure for `else`: that happens to correct programs.
- *
- * A path the host doesn't allow is a plain error, so `else` can't hide it.
- */
-async function useFiles<T>(
-  name: string,
-  paths: Value[],
-  call: BuiltinCall,
-  work: (files: Host["files"], ...paths: string[]) => Promise<T>,
-): Promise<T> {
-  const places = paths.map(textOf);
-  const home = places.findIndex((path) => /^~(\/|$)/.test(path));
-  if (home >= 0) {
-    // A folder really named "~" would be made, and deleting *that* in a terminal goes badly wrong.
-    throw new TideError(
-      "E211",
-      `${name} can't use ~ for your home folder.`,
-      call.argSpans[home],
-      "Only the terminal knows what ~ means. Write the path in full, or start from the folder you run tide in.",
-    );
-  }
-  try {
-    return await call.waitFor(work(call.host.files, ...places));
-  } catch (error) {
-    if (!(error instanceof FileProblem)) throw error;
-    const shown = places.map((path) => repr(str(path))).join(" and ");
-    const message = `${name} couldn't use ${shown}: ${error.message}.`;
-    if (error.outside) throw new TideError("E229", message, call.span, error.hint);
-    throw new TideFailure("E228", message, call.span, FILE_HINT);
-  }
 }
 
 /** A built-in that asks something about text: starts_with, ends_with. */
@@ -750,7 +551,9 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
-    // write_file replaces a file and makes missing folders; rename_file never replaces one.
+    // write_file replaces a file and makes missing folders; rename_file
+    // never replaces one. append_file adds the text exactly as given: a new
+    // line is up to the program, as with write_file.
     write_file: {
       kind: "builtin",
       params: ["path", "text"],
@@ -760,6 +563,19 @@ export const BUILTINS = new Map<string, Builtin>(
       },
       async run([path, text], call) {
         await useFiles("write_file", [path], call, (files, at) => files.write(at, textOf(text)));
+        return NONE;
+      },
+    },
+
+    append_file: {
+      kind: "builtin",
+      params: ["path", "text"],
+      gives: ["none"],
+      check(args, call) {
+        checkTexts("append_file", this.params, args, call, 'append_file("log.txt", "Started\\n")');
+      },
+      async run([path, text], call) {
+        await useFiles("append_file", [path], call, (files, at) => files.append(at, textOf(text)));
         return NONE;
       },
     },
@@ -904,8 +720,8 @@ export const BUILTINS = new Map<string, Builtin>(
     },
 
     // Like contains and ==, these two care about capitals.
-    starts_with: textQuestion("starts_with", "start", (text, start) => text.startsWith(start)),
-    ends_with: textQuestion("ends_with", "end", (text, end) => text.endsWith(end)),
+    starts_with: textQuestion("starts_with", "beginning", (text, beginning) => text.startsWith(beginning)),
+    ends_with: textQuestion("ends_with", "ending", (text, ending) => text.endsWith(ending)),
 
     // slice takes the positions it goes from and to, both included and both
     // counted as items[…] counts them: from 1, or from -1 at the end. Asking
@@ -987,7 +803,12 @@ export const BUILTINS = new Map<string, Builtin>(
             rows.push({ item, key });
           });
           const keys = rows.map(({ key }) => key);
-          requireOneKind("sort", keys, call.argSpans[1], "The function must give all numbers or all Strings.");
+          requireOneKind(
+            "sort",
+            keys,
+            call.argSpans[1],
+            "The function must give values that are all one kind, like all numbers.",
+          );
         } else {
           for (const item of itemsOf(args[0])) rows.push({ item, key: item });
         }
@@ -1059,20 +880,7 @@ export const BUILTINS = new Map<string, Builtin>(
       check(args, call) {
         expectArgs("sum", this.params, args, call, 1, "sum([1, 2, 3])");
         need("sum", this.params, args, 0, "list", call);
-        for (const [i, item] of itemsOf(args[0] as Value).entries()) {
-          if (isNumber(item)) continue;
-          throw new TideError(
-            "E211",
-            `sum can only add numbers, but item ${i + 1} is ${showValue(item)}.`,
-            call.argSpans[0],
-            item.kind !== "string"
-              ? undefined
-              : // Text from split or input that holds a number is the likeliest mistake.
-                NUMBER_TEXT.test(item.value)
-                ? "These look like numbers written as text. Turn them into numbers first: sum(map(items, x => int(x)))"
-                : 'To put text together, use join: join(items, "")',
-          );
-        }
+        requireNumbers("sum", itemsOf(args[0] as Value), call);
       },
       async run(args, call) {
         return itemsOf(args[0]).reduce((total, item) => applyBinary("+", total, item, call.span), int(0n));
@@ -1129,10 +937,11 @@ export const BUILTINS = new Map<string, Builtin>(
         return NONE;
       },
     },
+    ...DATA_BUILTINS,
+    ...DATE_BUILTINS,
+    ...HELPER_BUILTINS,
   } satisfies Record<string, BuiltinBody>).map(([name, body]): [string, Builtin] => [name, { ...body, name }]),
 );
-
-type NumberValue = Extract<Value, { kind: "int" | "decimal" }>;
 
 /** min or max: `direction` is 1 for the smallest item and -1 for the largest. The first wins a tie. */
 function extremeBuiltin(name: string, direction: 1 | -1): BuiltinBody {
@@ -1150,56 +959,4 @@ function extremeBuiltin(name: string, direction: 1 | -1): BuiltinBody {
       return others.reduce((best, item) => (direction * inOrder(item, best) < 0 ? item : best), first);
     },
   };
-}
-
-// ---------------------------------------------------------------------------
-// Putting values in order, for sort, min and max
-// ---------------------------------------------------------------------------
-
-/** Below 0 if `a` comes first, 0 if they're equal, above 0 if `b` does: the same order as `<`. Both are numbers, or both Strings. */
-function inOrder(a: Value, b: Value): number {
-  if (a.kind === "string" && b.kind === "string") return compareText(a.value, b.value);
-  return toDecimal(a as NumberValue).compare(toDecimal(b as NumberValue));
-}
-
-const hasOrder = (value: Value) => isNumber(value) || value.kind === "string";
-
-/**
- * Checks that a list's items can be put in order. Looking at every item
- * first means a mistake is found the same way whatever order they're in.
- */
-function requireOrder(name: string, items: Value[], call: BuiltinSite): void {
-  const wrong = items.findIndex((item) => !hasOrder(item));
-  if (wrong !== -1) {
-    const item = items[wrong];
-    const [works, instead] =
-      name === "sort"
-        ? ["put numbers or Strings in order", "To choose what to sort by, use by: sort(items, by: item => item.price)"]
-        : ["compare numbers or Strings", `Give it what to compare: ${name}(map(items, item => item.price))`];
-    throw new TideError(
-      "E211",
-      `${name} can only ${works}, but item ${wrong + 1} is ${showValue(item)}.`,
-      call.argSpans[0],
-      item.kind === "record" || item.kind === "map" ? instead : item.kind === "none" ? NONE_HINT : undefined,
-    );
-  }
-  const use = name === "sort" ? "sort" : "compare";
-  requireOneKind(name, items, call.argSpans[0], `A list to ${use} needs all numbers or all Strings.`);
-}
-
-/** Checks that values are all numbers or all Strings, since there's no order between the two. */
-function requireOneKind(name: string, values: Value[], span: Span, hint: string): void {
-  if (values.every(isNumber) || !values.some(isNumber)) return;
-  throw new TideError("E202", `${name} can't put numbers and Strings in order together.`, span, hint);
-}
-
-/** What the function given to sort gives for an item: something that has an order. */
-export function requireSortKey(key: Value, call: BuiltinSite): void {
-  if (hasOrder(key)) return;
-  throw new TideError(
-    "E211",
-    `The function given to sort must give a number or a String, but it gave ${showValue(key)}.`,
-    call.argSpans[1],
-    key.kind === "none" ? NONE_HINT : "Give back what to sort by, like: sort(items, by: item => item.price)",
-  );
 }

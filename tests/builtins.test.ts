@@ -4,6 +4,8 @@
 // way a learner would use them; these tests cover the edges.
 // print, input and int are tested in tests/interpreter.test.ts.
 import { describe, expect, it } from "vitest";
+import { BUILTINS } from "../src/builtins.js";
+import { KEYWORDS } from "../src/lexer.js";
 import { run } from "../src/index.js";
 import { MemoryHost, runToText } from "./run.js";
 
@@ -18,6 +20,14 @@ async function errorAt(source: string): Promise<{ message: string; underline: st
 }
 
 describe("checking what a built-in was given", () => {
+  it("has names for its values that a program can use", () => {
+    // `f(start: 1)` can't be read, because start is a keyword.
+    const clashes = [...BUILTINS.values()].flatMap(({ name, params }) =>
+      params.filter((param) => KEYWORDS.has(param)).map((param) => `${name}(${param}: …)`),
+    );
+    expect(clashes).toEqual([]);
+  });
+
   it("counts the values", async () => {
     expect(await output("upper()")).toContain("upper takes 1 value, but got 0.");
     expect(await output('upper("a", "b")')).toContain("upper takes 1 value, but got 2.");
@@ -137,11 +147,11 @@ describe("sort", () => {
   it("explains lists it can't put in order", async () => {
     expect(await output("sort(5)")).toContain("sort needs a List for 'items', but this is an Int (5).");
     expect(await output("sort([1, [2]])")).toContain(
-      "sort can only put numbers or Strings in order, but item 2 is a List.",
+      "sort can only put numbers, Strings or dates in order, but item 2 is a List.",
     );
     const mixed = await output('sort([1, "a"])');
     expect(mixed).toContain("sort can't put numbers and Strings in order together.");
-    expect(mixed).toContain("Hint: A list to sort needs all numbers or all Strings.");
+    expect(mixed).toContain("Hint: A list to sort needs items that are all one kind, like all numbers.");
   });
 });
 
@@ -180,12 +190,12 @@ describe("sort with by and largest_first", () => {
     expect(await output("sort([1], largest_first: 1)")).toContain("sort needs a Bool for 'largest_first'");
     expect(await output("sort([1, none])")).toContain("use ??");
     const key = await output("sort([1], by: n => [n])");
-    expect(key).toContain("The function given to sort must give a number or a String, but it gave a List");
+    expect(key).toContain("The function given to sort must give a number, a String or a date, but it gave a List");
     expect(key).toContain("Hint: Give back what to sort by");
     expect(await output("sort([1], by: n => none)")).toContain("use ??");
     const mixed = await output('sort([1, 2], by: n => if n == 1 { "a" } else { 2 })');
     expect(mixed).toContain("sort can't put numbers and Strings in order together.");
-    expect(mixed).toContain("Hint: The function must give all numbers or all Strings.");
+    expect(mixed).toContain("Hint: The function must give values that are all one kind, like all numbers.");
   });
 });
 
@@ -219,9 +229,11 @@ describe("min and max", () => {
     expect(await output("max(3, 5)")).toContain("Hint: For example: max([3, 1, 2])");
     expect(await output("min(3)")).toContain("Hint: Put the values in a list: min([3, 1, 2])");
     const map = await output('max([1, ["a": 1]])');
-    expect(map).toContain("max can only compare numbers or Strings, but item 2 is a Map.");
+    expect(map).toContain("max can only compare numbers, Strings or dates, but item 2 is a Map.");
     expect(map).toContain("Hint: Give it what to compare: max(map(items, item => item.price))");
-    expect(await output('min([1, "a"])')).toContain("Hint: A list to compare needs all numbers or all Strings.");
+    expect(await output('min([1, "a"])')).toContain(
+      "Hint: A list to compare needs items that are all one kind, like all numbers.",
+    );
   });
 });
 
@@ -270,9 +282,9 @@ describe("replace, starts_with and ends_with", () => {
     expect(await output('replace("a1", 1, "b")')).toContain(
       "replace needs a String for 'old', but this is an Int (1).",
     );
-    expect(await output('starts_with("a", 1)')).toContain("starts_with needs a String for 'start'");
+    expect(await output('starts_with("a", 1)')).toContain("starts_with needs a String for 'beginning'");
     expect(await output('ends_with([1], "a")')).toContain("ends_with needs a String for 'text', but this is a List");
-    expect(await output('ends_with("a")')).toContain("ends_with is missing a value for 'end'.");
+    expect(await output('ends_with("a")')).toContain("ends_with is missing a value for 'ending'.");
   });
 });
 

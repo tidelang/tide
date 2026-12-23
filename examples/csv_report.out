@@ -1,0 +1,13 @@
+Cake, lemon
+City     Sales   Total
+----------------------
+Lisbon       2    6.25
+Oslo         2    7.75
+["city,total", "Lisbon,6.25", "Oslo,7.75"]
+[{"city": "Lisbon", "total": 6.25}, {"city": "Oslo", "total": 7.75}]
+{
+  "city": "Lisbon",
+  "total": 6.25
+}
+csv can't read this text: line 3 has 1 cell, but the first row has 2.
+0

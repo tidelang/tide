@@ -12,10 +12,12 @@ import type { BinaryOp } from "./ast.js";
 import { TideError, type Span } from "./errors.js";
 import {
   bool,
+  compareDates,
   compareText,
   decimal,
   describeType,
   int,
+  isDate,
   isNumber,
   list,
   placesOf,
@@ -78,6 +80,7 @@ function arithmetic(op: ArithmeticOp, left: Value, right: Value, span: Span): Va
       `Can't ${VERBS[op]} ${describeType(left)} and ${describeType(right)}.`,
       span,
       noneHint(left, right) ??
+        (isDate(left) || isDate(right) ? DATE_HINT : undefined) ??
         (mentionsText
           ? 'Tide never converts types for you. To put a value inside text, use interpolation: "Total: {total}"'
           : undefined),
@@ -149,12 +152,17 @@ function compare(op: "<" | "<=" | ">" | ">=", left: Value, right: Value, span: S
   } else if (left.kind === "string" && right.kind === "string") {
     // Strings compare ignoring case ("adam" < "Zoe"), the same order sort uses.
     order = compareText(left.value, right.value);
+  } else if (isDate(left) && left.kind === right.kind) {
+    order = compareDates(left, right as typeof left);
   } else {
     throw new TideError(
       "E202",
       `Can't compare ${describeType(left)} and ${describeType(right)} with ${op}.`,
       span,
-      noneHint(left, right) ?? "Both sides need to be numbers, or both need to be Strings.",
+      noneHint(left, right) ??
+        (isDate(left) || isDate(right)
+          ? 'Both sides need to be Dates, or both DateTimes. Text becomes one with date("2026-12-23"), and a DateTime with .date'
+          : "Both sides need to be numbers, or both need to be Strings."),
     );
   }
   switch (op) {
@@ -175,6 +183,10 @@ function compare(op: "<" | "<=" | ">" | ">=", left: Value, right: Value, span: S
  */
 export const NONE_HINT =
   "none means there's no value here. To use a fallback when a value is missing, use ??, like: count ?? 0";
+
+/** Whether `date + 7` means days or months isn't clear from the code, so functions say which. */
+const DATE_HINT =
+  "To move a date, use add_days(date, 7). To count the days from one to another, use days_between(today(), date)";
 
 function noneHint(left: Value, right: Value): string | undefined {
   return left.kind === "none" || right.kind === "none" ? NONE_HINT : undefined;

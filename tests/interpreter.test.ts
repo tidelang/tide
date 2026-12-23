@@ -173,7 +173,7 @@ describe("interpreter", () => {
     expect(await output("(1)(2)")).toContain("An Int can't be called like a function.");
     expect(await output("var xs = [1]\nxs.add()")).toContain("add takes exactly one value, but got 0.");
     expect(await output("var xs = [1]\nxs.ad(2)")).toContain("Did you mean 'add'?");
-    expect(await output("var xs = [1]\nxs.shuffle()")).toContain("List methods: add, insert_at, remove_at.");
+    expect(await output("var xs = [1]\nxs.zebra()")).toContain("List methods: add, insert_at, remove_at.");
     const noMethods = await output('"abc".add(1)');
     expect(noMethods).toContain("Unknown method 'add' on a String.");
     expect(noMethods).not.toContain("Hint");

@@ -12,6 +12,7 @@
 
 import type * as ast from "./ast.js";
 import { BUILTINS, PIPED_HINT } from "./builtins.js";
+import { DAY_SECONDS, UNIX_START, clockText, dayOf, offsetText, monthName, partsOfDay, weekday } from "./dates.js";
 import { Decimal } from "./decimal/decimal.js";
 import type { BindingKind } from "./environment.js";
 import { TideError, countRange, didYouMean, type Span } from "./errors.js";
@@ -38,6 +39,10 @@ import {
   typeName,
   withArticle,
   type Callable,
+  date,
+  shownBy,
+  type DateTimeValue,
+  type DateValue,
   type ErrorValue,
   type FunctionValue,
   type ListValue,
@@ -404,6 +409,18 @@ export function requirePosition(index: Value, node: { span: Span }): bigint {
 
 // Maps, like BUILTINS, so names such as `constructor` are never found by accident.
 const PROPERTIES: Partial<Record<Value["kind"], Map<string, (v: any) => Value>>> = {
+  date: new Map<string, (v: DateValue) => Value>(dayProperties((v) => v.day)),
+  datetime: new Map<string, (v: DateTimeValue) => Value>([
+    ["date", (v) => date(dayOf(shownBy(v)))],
+    ["time", (v) => str(clockText(shownBy(v) % DAY_SECONDS).slice(0, 5))],
+    ...dayProperties<DateTimeValue>((v) => dayOf(shownBy(v))),
+    ["hour", (v) => int((shownBy(v) % DAY_SECONDS) / 3600n)],
+    ["minute", (v) => int((shownBy(v) / 60n) % 60n)],
+    ["second", (v) => int(shownBy(v) % 60n)],
+    ["zone", (v) => str(v.zone.name)],
+    ["offset", (v) => str(offsetText(v.offset))],
+    ["unix", (v) => int(v.moment - UNIX_START)],
+  ]),
   error: new Map<string, (v: ErrorValue) => Value>([["message", (v: ErrorValue) => str(v.message)]]),
   map: new Map<string, (v: MapValue) => Value>([
     ["length", (v: MapValue) => int(BigInt(v.entries.size))],
@@ -426,6 +443,17 @@ const PROPERTIES: Partial<Record<Value["kind"], Map<string, (v: any) => Value>>>
     ["is_empty", (v: { value: string }) => bool(v.value.length === 0)],
   ]),
 };
+
+/** What a Date and a DateTime share, given how to find the day of one. */
+function dayProperties<T>(dayFrom: (value: T) => bigint): [string, (value: T) => Value][] {
+  return [
+    ["year", (v) => int(partsOfDay(dayFrom(v)).year)],
+    ["month", (v) => int(partsOfDay(dayFrom(v)).month)],
+    ["day", (v) => int(partsOfDay(dayFrom(v)).day)],
+    ["month_name", (v) => str(monthName(partsOfDay(dayFrom(v)).month))],
+    ["weekday", (v) => str(weekday(dayFrom(v)))],
+  ];
+}
 
 const METHODS: Partial<Record<Value["kind"], string[]>> = {
   list: ["add", "insert_at", "remove_at"],

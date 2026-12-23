@@ -14,6 +14,7 @@
 import type { Host, NoAnswer, WebPage } from "../src/host.js";
 import { run, runTests } from "../src/index.js";
 import { MemoryFiles } from "./memory-files.js";
+import { systemClock } from "./clock.js";
 import { FETCH_TIMEOUT_MS, fetchPage, randomFraction, sleep } from "./web.js";
 
 /**
@@ -58,6 +59,7 @@ export class WorkerHost implements Host {
   /** A pretend folder. Each run gets a new worker, so every program starts with an empty one. */
   readonly files = new MemoryFiles();
   readonly args = [];
+  readonly clock = systemClock;
 
   constructor(private readonly send: (message: ToPage) => void) {}
 

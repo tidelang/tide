@@ -9,6 +9,7 @@ import type { Host, WebPage } from "../src/host.js";
 import { NodeFiles } from "./node-files.js";
 import { notAllowed, requirePublic } from "./node-web.js";
 import { shown } from "./terminal.js";
+import { systemClock } from "./clock.js";
 import { FETCH_TIMEOUT_MS, NO_CONNECTION, fetchPage, randomFraction, sleep } from "./web.js";
 
 /** What a shell reports for a program that stopped because nobody was reading its output (128 + signal 13, SIGPIPE). */
@@ -29,6 +30,7 @@ function stopWriting(error: NodeJS.ErrnoException): void {
 }
 
 export class NodeHost implements Host {
+  readonly clock = systemClock;
   private reader: readline.Interface | null = null;
   private lines: AsyncIterator<string> | null = null;
   /** True once the input has ended. Lines read before then can still be waiting in `lines`. */

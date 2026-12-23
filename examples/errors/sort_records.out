@@ -1,5 +1,5 @@
 Error E211 on line 3, column 12 in sort_records.tide
-sort can only put numbers or Strings in order, but item 1 is an Item.
+sort can only put numbers, Strings or dates in order, but item 1 is an Item.
 
   3 | print(sort(cart))
     |            ^^^^

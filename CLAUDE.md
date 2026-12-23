@@ -48,6 +48,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 - `npm run dev -- fmt examples/<name>.tide` tidies an example. Tests require it for all of them except `errors/` and the spec's tour
 - `npm link` then `tide run examples/hello.tide` runs Tide from anywhere
 - `npm run site:dev` / `site:build` / `site:preview` run the docs site from the root, after installing it once with `cd site && npm ci`. Its Tide code blocks are tested by `npm test`
+- `npm run browser:check` builds the site and tests Tidepool in real Chrome. Run it after changing `hosts/browser.ts`, `hosts/web.ts`, `hosts/memory-files.ts` or Tidepool; it isn't in `npm run check`
 - Debugging: `.vscode/launch.json` runs the CLI or vitest from source via `node --import tsx`, so breakpoints in `src/*.ts` work without a build. Keep it working when changing the CLI's arguments or the test setup.
 
 ## Testing
@@ -96,6 +97,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/overrides.md`: every npm `overrides` entry, why it's there and when to remove it.
 - `docs/agents.md`: the plan for packaging Tide for AI agents (not built yet).
 - `docs/vscode.md`: the VS Code extension in `vscode/`: trying it, installing it locally, what publishing needs.
+- `docs/maintenance.md`: what Tide relies on from Node, browsers and JavaScript, what notices a change, and what to do.
 - `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
 - `CHANGELOG.md`: what changed, newest first.
 
@@ -113,6 +115,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
 | Learn something non-obvious a future session would need (a trap, a convention) | This file, in the relevant section |
+| Use something new from Node, the browser or JavaScript | `docs/maintenance.md`, and the site's `start/under-the-hood.md` if a user would notice |
 | Add or remove an npm `overrides` entry | `docs/overrides.md` (a row and its reason) |
 | Bump the version | `package.json`, `src/version.ts`, and rename **Unreleased** in `CHANGELOG.md` |
 

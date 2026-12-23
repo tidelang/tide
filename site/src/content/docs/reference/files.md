@@ -9,6 +9,7 @@ sidebar:
 | --- | --- |
 | `read_file(path)` | gives the text in a file. Every line ending arrives as `\n`, on Windows too |
 | `write_file(path, text)` | puts `text` in a file, replacing what was there. Makes the file, and any folder on the way, if needed |
+| `append_file(path, text)` | adds `text` to the end of a file, making it if needed. It adds only what you give it, so end a line with `\n` |
 | `rename_file(path, new_path)` | renames a file, or moves it to another folder. It never replaces another file |
 | `list_folder(path)` | gives a list of the names in a folder, in order. A folder's name ends with `/`. Without `path`, it lists the folder you run `tide` from |
 | `arguments()` | gives the words after the program's name, as a list of `String`s |
@@ -19,8 +20,7 @@ write_file("ideas.txt", "Kyoto")
 print(list_folder())
 print(list_folder("trips"))
 
-let places = read_file("trips/2026.txt") then split("\n")
-write_file("trips/2026.txt", join(places + ["Cork"], "\n"))
+append_file("trips/2026.txt", "\nCork")
 print(read_file("trips/2026.txt") then split("\n"))
 ```
 
@@ -63,7 +63,7 @@ All the flags, and what's up to you when you run someone else's program or let a
 
 ## How it works
 
-In your terminal, Tide runs on [Node.js](https://nodejs.org/) and uses Node's built-in file tools to open, read and write files, with no other packages. Node itself can reach every file you can, so the limits on this page are Tide's own: it checks each path and web address before handing it to Node. In Tidepool there's no Node, and the pretend folder is only in your browser's memory.
+In your terminal, Tide runs on [Node.js](https://nodejs.org/) and uses Node's built-in file tools to open, read and write files, with no other packages. Node itself can reach every file you can, so the limits on this page are Tide's own: it checks each path and web address before handing it to Node. In Tidepool there's no Node, and the pretend folder is only in your browser's memory. [What Tide runs on](../../start/under-the-hood/) covers the rest of the language.
 
 ## Arguments
 

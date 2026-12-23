@@ -1,6 +1,7 @@
 // The `tide` command. Most tests call `main()` in-process with fake I/O, so
 // they're fast and coverage can see them. The last group runs the real
 // command as a separate process, to check exit codes and the entry point.
+import { systemClock } from "../hosts/clock.js";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,6 +50,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       wait: async () => {},
       fetch: async () => ({ status: 200, text: "" }),
       random: () => 0,
+      clock: systemClock,
       close: () => closed++,
     }),
   };

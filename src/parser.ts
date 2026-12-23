@@ -1152,7 +1152,7 @@ class Parser {
   private doubledHabit(): string | undefined {
     const [first, second] = [this.pos - 2, this.pos - 1].map((i) => this.tokens[i]?.text);
     const found = this.current().text;
-    if (second === "*" && found === "*") return "Tide has no powers. Multiply instead: n * n";
+    if (second === "*" && found === "*") return "Tide has no **. Use power instead: power(2, 8)";
     if (found === "=" && (second === "==" || second === "!=")) return `Tide's own is shorter: a ${second} b`;
     const changes = ["+", "-", "*", "/", "//", "%"].includes(second) && found === "=";
     const counts = (second === "+" && found === "+") || (first === "-" && second === "-");

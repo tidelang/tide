@@ -1,4 +1,5 @@
-// Reading JSON, the text format most web APIs answer with, for `json(text)`.
+// JSON, the text format most web APIs answer with: reading it for
+// `json(text)`, and writing it for `to_json(value)` (at the end).
 //
 // Why not JavaScript's own JSON.parse? It turns every number into a
 // JavaScript number, so 0.1 would stop being exact and a long id like
@@ -7,17 +8,22 @@
 // parser in miniature: the same recursive descent as src/parser.ts, with
 // one method per kind of thing.
 
+import { offsetText } from "./dates.js";
 import { Decimal } from "./decimal/decimal.js";
 import { MAX_NESTING } from "./lexer.js";
 import {
   FALSE,
   NONE,
   TRUE,
+  byTextName,
   decimal,
   decimalFromText,
   int,
   list,
+  display,
   mapKeyId,
+  repr,
+  showValue,
   str,
   type MapValue,
   type Value,
@@ -176,5 +182,62 @@ class JsonReader {
   private where(): string {
     const lines = this.text.slice(0, this.position).split("\n");
     return `line ${lines.length}, column ${lines[lines.length - 1].length + 1}`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Writing JSON, for `to_json(value)`
+// ---------------------------------------------------------------------------
+
+/** A value JSON has no way to write. The message says what, said so it fits in a sentence. */
+export class NotJson extends Error {}
+
+/**
+ * Writes a value as JSON, on one line, or with one item per line if there's
+ * an `indent`. Numbers keep every digit. A record is written like a map of
+ * its fields, and a date as text, since JSON has neither.
+ */
+export function writeJson(value: Value, indent = "", around = "\n"): string {
+  const inside = around + indent;
+  const wrap = (open: string, parts: string[], close: string): string => {
+    if (parts.length === 0) return open + close;
+    return indent === "" ? open + parts.join(", ") + close : open + inside + parts.join("," + inside) + around + close;
+  };
+  const pairs = (entries: Map<string, Value>) =>
+    wrap(
+      "{",
+      [...entries].map(([key, item]) => `${JSON.stringify(key)}: ${writeJson(item, indent, inside)}`),
+      "}",
+    );
+  switch (value.kind) {
+    case "none":
+      return "null";
+    case "string":
+      return JSON.stringify(value.value);
+    case "int":
+    case "decimal":
+    case "bool":
+      return repr(value);
+    case "date":
+      return JSON.stringify(display(value));
+    case "datetime":
+      // The usual way to write a moment for other programs: a T in the
+      // middle, and the offset, so everyone reads the same moment from it.
+      return JSON.stringify(`${display(value).slice(0, 19).replace(" ", "T")}${offsetText(value.offset)}`);
+    case "list":
+      return wrap(
+        "[",
+        value.items.map((item) => writeJson(item, indent, inside)),
+        "]",
+      );
+    case "map": {
+      const named = byTextName(value);
+      if (named) return pairs(named);
+      throw new NotJson("a Map with the same key as both a String and an Int");
+    }
+    case "record":
+      return pairs(value.fields);
+    default:
+      throw new NotJson(showValue(value));
   }
 }

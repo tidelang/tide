@@ -27,9 +27,33 @@ const FUNCTIONS = new Map([
   ...each(["range"], "To count, write a range: for i in 1 to 10 { … }"),
   ...each(["enumerate"], "To get each item's position too, name it in the loop: for item, n in items { … }"),
   ...each(["forEach", "foreach", "each"], "To do something with each item, use a loop: for item in items { … }"),
-  ...each(["abs"], "To drop a minus sign, use if: if n < 0 { -n } else { n }"),
-  ...each(["floor"], "To round down, divide by 1 with //: n // 1"),
-  ...each(["pow"], "Tide has no powers. Multiply instead: n * n"),
+  ...each(["floor"], instead("round_down(number)")),
+  ...each(["ceil"], instead("round_up(number)")),
+  ...each(["pow"], instead("power(2, 8)")),
+  ...each(["mean", "avg"], instead("average(numbers)")),
+  ...each(["some"], instead("any(items, x => x > 5)")),
+  ...each(["every"], instead("all(items, x => x > 5)")),
+  ...each(["set", "Set", "uniq", "distinct"], instead("unique(items)")),
+  ...each(["groupby", "groupBy", "Counter"], instead("group_by(items, item => item.city)")),
+  ...each(["index", "indexOf", "index_of", "findIndex"], instead("position_of(items, item)")),
+  ...each(["ljust", "padEnd", "pad_end", "pad_right"], instead("align_left(text, 12)")),
+  ...each(["rjust", "padStart", "pad_start", "pad_left"], instead("align_right(text, 12)")),
+  ...each(["zip"], "To go through two lists together, name the position: for item, n in items { … others[n] … }"),
+  ...each(["dumps", "stringify"], instead("to_json(value)")),
+  ...each(["loads", "parse"], instead("json(text)")),
+  ...each(["DictReader", "read_csv"], instead("csv(read_file(path))")),
+  ...each(["DictWriter", "write_csv"], instead("write_file(path, to_csv(rows))")),
+  ...each(["strptime", "fromisoformat", "parse_date"], instead('date("2026-12-23")')),
+  ...each(["strftime", "format_date"], 'Put the parts in a string: "{day.day} {day.month_name} {day.year}"'),
+  ...each(["timedelta"], "To move a date, use add_days(date, 7) or add_months(date, 1)"),
+  ...each(["astimezone", "to_timezone", "withTimeZone", "tz_convert"], instead('in_zone(time, "Asia/Tokyo")')),
+  ...each(
+    ["timestamp", "getTime"],
+    "For the seconds since 1970, use .unix: now().unix. To go back, use from_unix(seconds)",
+  ),
+  ...each(["fromtimestamp", "from_timestamp"], instead("from_unix(seconds)")),
+  ...each(["exists", "file_exists", "existsSync"], 'Read it, and handle a missing file: read_file(path) else { "" }'),
+  ...each(["appendFile", "appendFileSync"], instead('append_file("log.txt", text)')),
   ...each(["reduce", "fold"], "To add items up, use sum(items). For anything else, use a loop with a var."),
   ...each(["exit", "quit"], "To end the program, use return outside any function."),
   ...each(["sleep"], "To pause, use wait, with a number of seconds: wait(2)"),
@@ -45,14 +69,17 @@ const FUNCTIONS = new Map([
   ...each(["lowercase", "to_lower", "toLowerCase"], instead("lower(text)")),
   ...each(["strip"], instead("trim(text)")),
   ...each(["includes"], instead("contains(items, item)")),
-  ...each(["startswith", "startsWith"], instead("starts_with(text, start)")),
-  ...each(["endswith", "endsWith"], instead("ends_with(text, end)")),
+  ...each(["startswith", "startsWith"], instead("starts_with(text, beginning)")),
+  ...each(["endswith", "endsWith"], instead("ends_with(text, ending)")),
   ...each(["replaceAll", "replace_all"], instead("replace(text, old, new)")),
   ...each(["toFixed"], instead("round(number, 2)")),
 ]);
 
 /** Names other languages have, used as a value: `console.log(…)`, `this.x`. */
 const NAMES = new Map([
+  ["JSON", "Tide reads JSON with json(text), and writes it with to_json(value)"],
+  ["Math", "Tide's number functions stand alone, like round(2.5), abs(-5) and max(items)"],
+  ["Date", 'For today\'s date, use today(). To read one from text, use date("2026-12-23")'],
   ["console", 'To show something, use print: print("Hello!")'],
   ["this", "In a type's method, the value itself is called self: self.price"],
   ["pass", "A block that does nothing can be left empty: { }"],
@@ -122,11 +149,20 @@ export function statementHabit(word: string): string | undefined {
 }
 
 /** What a value is called in hints when the code has no name for it. */
-const CALLED: Partial<Record<Value["kind"], string>> = { list: "items", string: "text", map: "ages" };
+const CALLED: Partial<Record<Value["kind"], string>> = {
+  list: "items",
+  string: "text",
+  map: "ages",
+  date: "day",
+  datetime: "time",
+};
 
 /** What built-ins call their first value, for each kind of value they work on. */
 const FIRST_PARAMS: Partial<Record<Value["kind"], string[]>> = {
-  list: ["items", "numbers", "value"],
+  list: ["items", "numbers", "value", "rows"],
+  map: ["value"],
+  date: ["date"],
+  datetime: ["datetime", "date"],
   string: ["text", "value"],
   int: ["number"],
   decimal: ["number"],

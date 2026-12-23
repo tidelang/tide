@@ -1,0 +1,2 @@
+let rows = csv("name,age\nSam,30\nAna")
+print(rows)

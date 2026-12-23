@@ -15,8 +15,9 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check as checkProgram, parseSource, run, runTests, type Host } from "../src/index.js";
+import { systemClock } from "../hosts/clock.js";
 import { MemoryFiles } from "../hosts/memory-files.js";
-import type { NoAnswer, WebPage } from "../src/host.js";
+import type { Clock, NoAnswer, WebPage } from "../src/host.js";
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../examples/", import.meta.url));
 
@@ -102,6 +103,20 @@ export class MemoryHost implements Host {
     }
     throw new Error("no connection, or the address doesn't exist");
   }
+
+  /** The time zone the fake computer is in. */
+  zone = "Africa/Johannesburg";
+
+  /**
+   * The fake clock starts at 2:30 in the afternoon on 23 December 2026 in
+   * Johannesburg, which is two hours ahead of UTC all year. The zones are
+   * the real ones, from the computer.
+   */
+  readonly clock: Clock = {
+    ...systemClock,
+    now: () => Date.UTC(2026, 11, 23, 12, 30) + this.now,
+    zone: () => this.zone,
+  };
 
   private seed = 2026;
 

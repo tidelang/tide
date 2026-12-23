@@ -1,4 +1,4 @@
-// Waiting and web requests, shared by the terminal host (hosts/node.ts) and
+// Waiting, chance and web requests, shared by the terminal host (hosts/node.ts) and
 // Tidepool's host (hosts/browser.ts). Both run where `setTimeout` and
 // `fetch` exist (Node and a Web Worker), so one version serves both.
 

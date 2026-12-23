@@ -16,7 +16,7 @@ for fruit, n in ["apple", "banana"] {
 
 ## Install
 
-Tide needs [Node.js](https://nodejs.org/) 24 or newer. It runs on Node and uses its built-in tools for files, input and web requests, with no other packages.
+Tide needs [Node.js](https://nodejs.org/) 24 or newer. It runs on Node and uses its built-in tools for files, input, web requests, the clock and random numbers, with no other packages. [What Tide runs on](https://tidelang.github.io/tide/start/under-the-hood/) has the full list.
 
 ```sh
 npm install -g @tidelang/tide
@@ -90,6 +90,7 @@ Install scripts of dependencies are turned off (`.npmrc`) as a security measure;
 | `npm run format` | Formats the TypeScript and JSON with Prettier |
 | `npm run inspect -- ast "print(1 + 2)"` | Shows the syntax tree for some code (or `tokens` for the lexer's tokens) |
 | `npm run examples:update` | Rewrites each `examples/*.out` from the current output (check the diff!) |
+| `npm run browser:check` | Tests Tidepool in real Chrome (see [docs/maintenance.md](docs/maintenance.md)) |
 | `npm run site:dev` | Previews the docs site locally, after `cd site && npm ci` once (see [docs/site.md](docs/site.md)) |
 
 ## How it works

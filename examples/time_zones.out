@@ -1,0 +1,14 @@
+14:00 on Friday in Europe/London
+19:30 on Friday in Asia/Kolkata
+23:00 on Friday in Asia/Tokyo
+true
+2026-03-09 09:00:00 America/New_York
+2026-03-09 10:00:00 America/New_York
+2026-03-08 03:30:00 America/New_York
+-04:00 then -05:00
+60
+"2026-03-08 02:30" never happens in America/New_York: the clocks skip it.
+2026-03-08 04:00:00 America/New_York
+2026-12-23 23:30:00 Asia/Tokyo
+2026-12-23 12:30:00 UTC
+"2026-03-06T09:00:00-05:00"

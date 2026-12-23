@@ -1,0 +1,8 @@
+Error E231 on line 1, column 16 in csv_short_row.tide
+csv can't read this text: line 3 has 1 cell, but the first row has 2.
+
+  1 | let rows = csv("name,age\nSam,30\nAna")
+    |                ^^^^^^^^^^^^^^^^^^^^^^^
+
+Hint: To handle it, add else: csv(text) else err { … }
+More: tide explain E231

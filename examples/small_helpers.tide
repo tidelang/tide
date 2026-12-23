@@ -1,0 +1,28 @@
+let scores = [72, 95, 88, 72]
+
+# Questions about a whole list
+print(any(scores, s => s > 90))
+print(all(scores, s => s > 90))
+print(unique(scores))
+print(position_of(scores, 88))
+print(position_of(scores, 100) ?? "not there")
+
+# Numbers
+print(average([4, 5, 9]))
+print(abs(-3.50))
+print(round_up(2.1))
+print(round_down(-2.1))
+print(power(2, 10))
+print(sqrt(144))
+print(round(sqrt(2), 3))
+print(with_commas(1234567.50))
+
+# Text in neat columns
+for name, score in ["Sam": 9, "Alexandra": 10] {
+  print("{align_left(name, 12)}{align_right("{score}", 3)}")
+}
+print(repeat_text("~", 15))
+
+# The same items in a new order
+let cards = shuffle(1 to 5)
+print(sort(cards))

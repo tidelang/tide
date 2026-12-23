@@ -17,7 +17,7 @@ tea
 milk
 ```
 
-`write_file` makes the file, or replaces what was in it. The `\n` starts a new line.
+`write_file` makes the file, or replaces what was in it. The `\n` starts a new line. To add to the end and keep the rest, use `append_file("list.txt", "\nbread")`.
 
 ## Line by line
 

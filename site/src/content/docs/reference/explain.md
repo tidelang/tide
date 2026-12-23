@@ -2,7 +2,7 @@
 title: Explaining code
 description: See what any line of Tide does in plain English with tide explain.
 sidebar:
-  order: 18
+  order: 20
 ---
 
 `tide explain` says what code does in plain English. It's handy for reading someone else's program, or for checking that a line does what you meant.

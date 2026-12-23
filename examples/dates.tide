@@ -1,0 +1,33 @@
+# A date is a day. Write it as year-month-day.
+let party = date("2026-12-31")
+print(party)
+print("{party.weekday} {party.day} {party.month_name} {party.year}")
+
+# Move it by days or months. A month's last day stays a last day.
+print(add_days(party, 1))
+print(add_days(party, -7))
+print(add_months(date("2027-01-31"), 1))
+
+# Count the days between two dates, and put dates in order.
+print(days_between(date("2026-12-25"), party))
+print(party > date("2026-12-25"))
+let trips = [date("2027-05-02"), date("2026-08-14"), date("2027-01-09")]
+print(sort(trips).first)
+
+# A datetime has a time of day too.
+let begins = datetime("2026-12-31 22:15")
+let ends = add_hours(begins, 3)
+print(ends)
+print(ends.date == add_days(party, 1))
+print("{ends.hour}:{ends.minute}")
+print(seconds_between(begins, ends) // 60)
+
+# today() and now() read the computer's clock.
+print(now().date == today())
+
+# People type days that don't exist.
+let typed = date("2026-02-30") else err {
+  print(err.message)
+  today()
+}
+print(typed == today())

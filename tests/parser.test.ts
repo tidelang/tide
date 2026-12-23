@@ -264,7 +264,7 @@ describe("parser", () => {
     const unknown = parseError("let x: zebra = 1");
     expect(unknown.message).toBe("Unknown type 'zebra'.");
     expect(unknown.hint).toBe(
-      "Types you can use: Int, Decimal, String, Bool, List, Map, Function, Error, Task, or one made with type.",
+      "Types you can use: Int, Decimal, String, Bool, List, Map, Function, Date, DateTime, Error, Task, or one made with type.",
     );
     expect(parseError("let x: strng = 1").hint).toBe("Did you mean 'String'?");
     expect(parseError("let x: Integer = 1").hint).toBe("Tide calls it Int.");

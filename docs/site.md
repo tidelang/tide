@@ -46,7 +46,7 @@ Tidepool runs the real interpreter in the browser. The pieces:
 - `site/src/components/Tidepool.astro`: the editor, the Run, Test, Stop, Explain and Share buttons (Explain calls `src/explain.ts` right on the page, since it never runs the program), the output, the answer box for `input()`, and the examples menu, which loads files from `examples/` (add one by importing it at the top of the script).
 - `site/src/tidepool/worker.ts`: the Web Worker each run gets. It only connects messages to `WorkerHost`.
 - `src/highlight.ts`: colours the code as you type (see below).
-- `hosts/browser.ts`: `WorkerHost` (the `Host` that turns `print` and `input` into messages), the message types, and the share-link encoding. All the logic lives here so `tests/browser-host.test.ts` can test it without a browser.
+- `hosts/browser.ts`: `WorkerHost` (the `Host` that turns `print` and `input` into messages), the message types, and the share-link encoding. All the logic lives here so `tests/browser-host.test.ts` can test it without a browser. `npm run browser:check` tests the finished page in real Chrome (`docs/maintenance.md`).
 
 Run starts a fresh worker; Stop (or a new Run) ends it, so a program that never finishes can't freeze the page and the interpreter needs no stop check. After 5,000 lines of output the page stops the program, and it adds output to the page once per frame, not once per line. Output is always added as text, never as HTML, because a share link can hold anyone's program. A share link is the page address plus `#code=` and the program as base64url; the part after `#` never reaches a server.
 

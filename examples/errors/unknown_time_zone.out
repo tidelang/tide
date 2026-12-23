@@ -1,0 +1,8 @@
+Error E233 on line 1, column 11 in unknown_time_zone.tide
+There's no time zone called "Tokyo".
+
+  1 | print(now("Tokyo"))
+    |           ^^^^^^^
+
+Hint: Did you mean 'Asia/Tokyo'?
+More: tide explain E233

@@ -115,6 +115,13 @@ describe("WorkerHost tests and tasks", () => {
     expect(sent[0]).toMatchObject({ type: "done", ok: false });
   });
 
+  it("reads the real clock", async () => {
+    const { host, sent } = makeHost();
+    await host.receive({ type: "run", source: "print(now().year)" });
+    const [year] = sent.flatMap((message) => (message.type === "print" ? [Number(message.text)] : []));
+    expect(Math.abs(year - new Date().getFullYear())).toBeLessThanOrEqual(1);
+  });
+
   it("rolls real dice", async () => {
     const { host, sent } = makeHost();
     await host.receive({ type: "run", source: "for i in 1 to 100 { print(random(1 to 1_000)) }" });

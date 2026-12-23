@@ -32,7 +32,18 @@ describe("error code explanations", () => {
     for (const code of codes) expect(code).toMatch(/^E[123]\d\d$/);
     expect([...codes].sort()).toEqual(codes);
     expect(new Set(codes).size).toBe(codes.length);
-    const files = ["lexer", "parser", "interpreter", "builtins", "operators", "rules", "checker"];
+    const files = [
+      "builtins/shared",
+      "builtins/data",
+      "builtins/dates",
+      "lexer",
+      "parser",
+      "interpreter",
+      "builtins",
+      "operators",
+      "rules",
+      "checker",
+    ];
     const source = (await Promise.all(files.map((f) => readFile(join(ROOT, "src", `${f}.ts`), "utf8")))).join("\n");
     for (const code of codes) expect(source, `${code} is never used`).toContain(`"${code}"`);
   });

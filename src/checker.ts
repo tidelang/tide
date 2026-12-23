@@ -54,6 +54,7 @@ import {
   RESPONSE,
   eachWho,
   requireAnswer,
+  requireGroupKey,
   requireSortKey,
   withResponse,
   type Builtin,
@@ -129,6 +130,7 @@ import {
   type MadeTypes,
   type TypeValue,
   type Value,
+  type DateValue,
 } from "./values.js";
 
 /**
@@ -150,6 +152,8 @@ const ANYTHING: Possible = [
   SOME.decimal,
   SOME.string,
   SOME.bool,
+  SOME.date,
+  SOME.datetime,
   SOME.list,
   SOME.map,
   SOME.record,
@@ -1315,7 +1319,11 @@ class Checker {
     }
     const fns = callee.kind === "Name" ? this.name(callee, scope, unknownFunction) : this.expr(callee, scope);
     const [only, ...others] = fns;
-    if (others.length === 0 && only?.kind === "builtin" && ["map", "filter", "find", "sort"].includes(only.name)) {
+    if (
+      others.length === 0 &&
+      only?.kind === "builtin" &&
+      ["map", "filter", "find", "sort", "any", "all", "group_by"].includes(only.name)
+    ) {
       for (const value of [...given.values, ...given.named.map((arg) => arg.value)].flat()) {
         if (isCallable(value) && isOwnArrow(call, value)) this.learned.forItems.add(value);
       }
@@ -1432,6 +1440,8 @@ class Checker {
         if (values[1]) this.eachItem(fn, lists, items, values[1], context);
         return [holding("list", items)];
       case "reverse":
+      case "unique":
+      case "shuffle":
         return [holding("list", items)];
       case "find":
         this.eachItem(fn, lists, items, values[1]!, context);
@@ -1441,6 +1451,16 @@ class Checker {
           ...(lists.length > 0 ? [holding("list", items)] : []),
           ...(values[0]!.some(({ kind }) => kind === "string") ? [SOME.string] : []),
         ];
+      case "any":
+      case "all":
+        this.eachItem(fn, lists, items, values[1]!, context);
+        break; // a Bool, as its `gives` says
+      case "group_by":
+        return [holding("map", [holding("list", items)], this.eachItem(fn, lists, items, values[1]!, context))];
+      case "csv":
+        return [holding("list", [holding("map", [SOME.string], [SOME.string])])];
+      case "average":
+        return lists.every((value) => value.items.length > 0) ? [SOME.decimal] : [SOME.decimal, UNLIKELY_NONE];
       case "min":
       case "max":
         // As with .first: none for an empty list, but too rarely to warn about.
@@ -1473,10 +1493,11 @@ class Checker {
         const who = eachWho(builtin.name, fn);
         const site = { span: context.span, argSpans: [context.argSpans[0]], who };
         const could = this.callValue(fn, { values: [items], named: [] }, site);
-        if (builtin.name === "filter" || builtin.name === "find") {
+        if (["filter", "find", "any", "all"].includes(builtin.name)) {
           this.tryEach(could, (answer) => void requireAnswer(builtin.name, answer, context));
         }
         if (builtin.name === "sort") this.tryEach(could, (key) => requireSortKey(key, context));
+        if (builtin.name === "group_by") this.tryEach(could, (key) => void requireGroupKey(key, context));
         return could;
       });
     if (lists.every((value) => value.items.length > 0)) return work();
@@ -1569,7 +1590,7 @@ function oneOf(kind: Plain["kind"], written: ReadonlyMap<string, Value>): Value 
 
 /** Only the kind of what an operator or a property gave: 5 becomes "some Int". */
 function anyOf(value: Value): Value {
-  return SOME[(value as Plain).kind];
+  return SOME[(value as Plain | DateValue).kind];
 }
 
 /** What a var that was given this value holds: "some Int", noting that 5 is one it could be. */

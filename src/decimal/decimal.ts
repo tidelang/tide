@@ -19,7 +19,7 @@
 // digits; then it's rounded to 34. Division often never ends (1 / 3), so it
 // stops there too.
 
-import { countDigits, countEndingZeros, divideDown, dropDigits, powerOfTen } from "./digits.js";
+import { countDigits, countEndingZeros, divideDown, dropDigits, powerOfTen, wholeRoot } from "./digits.js";
 
 /** The most digits a result keeps. 34 is what banking standards use ("decimal128"). */
 export const PRECISION = 34;
@@ -137,6 +137,20 @@ export class Decimal {
     const isExact = top % other.digits === 0n;
     const more = isExact ? 0n : BigInt(this.sign * other.sign);
     return Decimal.result(quotient * 10n + more, this.exponent - zeros - other.exponent - 1);
+  }
+
+  /** The number that gives this one when multiplied by itself. The caller checks it isn't below zero. */
+  squareRoot(): Decimal {
+    if (this.digits === 0n) return this;
+    // √(d × 10^e) is √d × 10^(e/2), so first make the power of ten even, with
+    // enough zeros on the digits that the root has all 34 and more to round by.
+    const wanted = 2 * PRECISION + 4 - countDigits(this.digits);
+    const zeros = Math.max(0, wanted) + Math.abs((this.exponent - Math.max(0, wanted)) % 2);
+    const top = this.digits * powerOfTen(zeros);
+    const root = wholeRoot(top);
+    // As in dividedBy: one more digit says there was something left over.
+    const more = root * root === top ? 0n : 1n;
+    return Decimal.result(root * 10n + more, (this.exponent - zeros) / 2 - 1);
   }
 
   /** The whole number of times `other` fits, rounded down: 7.5 by 2 is 3, and -7.5 by 2 is -4. Never rounded to 34 digits. */

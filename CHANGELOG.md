@@ -4,16 +4,26 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
-- Files: `read_file`, `write_file`, `rename_file` and `list_folder`. A missing file is a failure for `else` (new code `E228`): `read_file("notes.txt") else { "" }`.
+- Spreadsheets: `csv(text)` reads CSV into a list of maps, and `to_csv(rows)` writes maps or records. A row with the wrong number of cells is a failure for `else` that names the line (new code `E231`).
+- `to_json(value)` writes JSON, and `to_json(value, pretty: true)` puts each item on its own line. Numbers keep every digit.
+- `group_by(rows, row => row["city"])` puts items in groups, as a map of lists.
+- Dates and times: `today()`, `now()`, `date("2026-12-23")`, `datetime("2026-12-23 14:30")`, `add_days`, `add_months`, `add_hours`, `add_minutes`, `add_seconds`, `days_between` and `seconds_between`. Dates can be compared and sorted, and have parts like `.year` and `.weekday`. Text that isn't a date is a failure for `else` (new code `E232`). **`Date` and `DateTime` are built-in types now**, so a program with its own type by either name needs another one.
+- Time zones: `now("Asia/Tokyo")`, `today(zone)`, `datetime(text, zone)`, `in_zone(datetime, zone)` and `from_unix(seconds)`, with the hours that are skipped or repeated when clocks change handled: `disambiguation:` can be `"compatible"` (the default), `"earlier"`, `"later"` or `"reject"`. A `DateTime` knows its `.zone`, `.offset`, `.time` and `.unix`. An unknown zone (new code `E233`) and a rejected time (`E234`) are failures for `else`.
+- Lists: `unique`, `any`, `all`, `shuffle` and `position_of`.
+- Numbers: `abs`, `round_up`, `round_down`, `average`, `power`, `sqrt` and `with_commas`.
+- Text for reports: `align_left(name, 12)` and `align_right("{total}", 8)` line up columns, and `repeat_text("-", 20)` draws a line.
+- More hints for habits from other languages, like `Math.floor`, `JSON.stringify`, `strftime` and `padStart`.
+- Files: `read_file`, `write_file`, `append_file` (which adds to the end), `rename_file` and `list_folder`. A missing file is a failure for `else` (new code `E228`): `read_file("notes.txt") else { "" }`.
 - A program can only use files in the folder `tide` is run from. `tide run --allow ~/Music songs.tide` lets it use another folder too (new code `E229`). In Tidepool, each program gets a small pretend folder.
 - A program that has looked at your files can't use `fetch` after that, so it can't send them to anyone, and `fetch` can't reach addresses on your own computer or network. `tide run --allow-web report.tide` allows both (new code `E230`). Fetching first and then saving to a file needs nothing.
 - Hidden files, like `.env`, are off limits unless named with `--allow`, and a program can't write another Tide program.
 - A new page on the docs site, Running programs safely: every flag, and what's up to you, especially when an AI agent runs commands.
+- Another new page, What Tide runs on: what comes from Node and your browser, and what is Tide's own.
 - Text shown in a terminal can't use hidden codes to change colors or cover up other text.
 - `random` and `pick` can't be guessed, so they're safe for making a password.
 - `arguments()` gives the words after a program's name: `tide run report.tide june 2026`.
 - `break` leaves a loop early, and `continue` skips to its next round: `let n = int(text) else { continue }`. Outside a loop they're an error (new code `E125`). **They're keywords now**, so a program that uses either as a name needs another one.
-- Text: `replace(text, old, new)`, `starts_with(text, start)` and `ends_with(text, end)`.
+- Text: `replace(text, old, new)`, `starts_with(text, beginning)` and `ends_with(text, ending)`.
 - `slice` takes part of a list or of text, `slice(items, 2, 4)`, counting from the end with a minus: `slice(file, -3)`.
 - `find(items, i => i.price > 5)` gives the first item that fits, or `none`.
 - Lists made with `var` can change at any position: `items.insert_at(2, "tea")` and `items.remove_at(1)`.

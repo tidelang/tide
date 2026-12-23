@@ -94,6 +94,10 @@ That's not a number: int can't turn "twelve" into a whole number.
 | --- | --- |
 | `int` or `decimal` gets text that isn't a number | `int("ten")` |
 | `json` gets text that isn't JSON | `json("oops")` |
+| `csv` gets text whose rows don't fit its first one | `csv("a,b\n1")` |
+| `date` or `datetime` gets text that isn't a date | `date("2026-02-30")` |
+| A time zone that doesn't exist | `now("Tokyo")` |
+| `"reject"` is given a time that clocks skip or show twice | `datetime("2026-11-01 01:30", "America/New_York", "reject")` |
 | `fetch` gets no answer | `fetch("https://no-such-site.invalid/")` |
 | `input()` finds no more input (a file piped in has ended) | `input("> ")` |
 | Your own code calls `fail(message)` | `fail("The cart is empty.")` |

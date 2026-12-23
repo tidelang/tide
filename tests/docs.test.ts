@@ -90,6 +90,17 @@ describe("docs stay in sync with the code", () => {
     expect(missing, "add these to the file map in docs/architecture.md").toEqual([]);
   });
 
+  it("every part of Node that Tide uses is in docs/maintenance.md", async () => {
+    const maintenance = await readDocGroup("maintenance");
+    const used = new Set<string>();
+    for (const file of await sourceFiles()) {
+      if (!/^(hosts|cli)\//.test(file)) continue;
+      for (const [, module] of (await read(file)).matchAll(/"(node:[a-z/]+)"/g)) used.add(module);
+    }
+    expect(used.size).toBeGreaterThan(0);
+    expect([...used].filter((module) => !maintenance.includes(`\`${module}\``))).toEqual([]);
+  });
+
   it("the version in src/version.ts matches package.json and has a CHANGELOG entry", async () => {
     const pkg = JSON.parse(await read("package.json"));
     expect(VERSION).toBe(pkg.version);

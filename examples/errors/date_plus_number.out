@@ -1,0 +1,8 @@
+Error E202 on line 2, column 11 in date_plus_number.tide
+Can't add a Date and an Int.
+
+  2 | print(due + 7)
+    |           ^
+
+Hint: To move a date, use add_days(date, 7). To count the days from one to another, use days_between(today(), date)
+More: tide explain E202

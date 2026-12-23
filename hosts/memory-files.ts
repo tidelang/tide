@@ -54,6 +54,10 @@ export class MemoryFiles implements Files {
     this.files.set(place, text);
   }
 
+  async append(path: string, text: string): Promise<void> {
+    await this.write(path, (this.files.get(this.locate(path)) ?? "") + text);
+  }
+
   async list(path: string): Promise<string[]> {
     const place = this.locate(path);
     if (this.files.has(place)) throw new FileProblem("part of the path is a file, not a folder");

@@ -48,3 +48,15 @@ export function divideDown(a: bigint, b: bigint): bigint {
   const quotient = a / b;
   return a % b !== 0n && a < 0n !== b < 0n ? quotient - 1n : quotient;
 }
+
+/** The largest whole number whose square is no more than `value`, by Newton's method. */
+export function wholeRoot(value: bigint): bigint {
+  // Start too high and keep averaging a guess with value / guess: one is
+  // above the root and the other below, so the middle is always closer.
+  let guess = powerOfTen(Math.ceil(countDigits(value) / 2));
+  while (true) {
+    const next = (guess + value / guess) / 2n;
+    if (next >= guess) return guess;
+    guess = next;
+  }
+}

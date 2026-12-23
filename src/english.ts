@@ -50,6 +50,35 @@ const GIVES = new Map<string, (...values: string[]) => string>([
   ["reverse", (items) => `${items} in reverse order`],
   ["replace", (text, old, fresh) => `${text} with every ${old} replaced by ${fresh}`],
   ["slice", (value, first, last) => `the part of ${value} ${fromTo(first, last)}`],
+  ["csv", (text) => `the rows in ${text}, read as CSV`],
+  ["to_csv", (rows) => `${rows} written as CSV`],
+  ["to_json", (value) => `${value} written as JSON`],
+  ["today", (zone) => `today's date${inZone(zone)}`],
+  ["now", (zone) => `the date and time right now${inZone(zone)}`],
+  ["in_zone", (datetime, zone) => `${datetime} on the clocks of ${zone}`],
+  ["from_unix", (seconds, zone) => `the time ${amount(seconds, "second")} after 1970 began${inZone(zone)}`],
+  ["date", (text) => `the date in ${text}`],
+  ["datetime", (text, zone, pick) => `the date and time in ${text}${inZone(zone)}${unclear(pick)}`],
+  ["add_days", (date, days) => `the date ${amount(days, "day")} after ${date}`],
+  ["add_months", (date, months) => `the date ${amount(months, "month")} after ${date}`],
+  ["add_hours", (datetime, hours) => `the time ${amount(hours, "hour")} after ${datetime}`],
+  ["add_minutes", (datetime, minutes) => `the time ${amount(minutes, "minute")} after ${datetime}`],
+  ["add_seconds", (datetime, seconds) => `the time ${amount(seconds, "second")} after ${datetime}`],
+  ["days_between", (start, end) => `the number of days from ${start} to ${end}`],
+  ["seconds_between", (start, end) => `the number of seconds from ${start} to ${end}`],
+  ["unique", (items) => `${items} without repeats`],
+  ["shuffle", (items) => `${items} in a random order`],
+  ["position_of", (value, item) => `the position of ${item} in ${value}`],
+  ["abs", (number) => `${number} without its minus sign, if it has one`],
+  ["round_up", (number) => `${number} rounded up to a whole number`],
+  ["round_down", (number) => `${number} rounded down to a whole number`],
+  ["with_commas", (number) => `${number} written with commas`],
+  ["average", (items) => `the average of ${items}`],
+  ["power", (number, exponent) => `${number} to the power of ${exponent}`],
+  ["sqrt", (number) => `the square root of ${number}`],
+  ["align_left", (text, width) => `${text} with spaces after it, to fill ${amount(width, "character")}`],
+  ["align_right", (text, width) => `${text} with spaces before it, to fill ${amount(width, "character")}`],
+  ["repeat_text", (text, times) => `${text} repeated ${amount(times, "time")}`],
   ["min", (items) => `the smallest of ${items}`],
   ["max", (items) => `the largest of ${items}`],
   ["sum", (items) => `the sum of ${items}`],
@@ -76,6 +105,7 @@ const DOES = new Map<string, (...values: string[]) => string>([
   ["json", (text) => `reads ${text} as JSON`],
   ["fetch", (url) => `gets the web page at ${url}`],
   ["read_file", (path) => `reads the text in the file ${path}`],
+  ["append_file", (path, text) => `adds ${text} to the end of the file ${path}`],
   ["write_file", (path, text) => `writes ${text} to the file ${path}, replacing what was in it`],
   ["rename_file", (path, newPath) => `renames the file ${path} to ${newPath}`],
   ["list_folder", (path) => `lists what's in ${folder(path)}`],
@@ -86,6 +116,33 @@ const DOES = new Map<string, (...values: string[]) => string>([
   ["lower", (text) => `puts ${text} in small letters`],
   ["round", (value, places) => `rounds ${value} to ${toPlaces(places)}`],
   ["reverse", (items) => `puts ${itemsOf(items)} in reverse order`],
+  ["csv", (text) => `reads the rows in ${text} as CSV`],
+  ["to_csv", (rows) => `writes ${rows} as CSV`],
+  ["to_json", (value) => `writes ${value} as JSON`],
+  ["date", (text) => `reads the date in ${text}`],
+  ["datetime", (text, zone, pick) => `reads the date and time in ${text}${inZone(zone)}${unclear(pick)}`],
+  ["in_zone", (datetime, zone) => `finds what the clocks of ${zone} show at ${datetime}`],
+  ["from_unix", (seconds, zone) => `finds the time ${amount(seconds, "second")} after 1970 began${inZone(zone)}`],
+  ["add_days", (date, days) => `finds the date ${amount(days, "day")} after ${date}`],
+  ["add_months", (date, months) => `finds the date ${amount(months, "month")} after ${date}`],
+  ["add_hours", (datetime, hours) => `finds the time ${amount(hours, "hour")} after ${datetime}`],
+  ["add_minutes", (datetime, minutes) => `finds the time ${amount(minutes, "minute")} after ${datetime}`],
+  ["add_seconds", (datetime, seconds) => `finds the time ${amount(seconds, "second")} after ${datetime}`],
+  ["days_between", (start, end) => `counts the days from ${start} to ${end}`],
+  ["seconds_between", (start, end) => `counts the seconds from ${start} to ${end}`],
+  ["unique", (items) => `drops the repeats from ${itemsOf(items)}`],
+  ["shuffle", (items) => `puts ${itemsOf(items)} in a random order`],
+  ["position_of", (value, item) => `finds the position of ${item} in ${value}`],
+  ["abs", (number) => `drops the minus sign from ${number}, if it has one`],
+  ["round_up", (number) => `rounds ${number} up to a whole number`],
+  ["round_down", (number) => `rounds ${number} down to a whole number`],
+  ["with_commas", (number) => `writes ${number} with commas`],
+  ["average", (items) => `finds the average of ${itemsOf(items)}`],
+  ["power", (number, exponent) => `raises ${number} to the power of ${exponent}`],
+  ["sqrt", (number) => `finds the square root of ${number}`],
+  ["align_left", (text, width) => `puts spaces after ${text}, to fill ${amount(width, "character")}`],
+  ["align_right", (text, width) => `puts spaces before ${text}, to fill ${amount(width, "character")}`],
+  ["repeat_text", (text, times) => `repeats ${text} ${amount(times, "time")}`],
   ["min", (items) => `finds the smallest of ${itemsOf(items)}`],
   ["max", (items) => `finds the largest of ${itemsOf(items)}`],
   ["replace", (text, old, fresh) => `replaces every ${old} in ${text} with ${fresh}`],
@@ -105,11 +162,17 @@ const QUESTIONS = new Map<string, string>([
   ["ends_with", "ends with"],
 ]);
 
+/** Built-ins that ask the same yes-or-no question about every item, with a function: "a has an item where …". */
+const EACH_QUESTIONS = new Map<string, string>([
+  ["any", "has an item where"],
+  ["all", "has only items where"],
+]);
+
 /** Steps that leave several things behind, so the next step works on "those". */
-const GIVES_SEVERAL = new Set(["split", "sort", "reverse", "map", "filter"]);
+const GIVES_SEVERAL = new Set(["split", "sort", "reverse", "map", "filter", "csv", "unique", "shuffle"]);
 
 /** Built-ins whose only use is what they do, not what they give. */
-const ONLY_DOES = new Set(["print", "wait", "fail", "write_file", "rename_file"]);
+const ONLY_DOES = new Set(["print", "wait", "fail", "write_file", "append_file", "rename_file"]);
 
 const ARITHMETIC = new Map<string, string>([
   ["+", "plus"],
@@ -377,6 +440,8 @@ export class English {
       if (e.callee.kind === "Member") return `${this.part(e.callee.target)} has ${this.nouns(e.args)}`;
       const name = this.builtin(e.callee)!;
       const [value, item] = this.inOrder(name, e) as ast.Expr[];
+      const each = EACH_QUESTIONS.get(name);
+      if (each) return `${this.part(value)} ${each} ${this.fits(item)}`;
       return `${this.part(value)} ${QUESTIONS.get(name)} ${this.part(item)}`;
     }
     return `${this.side(e)} is true`;
@@ -386,7 +451,7 @@ export class English {
   private asks(e: ast.Expr): boolean {
     if (e.kind !== "Call") return false;
     const name = this.builtin(e.callee);
-    if (name && QUESTIONS.has(name)) return this.inOrder(name, e).every(Boolean);
+    if (name && (QUESTIONS.has(name) || EACH_QUESTIONS.has(name))) return this.inOrder(name, e).every(Boolean);
     return this.builtInMethod(e) === "has";
   }
 
@@ -433,6 +498,10 @@ export class English {
     if (name === "find") {
       const [items, fn] = this.inOrder(name, e);
       if (items && fn) return `the first item in ${this.part(items)} where ${this.fits(fn)}`;
+    }
+    if (name === "group_by") {
+      const [items, fn] = this.inOrder(name, e);
+      if (items && fn) return `the items in ${this.part(items)} in groups, by ${this.sortKey(fn)}`;
     }
     const gives = name && GIVES.get(name);
     if (name && gives) return gives(...this.inOrder(name, e).map((value) => this.builtinValue(name, value)));
@@ -557,6 +626,10 @@ export class English {
         return `sorts ${itemsOf(object)}${by ? ` by ${this.sortKey(by)}` : ""}, ${this.direction(largest)}`;
       }
       if (name === "find" && values[0]) return `finds the first item in ${object} where ${this.fits(values[0])}`;
+      if (name === "group_by" && values[0]) return `groups ${itemsOf(object)} by ${this.sortKey(values[0])}`;
+      const each = EACH_QUESTIONS.get(name);
+      if (each && values[0])
+        return `checks whether ${object} ${object === "those" ? each.replace("has", "have") : each} ${this.fits(values[0])}`;
       const does = DOES.get(name);
       if (does) return does(object, ...values.map((value) => this.builtinValue(name, value)));
     }
@@ -687,6 +760,21 @@ function possessive(name: string): string {
 function toPlaces(places: string): string {
   if (places === "" || places === "0") return "the nearest whole number";
   return `${places} decimal ${places === "1" ? "place" : "places"}`;
+}
+
+/** " in "Asia/Tokyo"", for a time zone that was given. */
+function inZone(zone: string | undefined): string {
+  return zone ? ` in ${zone}` : "";
+}
+
+/** What was chosen for a time the clocks skip or show twice. */
+function unclear(pick: string | undefined): string {
+  return pick ? ` (using ${pick} if the clocks skip that time or show it twice)` : "";
+}
+
+/** "1 day", "7 days", or "n days". */
+function amount(count: string, unit: string): string {
+  return `${count} ${unit}${count === "1" ? "" : "s"}`;
 }
 
 /** The folder list_folder looks in: its own unless told otherwise. */

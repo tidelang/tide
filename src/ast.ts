@@ -215,7 +215,8 @@ export interface TypeAnnotation {
 }
 
 /** The built-in types a program can name. */
-export type TypeName = "Int" | "Decimal" | "String" | "Bool" | "List" | "Map" | "Function" | "Error" | "Task";
+export type TypeName =
+  "Int" | "Decimal" | "String" | "Bool" | "List" | "Map" | "Function" | "Date" | "DateTime" | "Error" | "Task";
 
 /**
  * One parameter of a function or arrow: `width`, `width: Int`,

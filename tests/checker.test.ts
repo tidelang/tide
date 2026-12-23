@@ -364,7 +364,7 @@ describe("what lists and maps hold", () => {
     const items = 'type Item { name }\nlet items = [Item("Tea")]\n';
     expect(mistake(`${items}sort(items, by: i => i.nmae)`)).toBe("Item has no field 'nmae'.");
     expect(mistake(`${items}sort(items, by: i => i)`)).toContain("The function given to sort must give a number");
-    expect(mistake(`${items}sort(items)`)).toContain("sort can only put numbers or Strings in order");
+    expect(mistake(`${items}sort(items)`)).toContain("sort can only put numbers, Strings or dates in order");
     expect(mistake(`${items}sort(items, by: i => i.name)[1] + 1`)).toBe("Can't add an Item and an Int.");
     quiet("f(xs, g, down) = sort(xs, by: g, largest_first: down)");
     quiet("sort([], by: upper)");
@@ -847,6 +847,24 @@ describe("where it fits in", () => {
     broken.mockRestore();
   });
 
+  it("follows what the data, date and helper built-ins hold", () => {
+    expect(mistake('csv("a")[1]["a"] + 1')).toContain("Can't add a String and an Int.");
+    expect(mistake('let g = group_by([1], x => "a")\nfor name, items in g { name + 1 }')).toContain(
+      "a String and an Int",
+    );
+    expect(mistake('let g = group_by(["x"], x => 1)\nfor n, items in g { items[1] + 1 }')).toContain(
+      "Can't add a String and an Int.",
+    );
+    expect(mistake("group_by([1.5], x => x)")).toContain("must give a String or an Int");
+    expect(mistake("any([1], x => x)")).toContain("The function given to any must give true or false");
+    expect(mistake("all([1], x => x)")).toContain("The function given to all must give true or false");
+    expect(mistake('unique(["a"])[1] + 1')).toContain("Can't add a String and an Int.");
+    expect(mistake("today().year + today()")).toContain("Can't add an Int and a Date.");
+    expect(mistake("now().date + 1")).toContain("Can't add a Date and an Int.");
+    expect(mistake("upper(average([1]))")).toContain("upper needs a String");
+    expect(mistake("let d: Date = now()")).toContain("Date");
+  });
+
   it("is right about what each built-in gives", async () => {
     const calls = new Map([
       ["print", ["print(1)"]],
@@ -860,6 +878,7 @@ describe("where it fits in", () => {
       ["fetch", ['fetch("https://a.test")']],
       ["read_file", ['read_file("a.txt")']],
       ["write_file", ['write_file("b.txt", "b")']],
+      ["append_file", ['append_file("b.txt", "b")']],
       ["rename_file", ['rename_file("a.txt", "c.txt")']],
       ["list_folder", ["list_folder()", 'list_folder(".")']],
       ["arguments", ["arguments()"]],
@@ -883,6 +902,38 @@ describe("where it fits in", () => {
       ["map", ["map([1], x => x)"]],
       ["filter", ["filter([1], x => true)"]],
       ["fail", []], // never gives anything
+      ["csv", ['csv("a")']],
+      ["to_csv", ["to_csv([])"]],
+      ["to_json", ["to_json(1)"]],
+      ["group_by", ["group_by([1], x => x)"]],
+      ["today", ["today()"]],
+      ["now", ["now()"]],
+      ["date", ['date("2026-12-23")']],
+      ["datetime", ['datetime("2026-12-23 14:30")']],
+      ["add_days", ["add_days(today(), 1)", "add_days(now(), 1)"]],
+      ["add_months", ["add_months(today(), 1)", "add_months(now(), 1)"]],
+      ["add_hours", ["add_hours(now(), 1)"]],
+      ["add_minutes", ["add_minutes(now(), 1)"]],
+      ["add_seconds", ["add_seconds(now(), 1)"]],
+      ["from_unix", ["from_unix(0)"]],
+      ["in_zone", ['in_zone(now(), "UTC")']],
+      ["days_between", ["days_between(today(), today())"]],
+      ["seconds_between", ["seconds_between(now(), now())"]],
+      ["unique", ["unique([1])"]],
+      ["any", ["any([1], x => true)"]],
+      ["all", ["all([1], x => true)"]],
+      ["shuffle", ["shuffle([1])"]],
+      ["position_of", ["position_of([1], 1)", "position_of([1], 2)", 'position_of("a", "a")']],
+      ["abs", ["abs(-1)", "abs(-1.5)"]],
+      ["round_up", ["round_up(1.5)", "round_up(1)"]],
+      ["round_down", ["round_down(1.5)"]],
+      ["with_commas", ["with_commas(1)"]],
+      ["average", ["average([1])", "average([])"]],
+      ["power", ["power(2, 2)", "power(1.5, 2)"]],
+      ["sqrt", ["sqrt(4)"]],
+      ["align_left", ['align_left("a", 2)']],
+      ["align_right", ['align_right("a", 2)']],
+      ["repeat_text", ['repeat_text("a", 2)']],
     ]);
     expect([...calls.keys()].sort()).toEqual([...BUILTINS.keys()].sort());
     for (const [name, sources] of calls) {

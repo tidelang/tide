@@ -58,6 +58,16 @@ for (const [name, make] of [
       expect((await problem(files.read("a.txt"))).message).toBe("there's nothing there with that name");
     });
 
+    it("adds to the end of a file, making it if needed", async () => {
+      const files = make();
+      await files.append("logs/run.txt", "one\n");
+      await files.append("logs/run.txt", "é");
+      await files.append("logs/run.txt", "");
+      expect(await files.read("logs/run.txt")).toBe("one\né");
+      expect((await problem(files.append("logs", "x"))).message).toBe("it's a folder, not a file");
+      expect((await problem(files.append("logs/run.txt/a", "x"))).outside).toBe(false);
+    });
+
     it("says why something can't be done", async () => {
       const files = make();
       await files.write("a.txt", "a");
@@ -89,6 +99,7 @@ for (const [name, make] of [
         for (const work of [
           () => files.read(path),
           () => files.write(path, "x"),
+          () => files.append(path, "x"),
           () => files.list(path),
           () => files.rename(path, "b.txt"),
           () => files.rename("a.txt", path),
@@ -116,6 +127,7 @@ for (const [name, make] of [
         for (const work of [
           () => files.read(path),
           () => files.write(path, "x"),
+          () => files.append(path, "x"),
           () => files.list(path),
           () => files.rename("a.txt", path),
         ]) {
@@ -131,6 +143,9 @@ for (const [name, make] of [
       await files.write("a.txt", "a");
       for (const path of ["b.tide", "B.TIDE", "b.tide.", "b.tide ", "b.tide::$DATA"]) {
         expect((await problem(() => files.write(path, "x"))).message, path).toBe("a program can't write Tide programs");
+        expect((await problem(() => files.append(path, "x"))).message, path).toBe(
+          "a program can't write Tide programs",
+        );
         expect((await problem(() => files.rename("a.txt", path))).outside, path).toBe(true);
       }
       await files.write("b.tide.txt", "fine");
@@ -148,6 +163,7 @@ describe("the limit on real files", () => {
     for (const work of [
       () => files.read("door/key.txt"),
       () => files.write("door/key.txt", "x"),
+      () => files.append("door/key.txt", "x"),
       () => files.write("door/new/deep.txt", "x"),
       () => files.list("door"),
       () => files.rename("door/key.txt", "mine.txt"),
@@ -259,6 +275,14 @@ describe("the file built-ins", () => {
       'print(write_file(text: "", path: "c.txt"))',
     ].join("\n");
     expect(await output(program)).toBe('["a.txt", "notes/"]\n["a.txt"]\n["one", "two"]\nnone');
+  });
+
+  it("append_file adds exactly what it's given", async () => {
+    const program =
+      'append_file("log.txt", "one\\n")\nappend_file("log.txt", "two")\nprint(split(read_file("log.txt"), "\\n"))';
+    expect(await output(program)).toBe('["one", "two"]');
+    expect(await output('append_file("log.txt", 5)')).toContain("append_file needs a String for 'text'");
+    expect(await output('append_file("../log.txt", "x") else { }')).toContain("Error E229");
   });
 
   it("read_file gives every line ending as \\n", async () => {

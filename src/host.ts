@@ -37,11 +37,30 @@ export interface Host {
    */
   random(): number;
 
+  /** The time and the time zones, for `now`, `datetime` and the rest. */
+  readonly clock: Clock;
+
   /** Files, for `read_file` and the rest. The host decides which ones a program can use. */
   readonly files: Files;
 
   /** What was written after the program's name (`tide run report.tide june 2026`), for `arguments()`. */
   readonly args: readonly string[];
+}
+
+/**
+ * What only the computer knows about time. Moments are milliseconds since
+ * 1970 began in UTC, as JavaScript counts them.
+ */
+export interface Clock {
+  now(): number;
+  /** The name of the computer's own time zone, like "Europe/Lisbon". */
+  zone(): string;
+  /** A zone's name as it's properly written, or null if there's no such zone. */
+  find(name: string): string | null;
+  /** How many seconds a zone's clocks are ahead of UTC at a moment. The zone comes from `zone` or `find`. */
+  offset(zone: string, at: number): number;
+  /** The zones there are, for "Did you mean …?". */
+  names(): string[];
 }
 
 /**
@@ -54,6 +73,8 @@ export interface Files {
   read(path: string): Promise<string>;
   /** Makes a file, or replaces what's in it, along with any folder on the way that isn't there yet. */
   write(path: string, text: string): Promise<void>;
+  /** Adds to the end of a file, making it as `write` does if it isn't there. */
+  append(path: string, text: string): Promise<void>;
   /** The names of what's in a folder, in any order. A folder's name ends with "/". */
   list(path: string): Promise<string[]>;
   /** Moves a file, but never over another. */

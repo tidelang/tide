@@ -18,8 +18,10 @@ Built-in functions take the value they work on first, and never change it: `sort
 | `round(number, places)` | Rounds to the nearest whole number, giving an `Int`. With `places`, keeps that many decimal places and always shows them: `round(3, 2)` is `3.00`. Exactly halfway goes away from zero: `round(2.5)` is `3`, `round(-2.5)` is `-3` |
 | `fail(message)` | Fails with `message`, for the caller's `else err` to handle (see [Errors](../errors/)) |
 | `wait(seconds)` | Pauses for `seconds` (0 to 86,400, an `Int` or a `Decimal`), letting other tasks run (see [Tasks](../tasks/)) |
+| `today()`, `now()`, `date(text)`, and more | Work with [dates, times and time zones](../dates/) |
+| `csv(text)`, `to_csv(rows)`, `to_json(value)` | Read and write [spreadsheets and data](../data/) |
 | `json(text)` | Turns JSON text into maps, lists and other values (see [Tasks and fetch](../tasks/#json)). Text that isn't JSON is a failure for `else err` |
-| `read_file(path)`, `write_file(path, text)`, `rename_file(path, new_path)`, `list_folder(path)` | Read and change files (see [Files](../files/)) |
+| `read_file(path)`, `write_file(path, text)`, `append_file(path, text)`, `rename_file(path, new_path)`, `list_folder(path)` | Read and change files (see [Files](../files/)) |
 | `arguments()` | Gives the words after the program's name (see [Files](../files/#arguments)) |
 | `fetch(url)` | Gets a web page as a `Response` with `status`, `ok` and `text` (see [Tasks](../tasks/#fetch)) |
 
@@ -39,6 +41,35 @@ print(round(10 / 3, 2))
 3.33
 ```
 
+## Numbers
+
+| Function | Gives |
+| --- | --- |
+| `abs(number)` | the number without its minus sign |
+| `round_up(number)`, `round_down(number)` | the whole number above or below, as an `Int`: `round_down(-2.1)` is `-3` |
+| `sum(items)`, `average(items)` | the numbers added up with `+`, so Decimals keep their places, or their average. The sum of `[]` is `0`, and its average is `none` |
+| `power(number, exponent)` | the number multiplied by itself: `power(2, 3)` is `8`. The exponent is a whole number from 0 to 10,000 |
+| `sqrt(number)` | the square root, as a `Decimal` with up to 34 digits |
+| `with_commas(number)` | text with a comma between every three digits |
+
+```tide
+print(abs(-3.50))
+print(round_up(2.1))
+print(average([4, 5, 9]))
+print(power(2, 10))
+print(round(sqrt(2), 3))
+print(with_commas(1234567.50))
+```
+
+```text title="Output"
+3.50
+3
+6
+1024
+1.414
+1,234,567.50
+```
+
 ## Text
 
 | Function | Gives |
@@ -48,9 +79,24 @@ print(round(10 / 3, 2))
 | `trim(text)` | `text` without spaces, tabs or new lines at either end |
 | `upper(text)`, `lower(text)` | `text` in capitals or small letters |
 | `replace(text, old, new)` | `text` with every `old` replaced by `new`. To take something out, replace it with `""` |
-| `starts_with(text, start)`, `ends_with(text, end)` | `true` if `text` starts or ends that way. Capitals count |
+| `starts_with(text, beginning)`, `ends_with(text, ending)` | `true` if `text` starts or ends that way. Capitals count |
+| `align_left(text, width)`, `align_right(text, width)` | `text` with spaces after or before it, so it fills `width` characters. Longer text isn't cut |
+| `repeat_text(text, times)` | `text` that many times over |
 
-[`contains`](#lists) and [`slice`](#lists) work on text as well as lists.
+[`contains`, `slice` and `position_of`](#lists) work on text as well as lists.
+
+```tide
+for name, score in ["Sam": 9, "Alexandra": 10] {
+  print("{align_left(name, 12)}{align_right("{score}", 3)}")
+}
+print(repeat_text("-", 15))
+```
+
+```text title="Output"
+Sam           9
+Alexandra    10
+---------------
+```
 
 ```tide
 let parts = split("a,b,,c", ",")
@@ -88,13 +134,16 @@ csv
 
 | Function | Gives |
 | --- | --- |
-| `sort(items, by, largest_first)` | a new list, smallest first. Items must be all numbers or all `String`s; text is ordered as `<` orders it, ignoring case. Give a function as `by` to sort by what it gives for each item, and `largest_first: true` to turn the order around. Equal items keep their order |
+| `sort(items, by, largest_first)` | a new list, smallest first. Items must be all numbers, all `String`s or all dates; text is ordered as `<` orders it, ignoring case. Give a function as `by` to sort by what it gives for each item, and `largest_first: true` to turn the order around. Equal items keep their order |
 | `reverse(items)` | a new list, back to front |
 | `min(items)`, `max(items)` | the smallest or largest item, in the same order as `sort`, or `none` if the list is empty |
 | `contains(value, item)` | `true` if the list `value` has `item` in it, or the text `value` has the text `item` in it. It compares as `==` does, so capitals count. For a map's keys, use [`.has`](#methods) |
 | `slice(value, first, last)` | part of a list or of text, from position `first` to position `last`, both included. Without `last`, up to the end. Positions count from 1, or from the end with a minus: `slice(items, -3)` is the last 3. Asking for more than there is gives what there is |
 | `find(items, fn)` | the first item for which `fn(item)` is `true`, or `none` if there isn't one |
-| `sum(items)` | the numbers in `items` added up with `+`, so Decimals keep their places. The sum of `[]` is `0` |
+| `position_of(value, item)` | where `item` first is in the list or text `value`, counting from 1, or `none` |
+| `any(items, fn)`, `all(items, fn)` | `true` if `fn(item)` is `true` for at least one item, or for every item. For `[]`, `any` is `false` and `all` is `true` |
+| `unique(items)` | the items without repeats, keeping the first of each |
+| `group_by(items, fn)` | a map of lists (see [Groups](../data/#groups)) |
 | `map(items, fn)` | a new list of `fn(item)` for every item, in order |
 | `filter(items, fn)` | a new list of the items for which `fn(item)` is `true`. `fn` must give `true` or `false` |
 
@@ -153,7 +202,22 @@ Kim
 nobody
 ```
 
-`map`, `filter` and `find` take any function: one made in your program, an arrow, or a built-in like `upper`. Every built-in takes the value it works on first, so it fits a `then` pipeline: `text then trim then split(" ")`.
+```tide
+let scores = [72, 95, 88, 72]
+print(any(scores, s => s > 90))
+print(all(scores, s => s > 90))
+print(unique(scores))
+print(position_of(scores, 88))
+```
+
+```text title="Output"
+true
+false
+[72, 95, 88]
+3
+```
+
+`map`, `filter` and the others take any function: one made in your program, an arrow, or a built-in like `upper`. Every built-in takes the value it works on first, so it fits a `then` pipeline: `text then trim then split(" ")`.
 
 ## Chance
 
@@ -161,6 +225,7 @@ nobody
 | --- | --- |
 | `random(numbers)` | a random number from a range: `random(1 to 6)` can give 6, `random(1 until 6)` can't. Any list of numbers works |
 | `pick(items)` | a random item from any list |
+| `shuffle(items)` | a new list with the items in a random order |
 
 Every number or item is as likely as the others. An empty list is an error. A range used here is a list, so it can have at most 1,000,000 numbers.
 
@@ -186,6 +251,7 @@ Facts about a value are read without parentheses.
 | `.is_empty` | `String`, `List`, `Map` | `true` if there are none |
 | `.first`, `.last` | `List` | the first or last item, or `none` if the list is empty |
 | `.keys`, `.values` | `Map` | a list of its keys or its values, in order |
+| `.year`, `.weekday` and more | `Date`, `DateTime` | the [parts of a date](../dates/#parts-of-a-date) |
 | `.result` | `Task` | what the call gave, waiting for it if needed (see [Tasks](../tasks/)) |
 | `.message` | `Error` | its text (see [Errors](../errors/#expected-failures-else-err)) |
 
@@ -198,7 +264,3 @@ Facts about a value are read without parentheses.
 | `.remove_at(position)` | a `List` made with `var` | takes out the item at `position` |
 | `.has(key)` | a `Map` | gives `true` if the key is there |
 | `.remove(key)` | a `Map` made with `var` | takes the key out, if it's there |
-
-## Coming next
-
-More of the standard library: CSV, writing JSON, and dates and times.
