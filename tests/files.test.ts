@@ -1,17 +1,22 @@
 // Files: the built-ins, the real files behind `tide run` (hosts/node-files.ts)
 // and the pretend ones in Tidepool (hosts/memory-files.ts). What a program
 // must never reach is tested on a real disk, with real links.
+import { spawnSync } from "node:child_process";
 import { Stats } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DraftDisk, RealDisk } from "../hosts/disk.js";
 import { MemoryFiles } from "../hosts/memory-files.js";
 import { NodeFiles } from "../hosts/node-files.js";
 import { NodeHost } from "../hosts/node.js";
 import { FileProblem, type Files } from "../src/host.js";
 import { run } from "../src/index.js";
 import { MemoryHost } from "./run.js";
+
+const CLI = fileURLToPath(new URL("../cli/tide.ts", import.meta.url));
 
 /** A new folder for each test: `home` is the one programs may use, and `secret` is beside it. */
 let base = "";
@@ -27,6 +32,9 @@ beforeEach(async () => {
 });
 afterEach(() => rm(base, { recursive: true, force: true }));
 
+/** What `tide test` uses: the real files, with changes only in memory. */
+const draft = () => new NodeFiles(home, [], homedir(), new DraftDisk());
+
 /** What went wrong, for work that must fail with a FileProblem. */
 async function problem(work: Promise<unknown> | (() => Promise<unknown>)): Promise<FileProblem> {
   const error = await (typeof work === "function" ? work() : work).then(
@@ -39,6 +47,7 @@ async function problem(work: Promise<unknown> | (() => Promise<unknown>)): Promi
 
 for (const [name, make] of [
   ["real files", () => new NodeFiles(home)],
+  ["a draft", draft],
   ["pretend files", () => new MemoryFiles()],
 ] as [string, () => Files][]) {
   describe(name, () => {
@@ -118,6 +127,7 @@ for (const [name, make] of [
 
 for (const [name, make] of [
   ["real files", () => new NodeFiles(home)],
+  ["a draft", draft],
   ["pretend files", () => new MemoryFiles()],
 ] as [string, () => Files][]) {
   describe(`off limits in ${name}`, () => {
@@ -153,6 +163,86 @@ for (const [name, make] of [
     });
   });
 }
+
+describe("a draft of the real files", () => {
+  beforeEach(async () => {
+    await mkdir(join(home, "logs"));
+    await writeFile(join(home, "logs", "run.txt"), "one\n");
+    await writeFile(join(home, "photo.jpg"), Uint8Array.of(0xff, 0xd8));
+  });
+
+  /** Everything on the real disk, by its path. */
+  const onDisk = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        (await readdir(home, { recursive: true, withFileTypes: true }))
+          .filter((entry) => entry.isFile())
+          .map(async (entry) => {
+            const path = join(entry.parentPath, entry.name);
+            return [relative(home, path), [...(await readFile(path))]];
+          }),
+      ),
+    );
+
+  it("shows the program its own changes, and leaves the disk alone", async () => {
+    const before = await onDisk();
+    const files = draft();
+    expect(files.unsaved).toBe(false);
+    expect(await files.read("logs/run.txt")).toBe("one\n");
+    expect(files.unsaved).toBe(false);
+
+    await files.append("logs/run.txt", "two\n");
+    await files.append("logs/run.txt", "three\n");
+    await files.write("logs/new.txt", "new");
+    await files.write("made/deep/a.txt", "a");
+    expect(files.unsaved).toBe(true);
+    expect(await files.read("logs/run.txt")).toBe("one\ntwo\nthree\n");
+    expect((await files.list("logs")).sort()).toEqual(["new.txt", "run.txt"]);
+    expect((await files.list(".")).sort()).toEqual(["logs/", "made/", "photo.jpg"]);
+    expect(await files.list("made")).toEqual(["deep/"]);
+    expect(await onDisk()).toEqual(before);
+    expect((await readdir(home)).sort()).toEqual(["logs", "photo.jpg"]);
+  });
+
+  it("renames real files in memory only, and lets the old name be used again", async () => {
+    const before = await onDisk();
+    const files = draft();
+    await files.rename("logs/run.txt", "old.txt");
+    expect(await files.read("old.txt")).toBe("one\n");
+    expect((await problem(files.read("logs/run.txt"))).message).toBe("there's nothing there with that name");
+    expect(await files.list("logs")).toEqual([]);
+    await files.append("logs/run.txt", "fresh");
+    expect(await files.read("logs/run.txt")).toBe("fresh");
+    // Moved without being read as text.
+    await files.rename("photo.jpg", "photos/1.jpg");
+    expect((await problem(files.read("photos/1.jpg"))).message).toBe("it isn't text (Tide reads UTF-8)");
+    expect(await onDisk()).toEqual(before);
+  });
+
+  it("isn't saved by tide test, which says so, and is by tide run", async () => {
+    const program =
+      'write_file("total.txt", "5")\nprint(read_file("total.txt"))\ntest "t" { assert read_file("total.txt") == "5" }';
+    await writeFile(join(home, "a.tide"), program);
+    const tide = (command: string) =>
+      spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), CLI, command, "a.tide"], {
+        cwd: home,
+        encoding: "utf8",
+      });
+    const tested = tide("test");
+    expect(tested.stderr).toBe("");
+    expect(tested.stdout).toBe(
+      '5\n✅ "t"\n\nThe test passes.\n\n' +
+        "No files were changed: tide test doesn't save what a program writes. tide run does.\n",
+    );
+    expect(await readdir(home)).not.toContain("total.txt");
+    expect(tide("run").stdout).toBe("5\n");
+    expect(await readFile(join(home, "total.txt"), "utf8")).toBe("5");
+  });
+
+  it("passes on what the computer says about a place", async () => {
+    await expect(new RealDisk().kind("a\0b")).rejects.toThrow("null bytes");
+  });
+});
 
 describe("the limit on real files", () => {
   // "junction" lets Windows make these links without special rights; other systems ignore it.

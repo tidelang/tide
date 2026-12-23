@@ -75,7 +75,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide run --allow <folder> file.tide` (and `tide test`): files in another folder too; `--allow-web`: `fetch` without limits; words after the file go to `arguments()` | ✅ `tests/cli.test.ts` |
 | `tide repl` (keeps variables, multi-line input for unclosed blocks) | ✅ |
 | `tide --version`, `tide --help` | ✅ |
-| `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
+| `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails. Changes to files stay in memory (`hosts/disk.ts`) | ✅ `tests/files.test.ts` |
 | `tide check file.tide …`: shows every mistake and warning found without running; exit code 1 if there are mistakes | ✅ `tests/cli.test.ts` |
 | `tide check --json file.tide …`: the same findings as JSON, in a versioned shape (`CheckReport` in `cli/main.ts`) | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |

@@ -43,6 +43,7 @@ import {
   runTests,
   type Host,
 } from "../src/index.js";
+import { DraftDisk, RealDisk } from "../hosts/disk.js";
 import { NodeFiles } from "../hosts/node-files.js";
 import { NodeHost } from "../hosts/node.js";
 import { shown } from "../hosts/terminal.js";
@@ -50,6 +51,10 @@ import { giveGuide, ownGuide } from "./agents.js";
 
 /** A Host the CLI can also read REPL lines from, and close when done. */
 export interface CliHost extends Host {
+  readonly files: Host["files"] & {
+    /** Whether the program changed files in memory only. */
+    readonly unsaved?: boolean;
+  };
   readLine(prompt: string): Promise<string | null>;
   close(): void;
 }
@@ -78,6 +83,8 @@ export interface Given {
   allowWeb: boolean;
   /** What's after the program's name, for `arguments()`. */
   args: string[];
+  /** Whether changes to files stay in memory, for `tide test` (see hosts/disk.ts). */
+  draft?: boolean;
 }
 
 /** The real terminal and file system. */
@@ -92,8 +99,10 @@ export function nodeIO(): CliIO {
     },
     home: homedir(),
     guide: () => ownGuide(),
-    createHost: ({ allow, allowWeb, args }) =>
-      new NodeHost(process.stdin, process.stdout, new NodeFiles(process.cwd(), allow), args, allowWeb),
+    createHost: ({ allow, allowWeb, args, draft }) => {
+      const files = new NodeFiles(process.cwd(), allow, homedir(), draft ? new DraftDisk() : new RealDisk());
+      return new NodeHost(process.stdin, process.stdout, files, args, allowWeb);
+    },
   };
 }
 
@@ -257,13 +266,14 @@ async function runFile(path: string, given: Given, io: CliIO): Promise<number> {
 /**
  * Runs the program (its output and input() work as usual), then its tests.
  * Exits with 1 if a test fails, the program has an error, or there are no
- * tests, so a script or CI job can rely on the exit code.
+ * tests, so a script or CI job can rely on the exit code. Files the program
+ * writes stay in memory, so testing never changes the real ones.
  */
 async function testFile(path: string, given: Given, io: CliIO): Promise<number> {
   const source = await readSource(path, io);
   if (source === null) return 1;
 
-  const host = io.createHost(given);
+  const host = io.createHost({ ...given, draft: true });
   try {
     const result = await runTests(source, { host, fileName: path });
     if (!result.ok) {
@@ -271,6 +281,10 @@ async function testFile(path: string, given: Given, io: CliIO): Promise<number> 
       return 1;
     }
     io.out(result.report);
+    // The program may have just said it saved something.
+    if (host.files.unsaved) {
+      io.out("\nNo files were changed: tide test doesn't save what a program writes. tide run does.");
+    }
     return result.passed ? 0 : 1;
   } finally {
     host.close();

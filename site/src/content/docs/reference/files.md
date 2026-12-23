@@ -32,6 +32,7 @@ print(read_file("trips/2026.txt") then split("\n"))
 
 - Paths use `/` between folders, on Windows too. `~` isn't your home folder here: only the terminal knows it.
 - Files are UTF-8 text. Reading anything else, like a photo, is a failure.
+- [`tide test`](../tests/#files-stay-as-they-are) never changes your files. What a program writes then is only kept in memory.
 - When a file can't be used, that's a failure `else` can handle ([E228](../../errors/e228/)): `read_file("notes.txt") else { "" }`.
 
 ## Which files a program can use

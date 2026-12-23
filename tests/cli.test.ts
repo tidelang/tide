@@ -3,7 +3,7 @@
 // command as a separate process, to check exit codes and the entry point.
 import { systemClock } from "../hosts/clock.js";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -620,6 +620,24 @@ it("tide fmt saves the real file", async () => {
   expect(await main(["fmt", path])).toBe(0);
   log.mockRestore();
   expect(readFileSync(path, "utf8")).toBe('print("café 🌊")\n');
+});
+
+it("tide test keeps what a program writes in memory, and says so", async () => {
+  const name = "tide-test-must-not-save-this.txt";
+  const path = join(scratch, "saves.tide");
+  writeFileSync(path, `write_file("${name}", "5")\ntest "t" { assert read_file("${name}") == "5" }`);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    expect(await main(["test", path])).toBe(0);
+    expect(log.mock.calls.flat()).toEqual([
+      '✅ "t"\n\nThe test passes.',
+      "\nNo files were changed: tide test doesn't save what a program writes. tide run does.",
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+  // Programs start in the folder the tests are run from.
+  expect(existsSync(name)).toBe(false);
 });
 
 /** Runs `tide <args>` from source, the way `npm run dev` does. */

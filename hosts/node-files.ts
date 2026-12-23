@@ -6,20 +6,20 @@
 // photos. Every path a program gives goes through `locate` first. Hidden
 // files are off limits too, unless named themselves (see hosts/limits.ts).
 
-import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { FileProblem, type Files } from "../src/host.js";
+import { MISSING, NOT_FOLDER, RealDisk, type Disk } from "./disk.js";
 import { isHidden, offLimits, refuseProgram } from "./limits.js";
 
 const ALLOW_HINT = "To allow another folder, name it before the program: tide run --allow <folder> <file.tide>";
 
 const IS_FOLDER = "it's a folder, not a file";
-const NOT_FOLDER = "part of the path is a file, not a folder";
 
 /** What the computer's error codes mean, said so they fit in a sentence. */
 const REASONS = new Map([
-  ["ENOENT", "there's nothing there with that name"],
+  ["ENOENT", MISSING],
   ["EISDIR", IS_FOLDER],
   ["ENOTDIR", NOT_FOLDER],
   ["EEXIST", NOT_FOLDER],
@@ -92,13 +92,19 @@ export class NodeFiles implements Files {
    */
   looked = false;
 
-  /** `folder` is where paths start; `allow` lists more folders the program can use. */
+  /** `folder` is where paths start; `allow` lists more folders the program can use; `disk` is where changes go. */
   constructor(
     private readonly folder: string = process.cwd(),
     allow: string[] = [],
     private readonly home: string = homedir(),
+    private readonly disk: Disk = new RealDisk(),
   ) {
     this.allowed = [folder, ...allow.map((path) => resolve(folder, path))];
+  }
+
+  /** Whether the program changed files in memory only, as in `tide test`. */
+  get unsaved(): boolean {
+    return this.disk.unsaved;
   }
 
   /**
@@ -134,8 +140,8 @@ export class NodeFiles implements Files {
   read(path: string): Promise<string> {
     return this.look(async () => {
       const place = await this.locate(path);
-      await requireFile(place);
-      const bytes = await readFile(place);
+      await this.requireFile(place);
+      const bytes = await this.disk.read(place);
       try {
         return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       } catch {
@@ -145,11 +151,11 @@ export class NodeFiles implements Files {
   }
 
   write(path: string, text: string): Promise<void> {
-    return this.change(path, (place) => writeFile(place, text));
+    return this.change(path, (place) => this.disk.write(place, text));
   }
 
   append(path: string, text: string): Promise<void> {
-    return this.change(path, (place) => appendFile(place, text));
+    return this.change(path, (place) => this.disk.append(place, text));
   }
 
   /** Writes to a file with `save`, once it's sure the program can. */
@@ -157,8 +163,8 @@ export class NodeFiles implements Files {
     const work = attempt(async () => {
       const place = await this.locate(path);
       refuseProgram(basename(place));
-      if (await exists(place)) await requireFile(place);
-      await mkdir(dirname(place), { recursive: true });
+      if ((await this.disk.kind(place)) !== null) await this.requireFile(place);
+      await this.disk.makeFolder(dirname(place));
       await save(place);
     });
     // Writing says nothing about the files that are there, unless it fails.
@@ -170,10 +176,8 @@ export class NodeFiles implements Files {
 
   list(path: string): Promise<string[]> {
     return this.look(async () => {
-      const entries = await readdir(await this.locate(path), { withFileTypes: true });
-      return entries
-        .filter(({ name }) => !isHidden(name))
-        .map((entry) => entry.name + (entry.isDirectory() ? "/" : ""));
+      const names = await this.disk.list(await this.locate(path));
+      return [...names].filter(([name]) => !isHidden(name)).map(([name, isFolder]) => name + (isFolder ? "/" : ""));
     });
   }
 
@@ -182,22 +186,17 @@ export class NodeFiles implements Files {
       const from = await this.locate(path);
       const to = await this.locate(newPath);
       refuseProgram(basename(to));
-      await requireFile(from);
-      if (await exists(to)) throw new FileProblem("the new name is already taken");
-      await mkdir(dirname(to), { recursive: true });
-      await rename(from, to);
+      await this.requireFile(from);
+      if ((await this.disk.kind(to)) !== null) throw new FileProblem("the new name is already taken");
+      await this.disk.makeFolder(dirname(to));
+      await this.disk.rename(from, to);
     });
   }
-}
 
-const exists = (place: string) =>
-  lstat(place).then(
-    () => true,
-    () => false,
-  );
-
-/** Folders aren't text, and neither are things like printers, which reading could wait on forever. */
-async function requireFile(place: string): Promise<void> {
-  const found = await stat(place);
-  if (!found.isFile()) throw new FileProblem(found.isDirectory() ? IS_FOLDER : "it isn't an ordinary file");
+  /** Folders aren't text, and neither are things like printers, which reading could wait on forever. */
+  private async requireFile(place: string): Promise<void> {
+    const kind = await this.disk.kind(place);
+    if (kind === null) throw new FileProblem(MISSING);
+    if (kind !== "file") throw new FileProblem(kind === "folder" ? IS_FOLDER : "it isn't an ordinary file");
+  }
 }

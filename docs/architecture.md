@@ -54,6 +54,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `hosts/limits.ts` | What's off limits even inside the folder, for real and pretend files: hidden files, and writing programs |
 | `hosts/node-web.ts` | Which web addresses need `--allow-web`: those on this computer or its network |
 | `hosts/terminal.ts` | Takes the hidden codes out of text shown in a terminal |
+| `hosts/disk.ts` | Where `NodeFiles` puts changes: on the disk, or for `tide test` in memory on top of it |
 | `hosts/memory-files.ts` | A pretend folder in memory, for Tidepool and the tests. Left out of the npm package |
 | `hosts/clock.ts` | The clock and the world's time zones, from `Date.now` and `Intl`, shared by both hosts |
 | `hosts/web.ts` | Real waiting (`setTimeout`), chance and web requests (`fetch`, with a 30-second timeout), shared by both hosts |
@@ -124,7 +125,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 | Tide | Terminal | Tidepool |
 | --- | --- | --- |
-| `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
+| `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`, `hosts/disk.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
 | `print`, `input` | `process.stdout`, `node:readline` | messages to the page |
 | `fetch`, `wait` | Node's `fetch` and `setTimeout` (`hosts/web.ts`), and `node:dns` and `node:net` to refuse private addresses | the browser's own |
 | `today`, `now` and time zones | `Date.now`, and the zone rules in `Intl.DateTimeFormat` (`hosts/clock.ts`) | the browser's own, in the same file |

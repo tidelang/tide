@@ -287,6 +287,7 @@ These come after the core works; each is a small, satisfying feature to build.
 
 - **Where they go:** at the top level only, each with a different name in plain text.
 - **How they run:** `tide test` runs the program first, then each test in order. A test has its own block inside the program's, so it sees the program's names. A change it makes to a program `var` is seen by the tests after it. A test is found even after an early `return`, and a `return` inside a test ends it as passed.
+- **Files stay as they are:** `tide test` reads real files, but what the program and its tests write, add or rename is only kept in memory, so testing can be repeated safely. The program sees its own changes, and `tide test` says so if there were any.
 - **Exit code:** 1 if a test fails, the program has an error or there are no tests.
 - **`assert`** needs a true or false. When a comparison fails, the message shows each side that isn't written out as a value: a call or pipeline "gave" its value, and anything else "is" it, as in `assert total(cart) == 9.00, but total(cart) gave 8.50.` Any other check says "but it was false". `assert` works outside tests too, where a failure stops the program.
 
@@ -550,7 +551,7 @@ tide run hello.tide
 | `tide run --allow photos hello.tide` | Lets a program use the files in another folder too |
 | `tide run --allow-web hello.tide` | Lets a program use the web without limits, even after looking at files |
 | `tide repl` | Opens an interactive prompt to try code line by line |
-| `tide test` | Runs every `test` block |
+| `tide test` | Runs the program, then every `test` block, without changing any files |
 | `tide check` | Finds mistakes without running the program |
 | `tide check --json` | The same, as JSON for editors, scripts and AI agents. The shape has a version number, which goes up if a change could break what reads it |
 | `tide fmt` | Formats code in the one official style |

@@ -8,7 +8,7 @@ Tide has no packages to update at run time, but it stands on Node, on browsers a
 
 | From | Used for | Where | If it changed | What notices |
 | --- | --- | --- | --- | --- |
-| `node:fs/promises`, `node:path`, `node:os` | Files, and the limits on them | `hosts/node-files.ts`, `cli/main.ts`, `cli/agents.ts` | Files fail, or **a limit could leak**: links, hidden files and Windows paths depend on exactly how these behave | `tests/files.test.ts`, on a real disk |
+| `node:fs/promises`, `node:path`, `node:os` | Files, and the limits on them | `hosts/node-files.ts`, `hosts/disk.ts`, `cli/main.ts`, `cli/agents.ts` | Files fail, or **a limit could leak**: links, hidden files and Windows paths depend on exactly how these behave | `tests/files.test.ts`, on a real disk |
 | `node:crypto` | Telling an edited copy of the guide from an old one | `cli/agents.ts` | `tide agents` would ask before every update | `tests/agents.test.ts` |
 | `node:readline`, `node:stream`, `process` | `print`, `input`, the REPL, exit codes | `hosts/node.ts`, `cli/` | Lost lines, or a crash when output is piped | `tests/node-host.test.ts`, `tests/cli.test.ts` (real processes) |
 | `node:dns/promises`, `node:net` | Refusing addresses on the user's own network | `hosts/node-web.ts` | **A private address could be reached** | `tests/node-host.test.ts` |
