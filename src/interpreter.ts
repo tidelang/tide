@@ -37,7 +37,7 @@ import {
   fieldOf,
   mapKey,
   matchArgs,
-  methodArg,
+  methodArgs,
   needs,
   fitsRange,
   givenBy,
@@ -117,6 +117,16 @@ class ReturnSignal {
     readonly value: Value,
     readonly span: Span,
   ) {}
+}
+
+/**
+ * How `break` and `continue` leave the middle of a loop's body: thrown, like
+ * a ReturnSignal, and caught by the loop (`runRound`). The parser only
+ * allows them inside one, so there's always a loop to catch them.
+ */
+class LoopSignal {
+  /** Whether the loop goes on to its next round: true for `continue`, false for `break`. */
+  constructor(readonly goesOn: boolean) {}
 }
 
 export interface InterpreterOptions {
@@ -314,6 +324,7 @@ export class Interpreter {
           }
         }),
       );
+      return true;
     });
     await this.turns.whileWaiting(Promise.all(tasks.map((t) => t.state.settled)));
     const results: Value[] = [];
@@ -409,15 +420,23 @@ export class Interpreter {
 
       case "While":
         while (requireBool(await this.evaluate(stmt.condition, env), stmt.condition, "A while condition")) {
-          await this.executeBlock(stmt.body, env);
+          if (!(await this.runRound(() => this.executeBlock(stmt.body, env)))) break;
         }
         return NONE;
 
       case "Repeat": {
         const count = requireRepeatCount(await this.evaluate(stmt.count, env), stmt.count);
-        for (let i = 0n; i < count; i++) await this.executeBlock(stmt.body, env);
+        for (let i = 0n; i < count; i++) {
+          if (!(await this.runRound(() => this.executeBlock(stmt.body, env)))) break;
+        }
         return NONE;
       }
+
+      case "Break":
+        throw new LoopSignal(false);
+
+      case "Continue":
+        throw new LoopSignal(true);
 
       case "For":
         await this.executeFor(stmt, env);
@@ -426,9 +445,20 @@ export class Interpreter {
   }
 
   private async executeFor(stmt: ast.ForStmt, env: Environment): Promise<void> {
-    await this.forEachItem(stmt, env, async (item, second) => {
-      await this.executeAll(stmt.body.statements, this.loopScope(stmt, env, item, second));
-    });
+    await this.forEachItem(stmt, env, (item, second) =>
+      this.runRound(() => this.executeAll(stmt.body.statements, this.loopScope(stmt, env, item, second))),
+    );
+  }
+
+  /** Runs a loop's body once, and gives whether the loop goes on. */
+  private async runRound(body: () => Promise<Value>): Promise<boolean> {
+    try {
+      await body();
+      return true;
+    } catch (signal) {
+      if (!(signal instanceof LoopSignal)) throw signal;
+      return signal.goesOn;
+    }
   }
 
   /**
@@ -446,18 +476,20 @@ export class Interpreter {
     return scope;
   }
 
-  /** Calls `runIteration` with each item a for loop goes through (and its position, or a map value). */
+  /** Calls `runIteration` with each item a for loop goes through (and its position, or a map value), until it gives false. */
   private async forEachItem(
     stmt: ast.ForStmt,
     env: Environment,
-    runIteration: (item: Value, second: Value) => Promise<void>,
+    runIteration: (item: Value, second: Value) => Promise<boolean>,
   ): Promise<void> {
     // A range is counted on the fly instead of building a list, so
     // `for i in 1 to 1_000_000` doesn't make a million-item list first.
     if (stmt.iterable.kind === "Range") {
       const { from, to } = await this.rangeBounds(stmt.iterable, env);
       let position = 1n;
-      for (let i = from; i <= to; i++) await runIteration(int(i), int(position++));
+      for (let i = from; i <= to; i++) {
+        if (!(await runIteration(int(i), int(position++)))) return;
+      }
       return;
     }
 
@@ -470,11 +502,15 @@ export class Interpreter {
       //
       // The first name is the key and the second the value, like the item and
       // position of a list.
-      for (const { key, value } of [...iterable.entries.values()]) await runIteration(key, value);
+      for (const { key, value } of [...iterable.entries.values()]) {
+        if (!(await runIteration(key, value))) return;
+      }
       return;
     }
     const items = [...iterable.items];
-    for (let i = 0; i < items.length; i++) await runIteration(items[i], int(BigInt(i + 1)));
+    for (let i = 0; i < items.length; i++) {
+      if (!(await runIteration(items[i], int(BigInt(i + 1))))) return;
+    }
   }
 
   /** The first and last whole numbers a range covers (`until` stops one early). */
@@ -763,7 +799,7 @@ export class Interpreter {
       const args = await this.evaluateArgs(call, env, piped);
       const target = await this.evaluate(callee.target, env);
       const site = { span: call.span, argSpans, who: `'${callee.name}'`, piped: !!piped };
-      return () => this.callMethod(call, callee, target, args, env, site);
+      return () => this.callMethod(callee, target, args, env, site);
     }
 
     // Work out what's being called, then its arguments, left to right.
@@ -1018,7 +1054,6 @@ export class Interpreter {
 
   /** Methods change or ask something of a value: `items.add(4)`. */
   private async callMethod(
-    call: ast.CallExpr,
     callee: ast.MemberExpr,
     target: Value,
     given: CallArgs,
@@ -1027,19 +1062,26 @@ export class Interpreter {
   ): Promise<Value> {
     requireNotProperty(target, callee);
     if (target.kind === "record") return this.callRecordMethod(target, callee, given, site);
-    const arg = methodArg(target, call, callee, given);
-    const argSpan = site.argSpans[0] ?? call.named[0].value.span;
+    const { values, spans } = methodArgs(target, callee, given, site);
+    const [arg] = values;
 
     if (target.kind === "list") {
       this.requireMutableRoot(callee.target, env);
-      target.items.push(this.toHold(arg, target, "item", argSpan));
+      if (callee.name === "add") {
+        target.items.push(this.toHold(arg, target, "item", spans[0]));
+      } else if (callee.name === "insert_at") {
+        const position = insertPosition(target, arg, spans[0]);
+        target.items.splice(position, 0, this.toHold(values[1], target, "item", spans[1]));
+      } else {
+        target.items.splice(listPosition(target, arg, { span: spans[0] }), 1);
+      }
       return NONE;
     }
 
     // A map has .length, .is_empty, .keys and .values like a list's facts,
     // and the methods has(key) and remove(key).
-    const { entries } = target as MapValue; // methodArg only lets lists and maps through
-    const id = mapKey(arg, argSpan);
+    const { entries } = target as MapValue; // methodArgs only lets lists and maps through
+    const id = mapKey(arg, spans[0]);
     if (callee.name === "has") return bool(entries.has(id));
     this.requireMutableRoot(callee.target, env);
     entries.delete(id);
@@ -1110,7 +1152,7 @@ export class Interpreter {
  * Turns a Tide position (1-based, negatives count from the end) into a
  * JavaScript array index (0-based), or explains what's wrong.
  */
-function listPosition(list: ListValue, index: Value, node: ast.Expr): number {
+function listPosition(list: ListValue, index: Value, node: { span: Span }): number {
   const n = requirePosition(index, node);
   const length = BigInt(list.items.length);
   const position = n > 0n ? n - 1n : length + n;
@@ -1124,6 +1166,27 @@ function listPosition(list: ListValue, index: Value, node: ast.Expr): number {
     );
   }
   return Number(position);
+}
+
+/**
+ * Where `items.insert_at(position, item)` puts the new item: it ends up *at*
+ * that position. So a list of 3 takes 1 to 4 (4 is after the last), and -1
+ * makes it the last item, as items[-1] then reads it.
+ *
+ * SPEC-GAP: list-positions — insert_at and remove_at change a list by position and give none.
+ */
+function insertPosition(list: ListValue, index: Value, span: Span): number {
+  const n = requirePosition(index, { span });
+  const places = BigInt(list.items.length) + 1n;
+  const position = n > 0n ? n - 1n : places + n;
+  if (position >= 0n && position < places) return Number(position);
+  const size = places === 2n ? "1 item" : `${places - 1n} items`;
+  throw new TideError(
+    "E205",
+    `Can't insert at position ${n}: the list has ${size}.`,
+    span,
+    places === 1n ? "The list is empty, so use position 1." : `Use a position from 1 to ${places}.`,
+  );
 }
 
 /** Adds a call to the ones an error shows it came through (see formatCalls in src/errors.ts). */

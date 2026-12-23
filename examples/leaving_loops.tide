@@ -1,0 +1,32 @@
+# break leaves a loop early. continue skips to its next round.
+for n in 1 to 10 {
+  if n % 2 == 0 {
+    continue
+  }
+  if n > 7 {
+    break
+  }
+  print(n)
+}
+
+# With break, a loop can go on until something happens.
+var total = 0
+while true {
+  total = total + 25
+  if total >= 100 { break }
+}
+print("Saved {total}")
+
+# Skip what can't be used, and carry on with the rest.
+for text in ["12", "seven", "30"] {
+  let number = int(text) else { continue }
+  print("{number} is a number")
+}
+
+# In a loop inside another, break leaves only the inner one.
+for row in 1 to 2 {
+  repeat 5 {
+    print("row {row}")
+    break
+  }
+}

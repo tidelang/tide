@@ -326,6 +326,8 @@ export type Stmt =
   | ForStmt
   | FunctionStmt
   | ReturnStmt
+  | BreakStmt
+  | ContinueStmt
   | TypeStmt
   | TestStmt
   | AssertStmt;
@@ -389,6 +391,18 @@ export interface FunctionStmt {
 export interface ReturnStmt {
   kind: "Return";
   value: Expr | null;
+  span: Span;
+}
+
+/** `break`: leave the loop now. The parser only allows it, and `continue`, inside a loop. */
+export interface BreakStmt {
+  kind: "Break";
+  span: Span;
+}
+
+/** `continue`: skip the rest of this round of the loop. */
+export interface ContinueStmt {
+  kind: "Continue";
   span: Span;
 }
 

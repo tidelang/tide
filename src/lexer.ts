@@ -49,7 +49,7 @@ export interface Token {
 /**
  * Words with special meaning. These are the keywords from the spec's syntax
  * highlighting table plus `in`, `to` and `until`, which the loops and ranges
- * need, `with` for record copies, `assert` for tests, and `start` and
+ * need, `break` and `continue` to leave a loop or a round of it early, `with` for record copies, `assert` for tests, and `start` and
  * `together` for tasks. `use` is reserved now so it can't be used as a
  * name, even though the parser doesn't support it yet.
  */
@@ -57,7 +57,7 @@ export interface Token {
 export const KEYWORDS = new Set([
   "let", "var", "if", "else", "while", "repeat", "for", "in", "to", "until",
   "and", "or", "not", "true", "false", "none",
-  "match", "return", "type", "use", "test", "assert", "then", "with",
+  "match", "return", "break", "continue", "type", "use", "test", "assert", "then", "with",
   "start", "together",
 ]);
 

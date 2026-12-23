@@ -15,6 +15,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check as checkProgram, parseSource, run, runTests, type Host } from "../src/index.js";
+import { MemoryFiles } from "../hosts/memory-files.js";
 import type { WebPage } from "../src/host.js";
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../examples/", import.meta.url));
@@ -25,7 +26,7 @@ const DATA_DIR = fileURLToPath(new URL("../site/public/data/", import.meta.url))
 
 /**
  * A Host that keeps output in memory, answers input() from a list, and has
- * a fake clock, fake dice and a fake web, so tests are instant, repeatable
+ * a fake clock, fake dice, pretend files and a fake web, so tests are instant, repeatable
  * and offline.
  */
 export class MemoryHost implements Host {
@@ -41,6 +42,8 @@ export class MemoryHost implements Host {
   constructor(
     private readonly answers: string[] = [],
     private readonly pages: Record<string, WebPage> = {},
+    readonly files = new MemoryFiles(),
+    readonly args: readonly string[] = [],
   ) {}
 
   print(text: string): void {

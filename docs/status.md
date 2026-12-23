@@ -2,7 +2,7 @@
 
 Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-23 (after version 0.3.0).
 
-**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.4 · Everyday scripts, whose list helpers are built (not released yet).
+**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.4 · Everyday scripts, whose list and text helpers, `break` and `continue`, and files are built (not released yet).
 
 **v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
 
@@ -24,6 +24,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `let` (frozen) / `var`, reassignment | ✅ | `examples/errors/let_frozen*.tide` |
 | `if` / `else` / `else if` as expressions; block value = last line | ✅ | `examples/loops.tide` |
 | `while`, `repeat N`, `for x in`, `for x, n in`, `1 to 10`, `1 until 10` | ✅ | `examples/loops.tide` |
+| `break` and `continue`, in any loop but `together` (`E125`) | ✅ | `examples/leaving_loops.tide`, `examples/errors/break_in_function.tide` |
 | Ranges as values are Lists (`1 to 5` is `[1, 2, 3, 4, 5]`), at most 1,000,000 numbers | ✅ | `examples/ranges.tide` |
 | Value semantics (copies on assignment) | ✅ simple deep copy; copy-on-write later | `examples/copies.tide` |
 | `print` (exactly one value), `input(prompt)` | ✅ | `examples/hello.tide`, `tests/interpreter.test.ts` |
@@ -57,14 +58,18 @@ Where the implementation stands against the spec. Update this with every change 
 | `use` imports | ❌ later | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
 | `sort` with `by` and `largest_first`, `min`, `max`, `reverse`, `contains` (lists and text) | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
+| `replace`, `starts_with`, `ends_with`, `slice` (lists and text), `find`; `.insert_at` and `.remove_at` on lists | ✅ | `examples/parts.tide`, `tests/builtins.test.ts` |
+| Hints for habits from other languages: `len(x)`, `"sea".upper()`, `n += 1`, `elif`, `const` (`src/habits.ts`) | ✅ | `tests/habits.test.ts`, `examples/errors/method_habit.tide` |
 | `round(number, places)`, halves away from zero | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
-| More of the standard library: shuffling; files, CSV, writing JSON, dates | ❌ | |
+| Files: `read_file`, `write_file`, `rename_file`, `list_folder` (`E228`), limited to the folder `tide` is run from (`E229`); `arguments()` | ✅ | `examples/files.tide`, `examples/errors/file_outside.tide`, `tests/files.test.ts` |
+| More of the standard library: shuffling, CSV, writing JSON, dates | ❌ | |
 
 ## Tools
 
 | Tool | Status |
 | --- | --- |
 | `tide run file.tide`, `tide file.tide` (shebang scripts) | ✅ |
+| `tide run --allow <folder> file.tide` (and `tide test`): files in another folder too; words after the file go to `arguments()` | ✅ `tests/cli.test.ts` |
 | `tide repl` (keeps variables, multi-line input for unclosed blocks) | ✅ |
 | `tide --version`, `tide --help` | ✅ |
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
@@ -72,12 +77,12 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide check --json file.tide …`: the same findings as JSON, in a versioned shape (`CheckReport` in `cli/main.ts`) | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
-| Error codes (`E101`–`E124` while reading, `E201`–`E227` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| Error codes (`E101`–`E125` while reading, `E201`–`E229` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Docs site (`site/`): home, install, Why Tide?, 20-lesson Tour of Tide, 18-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Docs site (`site/`): home, install, Why Tide?, 21-lesson Tour of Tide, 19-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (`vscode/`, see `docs/vscode.md`): highlighting, comment toggling, bracket closing, indenting, the two Tide themes | ✅ works locally; not published yet (steps in `docs/vscode.md`). `tests/vscode.test.ts` |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
@@ -93,6 +98,7 @@ Where the implementation stands against the spec. Update this with every change 
 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
 - When nobody reads a program's output any more (`tide run long.tide | head -3`), it stops. On Windows that may only be noticed once the program pauses, so a loop that prints forever could need Ctrl+C (not tested there).
+- There's no way to delete a file, make an empty folder, or keep Tidepool's pretend files after a program ends.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - Tidepool's editor is a text box with colours behind it: no auto-indent or bracket matching.
 - In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.
@@ -109,7 +115,7 @@ In order; the first item is next.
 ## Suggested next steps (language)
 
 1. **v0.4 · Everyday scripts** (the spec's Roadmap), in this order:
-   1. Files, then CSV, writing JSON and dates.
+   1. CSV, then writing JSON and dates.
    2. Tour examples to edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
    3. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
    4. Challenges in Tidepool.

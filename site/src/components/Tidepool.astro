@@ -91,6 +91,8 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   import listFunctions from "../../../examples/list_functions.tide?raw";
   import text from "../../../examples/text.tide?raw";
   import listHelpers from "../../../examples/list_helpers.tide?raw";
+  import parts from "../../../examples/parts.tide?raw";
+  import leavingLoops from "../../../examples/leaving_loops.tide?raw";
   import loops from "../../../examples/loops.tide?raw";
   import functions from "../../../examples/functions.tide?raw";
   import pipelines from "../../../examples/pipelines.tide?raw";
@@ -101,6 +103,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   import tour from "../../../examples/tests/tour.tide?raw";
   import cartTests from "../../../examples/tests/cart.tide?raw";
   import tasks from "../../../examples/tasks.tide?raw";
+  import files from "../../../examples/files.tide?raw";
   import fetching from "../../../examples/fetch.tide?raw";
   import json from "../../../examples/json.tide?raw";
   import random from "../../../examples/random.tide?raw";
@@ -116,7 +119,9 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     ["Lists", lists],
     ["Sorting, sum, map and filter", listFunctions],
     ["Sorting by a price, and rounding", listHelpers],
+    ["Parts of text and lists", parts],
     ["Loops and FizzBuzz", loops],
+    ["Leaving a loop early", leavingLoops],
     ["Functions", functions],
     ["Pipelines with then", pipelines],
     ["Choosing with match", match],
@@ -125,6 +130,7 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     ["Handling failures", failures],
     ["Testing a cart (press Test)", cartTests],
     ["Doing things at once", tasks],
+    ["Reading and writing files", files],
     ["Fetching web pages", fetching],
     ["Web data with JSON", json],
     ["Rolling dice", random],

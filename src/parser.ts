@@ -14,6 +14,7 @@
 // the call structure with no tables needed.
 
 import type * as ast from "./ast.js";
+import { statementHabit } from "./habits.js";
 import { RESPONSE } from "./builtins.js";
 import { TideError, didYouMean, type Span } from "./errors.js";
 import type { ErrorCode } from "./explanations.js";
@@ -62,14 +63,18 @@ const OTHER_TYPE_WORDS = new Map<string, ast.TypeName>([
   ["object", "Map"],
 ]);
 
+/** What `break` and `continue` would leave: the nearest loop, if there's one in the same function. */
+type Around = "loop" | "together" | null;
+
 class Parser {
   private readonly tokens: Token[];
   private pos = 0;
 
-  /** `nesting` starts above 0 for the code inside a string's `{…}`, which is parsed separately. */
+  /** `nesting` starts above 0 for the code inside a string's `{…}`, which is parsed separately, and `around` comes along. */
   constructor(
     tokens: Token[],
     private nesting = 0,
+    private around: Around = null,
   ) {
     // Doc comments matter to future tools (generated docs, `tide explain`),
     // not to running code, so the parser simply skips them.
@@ -94,7 +99,12 @@ class Parser {
   parseInterpolation(): ast.Expr {
     const expr = this.parseExpression();
     if (!this.check("eof")) {
-      throw this.error("E104", this.current(), "Expected } after the expression in this string.");
+      throw this.error(
+        "E104",
+        this.current(),
+        "Expected } after the expression in this string.",
+        this.checkOp(":") ? "To choose how many decimal places to show, use round: {round(price, 2)}" : undefined,
+      );
     }
     return expr;
   }
@@ -111,7 +121,8 @@ class Parser {
     if (this.checkKeyword("repeat")) return this.parseRepeat();
     if (this.checkKeyword("for")) return this.parseFor();
     if (this.checkKeyword("return")) return this.parseReturn();
-    if (this.checkKeyword("type")) return this.parseTypeDefinition();
+    if (this.checkKeyword("break") || this.checkKeyword("continue")) return this.parseLoopExit();
+    if (this.checkKeyword("type")) return this.within(null, () => this.parseTypeDefinition());
     if (this.checkKeyword("assert")) return this.parseAssert();
     if (this.checkKeyword("test")) {
       throw this.error(
@@ -149,7 +160,7 @@ class Parser {
     // so look ahead for it before reading anything. (The spec guarantees a
     // call never has a block after it, which keeps this safe.)
     const afterParams = this.definitionFollows();
-    if (afterParams) return this.parseFunction(afterParams.text === "{");
+    if (afterParams) return this.within(null, () => this.parseFunction(afterParams.text === "{"));
 
     // Anything else starts with an expression. If an `=` follows, it was
     // the left side of an assignment.
@@ -296,18 +307,18 @@ class Parser {
   private parseWhile(): ast.WhileStmt {
     const keyword = this.advance();
     const condition = this.parseExpression();
-    const body = this.parseBlock("while");
+    const body = this.within("loop", () => this.parseBlock("while"));
     return { kind: "While", condition, body, span: join(spanOf(keyword), body.span) };
   }
 
   private parseRepeat(): ast.RepeatStmt {
     const keyword = this.advance();
     const count = this.parseExpression();
-    const body = this.parseBlock("repeat");
+    const body = this.within("loop", () => this.parseBlock("repeat"));
     return { kind: "Repeat", count, body, span: join(spanOf(keyword), body.span) };
   }
 
-  private parseFor(): ast.ForStmt {
+  private parseFor(around: Around = "loop"): ast.ForStmt {
     const keyword = this.advance();
     const item = this.expectName("a name for each item", "for x in items { … }");
     let position: string | null = null;
@@ -320,7 +331,7 @@ class Parser {
     }
     this.advance();
     const iterable = this.parseExpression();
-    const body = this.parseBlock("for");
+    const body = this.within(around, () => this.parseBlock("for"));
     return { kind: "For", item: item.text, position, iterable, body, span: join(spanOf(keyword), body.span) };
   }
 
@@ -603,6 +614,43 @@ class Parser {
     return { kind: "Return", value, span: join(spanOf(keyword), value.span) };
   }
 
+  /**
+   * `break` or `continue`. Knowing what's around them here, while reading,
+   * means a misplaced one is found even on a line that never runs, and the
+   * interpreter never meets one it has no loop for.
+   *
+   * SPEC-GAP: loop-exits — break and continue work on the innermost loop, never across a function or in together.
+   */
+  private parseLoopExit(): ast.BreakStmt | ast.ContinueStmt {
+    const keyword = this.advance();
+    if (this.around === "together") {
+      throw this.error(
+        "E125",
+        keyword,
+        `${keyword.text} can't be used inside together.`,
+        "All its rounds run at the same time, so there's no next one to skip to or stop. Use a plain for loop.",
+      );
+    }
+    if (this.around === null) {
+      throw this.error(
+        "E125",
+        keyword,
+        `${keyword.text} only works inside a loop.`,
+        "Put it in the { } of a while, repeat or for loop. A function made inside a loop is on its own: leave it with return.",
+      );
+    }
+    return { kind: keyword.text === "break" ? "Break" : "Continue", span: spanOf(keyword) };
+  }
+
+  /** Parses code with this around it, for `break` and `continue`. */
+  private within<T>(around: Around, parse: () => T): T {
+    const before = this.around;
+    this.around = around;
+    const parsed = parse();
+    this.around = before;
+    return parsed;
+  }
+
   /** `{ statements }`. `owner` names what the block belongs to, for error messages. */
   private parseBlock(owner: string): ast.Block {
     return this.nested(() => this.parseBlockInside(owner));
@@ -627,6 +675,7 @@ class Parser {
       }
       let hint = `Write: ${owner} … { … }`;
       if (token.text === "=") hint = "To compare two values, use ==.";
+      hint = this.operatorHabit() ?? hint;
       if (token.text === ":") hint = "Tide uses { } around blocks instead of a colon.";
       throw this.error("E109", token, `Expected { to start the ${owner} block.`, hint);
     }
@@ -649,7 +698,16 @@ class Parser {
       this.advance();
     } else if (!this.checkOp("}") && !this.check("eof")) {
       const token = this.current();
-      throw this.error("E109", token, `Unexpected '${token.text}' here.`, "Put each statement on its own line.");
+      // A word from another language is often read as a name by itself, and
+      // what's after it makes no sense: `const` in `const max = 10`.
+      const before = this.tokens[this.pos - 1];
+      const hint = (before.kind === "name" && statementHabit(before.text)) || statementHabit(token.text);
+      throw this.error(
+        "E109",
+        token,
+        `Unexpected '${token.text}' here.`,
+        hint || this.operatorHabit() || "Put each statement on its own line.",
+      );
     }
   }
 
@@ -660,7 +718,7 @@ class Parser {
   private parseExpression(): ast.Expr {
     // Arrows are the loosest of all: in `x => x + 1` the body is all of `x + 1`.
     return this.nested(() => {
-      const expr = this.isArrowStart() ? this.parseArrow() : this.parsePipe();
+      const expr = this.isArrowStart() ? this.within(null, () => this.parseArrow()) : this.parsePipe();
       return this.checkKeyword("else") ? this.parseElse(expr) : expr;
     });
   }
@@ -696,7 +754,7 @@ class Parser {
     while (this.checkKeyword("then")) {
       links = this.link(links);
       this.advance();
-      const step = this.isArrowStart() ? this.parseArrow() : this.parsePostfix();
+      const step = this.isArrowStart() ? this.within(null, () => this.parseArrow()) : this.parsePostfix();
       value = { kind: "Pipe", value, step, span: join(value.span, step.span) };
       const next = this.current();
       if (
@@ -1040,8 +1098,16 @@ class Parser {
               "For example: let pages = together for url in urls { fetch(url) }",
             );
           }
-          const loop = this.parseFor();
+          const loop = this.parseFor("together");
           return { kind: "Together", loop, span: join(span, loop.span) };
+        }
+        if (token.text === "break" || token.text === "continue" || token.text === "return") {
+          throw this.error(
+            "E109",
+            token,
+            `'${token.text}' isn't a value, so it can't go here.`,
+            `Put it in a block of its own: { ${token.text} }`,
+          );
         }
         if (token.text in NOT_YET) {
           throw this.error("E117", token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
@@ -1067,12 +1133,32 @@ class Parser {
         break;
       case "eof":
         // A real end of input has empty text; the end of a {…} in a string is "}".
-        if (token.text === "") throw this.error("E109", token, "Expected a value, but the code ended.");
+        if (token.text === "") {
+          throw this.error("E109", token, "Expected a value, but the code ended.", this.doubledHabit());
+        }
         break;
     }
 
     const shown = token.kind === "newline" ? "the end of the line" : `'${token.text}'`;
-    throw this.error("E109", token, `Expected a value here, but found ${shown}.`);
+    throw this.error("E109", token, `Expected a value here, but found ${shown}.`, this.doubledHabit());
+  }
+
+  /** `in` or `?` where an expression should have ended: operators from other languages. */
+  private operatorHabit(): string | undefined {
+    if (this.checkKeyword("in")) return "To look for something in a list or in text, use contains: contains(items, x)";
+    if (this.checkOp("?")) return 'To choose between two values, use if: if ready { "yes" } else { "no" }';
+    return undefined;
+  }
+
+  /** The same for operators made of two of Tide's: `n ** 2`, `n += 1`, `n++` and `a === b`. */
+  private doubledHabit(): string | undefined {
+    const [first, second] = [this.pos - 2, this.pos - 1].map((i) => this.tokens[i]?.text);
+    const found = this.current().text;
+    if (second === "*" && found === "*") return "Tide has no powers. Multiply instead: n * n";
+    if (found === "=" && (second === "==" || second === "!=")) return `Tide's own is shorter: a ${second} b`;
+    const changes = ["+", "-", "*", "/", "//", "%"].includes(second) && found === "=";
+    const counts = (second === "+" && found === "+") || (first === "-" && second === "-");
+    return changes || counts ? `Write it out in full, like: count = count ${second} 1` : undefined;
   }
 
   private parseIf(): ast.IfExpr {
@@ -1262,7 +1348,12 @@ class Parser {
     if (this.checkOp(",")) {
       this.advance();
     } else if (!this.checkOp(close)) {
-      throw this.error("E109", this.current(), `Expected a comma or ${close} after this ${what}.`);
+      throw this.error(
+        "E109",
+        this.current(),
+        `Expected a comma or ${close} after this ${what}.`,
+        this.operatorHabit(),
+      );
     }
   }
 
@@ -1272,7 +1363,7 @@ class Parser {
       if (part.kind === "text") return part.text;
       const last = part.tokens[part.tokens.length - 1];
       const eof: Token = { kind: "eof", text: "}", line: last.line, column: last.column + last.length, length: 1 };
-      return new Parser([...part.tokens, eof], this.nesting).parseInterpolation();
+      return new Parser([...part.tokens, eof], this.nesting, this.around).parseInterpolation();
     });
   }
 

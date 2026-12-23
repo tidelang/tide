@@ -1,0 +1,3 @@
+# Only the person running a program can let it out of its folder.
+let diary = read_file("../diary.txt") else { "" }
+print(diary)

@@ -1,6 +1,7 @@
 // What the `tide` command does: reading arguments, running files, the REPL.
 //
 //   tide run hello.tide    run a program
+//   tide run --allow ~/Music hello.tide  let it use the files in another folder too
 //   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
 //   tide test cart.tide    run a program, then its test blocks
 //   tide check hello.tide    find mistakes without running anything
@@ -38,6 +39,7 @@ import {
   runTests,
   type Host,
 } from "../src/index.js";
+import { NodeFiles } from "../hosts/node-files.js";
 import { NodeHost } from "../hosts/node.js";
 
 /** A Host the CLI can also read REPL lines from, and close when done. */
@@ -55,7 +57,15 @@ export interface CliIO {
   /** Replaces what's in a file. */
   writeFile(path: string, text: string): Promise<void>;
   /** Makes the host that programs and the REPL talk to. */
-  createHost(): CliHost;
+  createHost(given?: Given): CliHost;
+}
+
+/** What the person running a program gives it. */
+export interface Given {
+  /** Folders it can use besides the one `tide` was run from. */
+  allow: string[];
+  /** What's after the program's name, for `arguments()`. */
+  args: string[];
 }
 
 /** The real terminal and file system. */
@@ -65,7 +75,8 @@ export function nodeIO(): CliIO {
     err: (text) => console.error(text),
     readFile: (path) => readFile(path, "utf8"),
     writeFile: (path, text) => writeFile(path, text),
-    createHost: () => new NodeHost(),
+    createHost: ({ allow, args } = { allow: [], args: [] }) =>
+      new NodeHost(process.stdin, process.stdout, new NodeFiles(process.cwd(), allow), args),
   };
 }
 
@@ -74,6 +85,7 @@ const HELP = `Tide ${VERSION} · Code that flows.
 Usage:
   tide run <file.tide>   Run a program
   tide <file.tide>       Run a program (same as tide run)
+  tide run --allow <folder> <file.tide>  Let it use the files in another folder too
   tide test <file.tide>  Run a program, then its test blocks
   tide check <file.tide> Find mistakes without running the program
   tide check --json <file.tide>  The same, as JSON for other programs to read
@@ -112,18 +124,10 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
   }
   if (command === "repl") return repl(io);
   if (command === "run") {
-    if (rest[0] === undefined) {
-      io.err("Which file should Tide run?\nFor example: tide run hello.tide");
-      return 1;
-    }
-    return runFile(rest[0], io);
+    return withProgram(rest, "Which file should Tide run?\nFor example: tide run hello.tide", io, runFile);
   }
   if (command === "test") {
-    if (rest[0] === undefined) {
-      io.err("Which file should Tide test?\nFor example: tide test cart.tide");
-      return 1;
-    }
-    return testFile(rest[0], io);
+    return withProgram(rest, "Which file should Tide test?\nFor example: tide test cart.tide", io, testFile);
   }
   if (command === "check") {
     const paths = rest.filter((arg) => arg !== "--json");
@@ -147,11 +151,44 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     return exitCode;
   }
   if (command === "explain") return explainAnything(rest[0], io);
-  if (command.endsWith(".tide")) return runFile(command, io);
+  if (command.endsWith(".tide")) return runFile(command, { allow: [], args: rest }, io);
 
   const suggestion = didYouMean(command, COMMANDS);
   io.err(`Unknown command '${command}'.${suggestion ? " " + suggestion : ""}\nRun tide --help to see the commands.`);
   return 1;
+}
+
+/**
+ * `[--allow <folder>]… <file.tide> [arguments]…`, for `run` and `test`. The
+ * options come before the file: everything after it belongs to the program,
+ * so a script can't be given more access by the words passed to it.
+ */
+async function withProgram(
+  words: string[],
+  usage: string,
+  io: CliIO,
+  start: (path: string, given: Given, io: CliIO) => Promise<number>,
+): Promise<number> {
+  const allow: string[] = [];
+  let at = 0;
+  for (; words[at]?.startsWith("--"); at += 2) {
+    if (words[at] !== "--allow") {
+      io.err(`Unknown option '${words[at]}'.\nRun tide --help to see the options.`);
+      return 1;
+    }
+    const folder = words[at + 1];
+    if (folder === undefined || folder.endsWith(".tide")) {
+      io.err("--allow needs a folder, then the program.\nFor example: tide run --allow photos hello.tide");
+      return 1;
+    }
+    allow.push(folder);
+  }
+  const [path, ...args] = words.slice(at);
+  if (path === undefined) {
+    io.err(usage);
+    return 1;
+  }
+  return start(path, { allow, args }, io);
 }
 
 /** The file's text, or null if it can't be opened. */
@@ -173,11 +210,11 @@ async function readSource(path: string, io: CliIO): Promise<string | null> {
   return source;
 }
 
-async function runFile(path: string, io: CliIO): Promise<number> {
+async function runFile(path: string, given: Given, io: CliIO): Promise<number> {
   const source = await readSource(path, io);
   if (source === null) return 1;
 
-  const host = io.createHost();
+  const host = io.createHost(given);
   try {
     const result = await run(source, { host, fileName: path });
     if (!result.ok) {
@@ -195,11 +232,11 @@ async function runFile(path: string, io: CliIO): Promise<number> {
  * Exits with 1 if a test fails, the program has an error, or there are no
  * tests, so a script or CI job can rely on the exit code.
  */
-async function testFile(path: string, io: CliIO): Promise<number> {
+async function testFile(path: string, given: Given, io: CliIO): Promise<number> {
   const source = await readSource(path, io);
   if (source === null) return 1;
 
-  const host = io.createHost();
+  const host = io.createHost(given);
   try {
     const result = await runTests(source, { host, fileName: path });
     if (!result.ok) {

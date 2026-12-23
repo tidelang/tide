@@ -4,7 +4,13 @@ How this repository and the `@tidelang/tide` package are protected, and what the
 
 ## What a Tide program can do
 
-Print, ask for input, wait, and get web pages with `fetch` (GET requests to `http://` and `https://` addresses only). Nothing else: the core in `src/` has no file or process access, and reaches the web only through its `Host` (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). `fetch` can reach anything the computer can, local addresses included, and an address can carry what someone typed, so a stranger's program is worth reading first. Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
+Print, ask for input, wait, use files in one folder, and get web pages with `fetch` (GET requests to `http://` and `https://` addresses only). Nothing else: the core in `src/` has no file or process access of its own, and reaches files and the web only through its `Host` (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). `fetch` can reach anything the computer can, local addresses included, and an address can carry what someone typed, so a stranger's program is worth reading first. Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
+
+**Files** (`hosts/node-files.ts`, tested in `tests/files.test.ts`): a program can read and change what's in the folder `tide` is run from, and in folders named with `--allow` before the file. Paths are checked as written, then again with links followed, and a refusal can't be hidden with `else`. What this doesn't stop:
+
+- Inside the folder a program can change anything, itself, hidden files and scripts included. Run a stranger's program from an empty folder, not from your home folder or a project.
+- A program can `fetch` an address holding what it read, so it can send the folder's files away.
+- Another program swapping a folder for a link between the check and the use. A Tide program can't make links itself.
 
 ## Dependencies (supply chain)
 

@@ -205,6 +205,8 @@ class Explainer {
       case "Let":
       case "Assign":
       case "Return":
+      case "Break":
+      case "Continue":
       case "Assert":
         this.add(part.span.line, () => this.sentences(part, place));
         return this.visitChildren(part, value);
@@ -262,7 +264,7 @@ class Explainer {
         return this.expression(statement.expr, place);
       case "While":
         if (statement.condition.kind === "Bool" && statement.condition.value)
-          return say(this.rounds(statement.body, "forever, until something like return stops it", place));
+          return say(this.rounds(statement.body, "forever, until something like break or return stops it", place));
         return say(
           `As long as ${english.condition(statement.condition)}, ${this.isLong(statement.body) ? "" : "repeats this: "}${this.does(statement.body, place)}${this.isLong(statement.body) ? " again and again" : ""}.`,
         );
@@ -286,6 +288,10 @@ class Explainer {
           ...this.failure(statement.value, place),
         ];
       }
+      case "Break":
+        return ["Leaves the loop."];
+      case "Continue":
+        return ["Skips the rest of this round of the loop."];
       case "Type": {
         const fields = statement.fields.length > 0 ? ` with ${this.params(statement.fields)}` : "";
         return say(`Defines a new type of value named ${statement.name}${fields}.`);

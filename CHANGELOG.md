@@ -4,6 +4,15 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- Files: `read_file`, `write_file`, `rename_file` and `list_folder`. A missing file is a failure for `else` (new code `E228`): `read_file("notes.txt") else { "" }`.
+- A program can only use files in the folder `tide` is run from. `tide run --allow ~/Music songs.tide` lets it use another folder too (new code `E229`). In Tidepool, each program gets a small pretend folder.
+- `arguments()` gives the words after a program's name: `tide run report.tide june 2026`.
+- `break` leaves a loop early, and `continue` skips to its next round: `let n = int(text) else { continue }`. Outside a loop they're an error (new code `E125`). **They're keywords now**, so a program that uses either as a name needs another one.
+- Text: `replace(text, old, new)`, `starts_with(text, start)` and `ends_with(text, end)`.
+- `slice` takes part of a list or of text, `slice(items, 2, 4)`, counting from the end with a minus: `slice(file, -3)`.
+- `find(items, i => i.price > 5)` gives the first item that fits, or `none`.
+- Lists made with `var` can change at any position: `items.insert_at(2, "tea")` and `items.remove_at(1)`.
+- Hints for habits from other languages. `"sea".upper()`, `len(items)`, `n += 1`, `elif`, `const` and many more are still errors, but the hint now shows Tide's way of writing it.
 - `tide check --json cart.tide` gives what it finds as JSON, for editors, scripts and AI agents to read: each mistake's file, line, column, code, message and hint.
 - `sort` can go by anything you work out from an item, `sort(items, by: i => i.price)`, and put the largest first, `sort(scores, largest_first: true)`.
 - More list functions: `min` and `max` (which give `none` for an empty list), `reverse`, and `contains`, which looks for an item in a list or for text inside text: `contains(line, "error")`.

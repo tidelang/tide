@@ -76,7 +76,7 @@ import {
   isFirstOrLast,
   mapKey,
   matchArgs,
-  methodArg,
+  methodArgs,
   named,
   needs,
   negate,
@@ -309,6 +309,14 @@ interface Holding {
   scope: Scope;
 }
 
+/** What happens in a loop's body, as far as `break` and `continue` go. */
+interface Rounds {
+  /** How many of them there are. The lines after each may not run, up to the end of the loop. */
+  exits: number;
+  /** Whether one is a `break`, so even `while true` can end. */
+  breaks: boolean;
+}
+
 /** What declaring a name needs to say about it. */
 type NewName = Pick<Known, "kind" | "could"> & Partial<Known>;
 
@@ -327,6 +335,8 @@ class Checker {
   private inside: FunctionValue | null = null;
   /** Whether the code being checked is sure to run: 0 means it isn't inside anything that might be skipped. */
   private maybes = 0;
+  /** The loop whose body is being checked. */
+  private rounds: Rounds = { exits: 0, breaks: false };
   /** The names, keys and fields the program has asked about, or given a value (see the top of this file). */
   private readonly trusted = new Set<string>();
   /** Statements that make a changed copy of a record, with the warning to give if nothing uses it. */
@@ -646,18 +656,28 @@ class Checker {
 
       case "While":
         this.condition(stmt.condition, scope, "A while condition");
-        // `while true` never gets past its last line: only return leaves it.
+        // `while true` never gets past its last line: only break or return
+        // leaves it, and there's no telling whether a break is reached.
         if (stmt.condition.kind === "Bool" && stmt.condition.value) {
-          this.unusedBlock(stmt.body, scope);
+          const { breaks } = this.inLoop(() => this.unusedBlock(stmt.body, scope));
           this.maybes++;
-          return [];
+          return breaks ? [NONE] : [];
         }
-        this.maybe(() => this.unusedBlock(stmt.body, scope));
+        this.maybe(() => this.inLoop(() => this.unusedBlock(stmt.body, scope)));
         return [NONE];
+
+      case "Break":
+      case "Continue":
+        this.rounds.exits++;
+        if (stmt.kind === "Break") this.rounds.breaks = true;
+        this.maybes++; // the rest of the round may not run…
+        return []; // …and doesn't get a value from it: `int(text) else { continue }`
 
       case "Repeat":
         this.each(this.expr(stmt.count, scope), (count) => void requireRepeatCount(count, stmt.count));
-        this.body(stmt.count.kind === "Int" && stmt.count.value > 0n, () => this.unusedBlock(stmt.body, scope));
+        this.body(stmt.count.kind === "Int" && stmt.count.value > 0n, () =>
+          this.inLoop(() => this.unusedBlock(stmt.body, scope)),
+        );
         return [NONE];
 
       case "For":
@@ -695,7 +715,20 @@ class Checker {
     const inside = new Scope(scope);
     this.set(inside, stmt.item, { kind: "loop variable", could: () => item });
     if (stmt.position !== null) this.set(inside, stmt.position, { kind: "loop variable", could: () => second });
-    return this.body(runs, () => this.statements(stmt.body.statements, inside));
+    let last: Possible = [];
+    this.body(runs, () => this.inLoop(() => (last = this.statements(stmt.body.statements, inside))));
+    return last;
+  }
+
+  /** Checks a loop's body. What `break` and `continue` put in doubt is only the rest of that body, so it ends here. */
+  private inLoop(work: () => void): Rounds {
+    const outer = this.rounds;
+    const rounds = { exits: 0, breaks: false };
+    this.rounds = rounds;
+    work();
+    this.rounds = outer;
+    this.maybes -= rounds.exits;
+    return rounds;
   }
 
   private assign({ target, value: expr }: ast.AssignStmt, scope: Scope): void {
@@ -1282,7 +1315,7 @@ class Checker {
     }
     const fns = callee.kind === "Name" ? this.name(callee, scope, unknownFunction) : this.expr(callee, scope);
     const [only, ...others] = fns;
-    if (others.length === 0 && only?.kind === "builtin" && ["map", "filter", "sort"].includes(only.name)) {
+    if (others.length === 0 && only?.kind === "builtin" && ["map", "filter", "find", "sort"].includes(only.name)) {
       for (const value of [...given.values, ...given.named.map((arg) => arg.value)].flat()) {
         if (isCallable(value) && isOwnArrow(call, value)) this.learned.forItems.add(value);
       }
@@ -1312,9 +1345,10 @@ class Checker {
       if (field && this.annotated(field.type, this.homeOf(target.type)).some(isCallable)) return ANYTHING;
       throw notAMethod(target.type, callee);
     }
-    const arg = methodArg(target, call, callee, given);
-    const argSpan = site.argSpans[0] ?? call.named[0].value.span;
-    if (callee.name !== "add") this.tryEach(arg, (key) => void mapKey(key, argSpan));
+    const { values, spans } = methodArgs(target, callee, given, site);
+    const [arg] = values;
+    const [argSpan] = spans;
+    if (target.kind === "map") this.tryEach(arg, (key) => void mapKey(key, argSpan));
     if (callee.name === "has") {
       // After asking for a key, reading it is fine: ages.has("Kim") and ages["Kim"].
       const keys = [...call.args, ...call.named.map(({ value }) => value)];
@@ -1322,10 +1356,11 @@ class Checker {
       return SOME_BOOL;
     }
     if (sure) this.mutableRoot(callee.target, scope);
-    if (callee.name === "add") {
+    if (callee.name.endsWith("_at")) this.tryEach(arg, (at) => void requirePosition(at, { span: argSpan }));
+    if (callee.name === "add" || callee.name === "insert_at") {
       const holds = this.holds(callee.target, scope);
-      if (holds?.type.name === "List") this.fitsIn(holds, arg, "item", argSpan);
-      this.changeInside(callee.target, arg, [], scope);
+      if (holds?.type.name === "List") this.fitsIn(holds, values.at(-1)!, "item", spans.at(-1)!);
+      this.changeInside(callee.target, values.at(-1)!, [], scope);
     }
     return [NONE];
   }
@@ -1381,8 +1416,8 @@ class Checker {
 
   /** What a built-in gives. For the ones that work on lists, that depends on what the list holds. */
   private builtinGives(fn: Builtin, values: (Possible | undefined)[], context: BuiltinSite): Possible {
-    // Every built-in needs its first value, so an accepted call has one.
-    const lists = values[0]!.filter((value) => value.kind === "list");
+    // Most built-ins need their first value, but list_folder() and arguments() can go without.
+    const lists = (values[0] ?? []).filter((value) => value.kind === "list");
     const items = lists.map((value) => insideOf(value).items).reduce(merge, []);
     switch (fn.name) {
       case "pick":
@@ -1390,12 +1425,22 @@ class Checker {
       case "random":
         return items.filter(isNumber);
       case "split":
+      case "list_folder":
+      case "arguments":
         return [holding("list", [SOME.string])];
       case "sort":
         if (values[1]) this.eachItem(fn, lists, items, values[1], context);
         return [holding("list", items)];
       case "reverse":
         return [holding("list", items)];
+      case "find":
+        this.eachItem(fn, lists, items, values[1]!, context);
+        return merge(items, [NONE]);
+      case "slice":
+        return [
+          ...(lists.length > 0 ? [holding("list", items)] : []),
+          ...(values[0]!.some(({ kind }) => kind === "string") ? [SOME.string] : []),
+        ];
       case "min":
       case "max":
         // As with .first: none for an empty list, but too rarely to warn about.
@@ -1428,7 +1473,9 @@ class Checker {
         const who = eachWho(builtin.name, fn);
         const site = { span: context.span, argSpans: [context.argSpans[0]], who };
         const could = this.callValue(fn, { values: [items], named: [] }, site);
-        if (builtin.name === "filter") this.tryEach(could, (keep) => requireAnswer(keep, context));
+        if (builtin.name === "filter" || builtin.name === "find") {
+          this.tryEach(could, (answer) => void requireAnswer(builtin.name, answer, context));
+        }
         if (builtin.name === "sort") this.tryEach(could, (key) => requireSortKey(key, context));
         return could;
       });

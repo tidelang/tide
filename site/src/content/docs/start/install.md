@@ -3,7 +3,7 @@ title: Install Tide
 description: Install the tide command and run your first program.
 ---
 
-Tide runs in your terminal through the `tide` command. You'll need [Node.js](https://nodejs.org/) 24 or newer.
+Tide runs in your terminal through the `tide` command. You'll need [Node.js](https://nodejs.org/) 24 or newer: Tide runs on it, and uses its built-in tools for [files](../../reference/files/#how-it-works), typing and the web.
 
 ```sh
 npm install -g @tidelang/tide
@@ -92,7 +92,9 @@ chmod +x hello.tide
 | Command | What it does |
 | --- | --- |
 | `tide run hello.tide` | Runs a program |
-| `tide hello.tide` | The same, used by scripts that start with `#!/usr/bin/env tide` |
+| `tide run hello.tide june 2026` | Runs a program with [arguments](../../reference/files/#arguments) |
+| `tide run --allow ~/Music hello.tide` | Lets it use the files in another folder too (see [Files](../../reference/files/#which-files-a-program-can-use)) |
+| `tide hello.tide` | The same as `tide run hello.tide`, used by scripts that start with `#!/usr/bin/env tide` |
 | `tide test cart.tide` | Runs a program, then its `test` blocks (see [Tests](../../reference/tests/)) |
 | `tide check cart.tide` | Finds mistakes without running the program (see [Checking before running](../../reference/checking/)) |
 | `tide check --json cart.tide` | The same, as JSON for [other programs to read](../../reference/checking/#for-other-programs) |

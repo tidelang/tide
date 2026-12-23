@@ -2,7 +2,7 @@
 title: Formatting
 description: Tidy your code into Tide's one official style with tide fmt.
 sidebar:
-  order: 16
+  order: 17
 ---
 
 `tide fmt` tidies a program: the spacing, the indenting and the blank lines. It changes how the code looks, never what it does.

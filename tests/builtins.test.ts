@@ -247,6 +247,89 @@ describe("contains", () => {
   });
 });
 
+describe("replace, starts_with and ends_with", () => {
+  it("replaces every match, as plain text", async () => {
+    expect(await output('print(replace("a-b-c", "-", "+"))')).toBe("a+b+c\n");
+    expect(await output('print(replace("1.5", ".", ""))')).toBe("15\n");
+    expect(await output('print(replace("aa", "b", "c"))')).toBe("aa\n");
+    // JavaScript would read $& as "the match" if it were given as text.
+    expect(await output('print(replace("5", "5", "$&$1"))')).toBe("$&$1\n");
+    expect(await output('print("a b" then replace(" ", "_"))')).toBe("a_b\n");
+  });
+
+  it("ask about the ends of text, capitals included", async () => {
+    expect(await output('print(starts_with("Sea", "S"))\nprint(starts_with("Sea", "s"))')).toBe("true\nfalse\n");
+    expect(await output('print(ends_with("a.csv", ".csv"))\nprint(ends_with("a", "ba"))')).toBe("true\nfalse\n");
+  });
+
+  it("explain misuse", async () => {
+    expect((await errorAt('replace("a", "", "b")')).message).toBe(
+      "replace needs some text to look for, but 'old' is empty.",
+    );
+    expect(await output('replace("a", "b")')).toContain("replace is missing a value for 'new'.");
+    expect(await output('replace("a1", 1, "b")')).toContain(
+      "replace needs a String for 'old', but this is an Int (1).",
+    );
+    expect(await output('starts_with("a", 1)')).toContain("starts_with needs a String for 'start'");
+    expect(await output('ends_with([1], "a")')).toContain("ends_with needs a String for 'text', but this is a List");
+    expect(await output('ends_with("a")')).toContain("ends_with is missing a value for 'end'.");
+  });
+});
+
+describe("slice", () => {
+  it("takes the items from one position to another, both included", async () => {
+    for (const [call, part] of [
+      ["2, 3", "[2, 3]"],
+      ["2", "[2, 3, 4]"],
+      ["-2", "[3, 4]"],
+      ["2, -2", "[2, 3]"],
+      ["-3, -2", "[2, 3]"],
+      ["first: 1, last: 1", "[1]"],
+      ["3, 2", "[]"],
+      ["3, 99", "[3, 4]"],
+      ["-99, 1", "[1]"],
+      ["9", "[]"],
+      ["1, -9", "[]"],
+      ["1, 99999999999999999999", "[1, 2, 3, 4]"],
+    ]) {
+      expect(await output(`print(slice([1, 2, 3, 4], ${call}))`), call).toBe(`${part}\n`);
+    }
+  });
+
+  it("takes characters as people see them, and copies items", async () => {
+    expect(await output('print(slice("👋🏽 hi", 1, 1))\nprint(slice("seaglass", -5))')).toBe("👋🏽\nglass\n");
+    const program = "let grid = [[1], [2]]\nvar part = slice(grid, 1, 1)\npart[1].add(5)\nprint(part)\nprint(grid)";
+    expect(await output(program)).toBe("[[1, 5]]\n[[1], [2]]\n");
+  });
+
+  it("explains misuse", async () => {
+    const zero = await output("slice([1], 0, 1)");
+    expect(zero).toContain("There is no position 0.");
+    expect(zero).toContain("Hint: Positions start at 1 in Tide");
+    expect(await output("slice([1], 1, 1.5)")).toContain("slice needs an Int for 'last', but this is a Decimal (1.5).");
+    expect(await output("slice(5, 1)")).toContain("slice takes part of a List or a String, but this is an Int (5).");
+    expect(await output("slice(none, 1)")).toContain("use ??");
+    expect(await output("slice([1])")).toContain("slice is missing a value for 'first'.");
+  });
+});
+
+describe("find", () => {
+  it("gives the first item that fits, and looks no further", async () => {
+    const program = 'let n = find([1, 2, 3], n => {\n  print("saw {n}")\n  n > 1\n})\nprint(n)';
+    expect(await output(program)).toBe("saw 1\nsaw 2\n2\n");
+    expect(await output("print(find([1], n => n > 5))\nprint(find([], n => true) ?? 0)")).toBe("none\n0\n");
+    const copy = "let grid = [[1]]\nvar row = find(grid, r => true) ?? []\nrow.add(2)\nprint(grid)";
+    expect(await output(copy)).toBe("[[1]]\n");
+  });
+
+  it("explains misuse", async () => {
+    expect(await output("find([1], 1)")).toContain("Hint: For example: find(numbers, n => n > 2)");
+    const answer = await output("find([1], n => n)");
+    expect(answer).toContain("The function given to find must give true or false, but it gave an Int (1).");
+    expect(answer).toContain("Hint: Give back a comparison, like: find(numbers, n => n > 2)");
+  });
+});
+
 describe("round", () => {
   it("gives the nearest whole number as an Int", async () => {
     for (const [number, rounded] of [

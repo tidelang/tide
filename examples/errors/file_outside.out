@@ -1,0 +1,8 @@
+Error E229 on line 2, column 13 in file_outside.tide
+read_file couldn't use "../diary.txt": it's outside the folder this program can use.
+
+  2 | let diary = read_file("../diary.txt") else { "" }
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Hint: Here, a program has a small pretend folder of its own, and nothing else.
+More: tide explain E229

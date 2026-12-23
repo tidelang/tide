@@ -136,7 +136,8 @@ describe("interpreter", () => {
     expect(await output("print(true.length)")).toContain("A Bool has no properties.");
     const unknown = await output('print("abc".size)');
     expect(unknown).toContain("Unknown property 'size' on a String.");
-    expect(unknown).toContain("String values have: length, is_empty.");
+    expect(unknown).toContain("read .length");
+    expect(await output('print("abc".colour)')).toContain("String values have: length, is_empty.");
     expect(await output("print([1].ad)")).toContain("Did you mean 'add'?");
   });
 
@@ -172,7 +173,7 @@ describe("interpreter", () => {
     expect(await output("(1)(2)")).toContain("An Int can't be called like a function.");
     expect(await output("var xs = [1]\nxs.add()")).toContain("add takes exactly one value, but got 0.");
     expect(await output("var xs = [1]\nxs.ad(2)")).toContain("Did you mean 'add'?");
-    expect(await output("var xs = [1]\nxs.push(2)")).toContain("List methods: add.");
+    expect(await output("var xs = [1]\nxs.shuffle()")).toContain("List methods: add, insert_at, remove_at.");
     const noMethods = await output('"abc".add(1)');
     expect(noMethods).toContain("Unknown method 'add' on a String.");
     expect(noMethods).not.toContain("Hint");
@@ -215,6 +216,61 @@ describe("functions and closures", () => {
     expect(await output("f() {\n  let x = 1\n}\nprint(f())")).toBe("none\n");
     expect(await output("f() { }\nprint(f())")).toBe("none\n");
     expect(await output("f() {\n  return\n  1\n}\nprint(f())")).toBe("none\n");
+  });
+
+  it("leaves a loop with break, and a round with continue, in every kind of loop", async () => {
+    for (const loop of ["for n in 1 to 9", "for n in [1, 2, 3, 4]", 'for k, n in ["a": 1, "b": 2, "c": 3, "d": 4]']) {
+      const source = `${loop} {\n  if n == 1 { continue }\n  if n == 3 { break }\n  print(n)\n}\nprint("end")`;
+      expect(await output(source), loop).toBe("2\nend\n");
+    }
+    const counted = (loop: string) =>
+      `var n = 0\n${loop} {\n  n = n + 1\n  if n == 1 { continue }\n  if n == 3 { break }\n  print(n)\n}\nprint("end {n}")`;
+    expect(await output(counted("repeat 9"))).toBe("2\nend 3\n");
+    expect(await output(counted("while n < 9"))).toBe("2\nend 3\n");
+  });
+
+  it("break and continue belong to the innermost loop, and pass through blocks and else", async () => {
+    expect(await output("for a in 1 to 2 {\n  while true { break }\n  print(a)\n}")).toBe("1\n2\n");
+    const skip = 'for t in ["1", "x", "3"] {\n  let n = int(t) else { continue }\n  print(n)\n}';
+    expect(await output(skip)).toBe("1\n3\n");
+    // else catches failures only, so a break inside what it guards still leaves the loop.
+    const inside = "for n in 1 to 3 {\n  let x = (if n == 2 { break } else { n }) else { 0 }\n  print(x)\n}";
+    expect(await output(inside)).toBe("1\n");
+    // The condition of a loop inside another belongs to the outer one.
+    const condition = "for n in 1 to 3 {\n  while (if n == 2 { break } else { false }) { }\n  print(n)\n}";
+    expect(await output(condition)).toBe("1\n");
+  });
+
+  it("inserts and takes out items at a position", async () => {
+    const after = (change: string) => output(`var xs = [1, 2, 3]\nxs.${change}\nprint(xs)`);
+    expect(await after("insert_at(1, 9)")).toBe("[9, 1, 2, 3]\n");
+    expect(await after("insert_at(4, 9)")).toBe("[1, 2, 3, 9]\n");
+    expect(await after("insert_at(-1, 9)")).toBe("[1, 2, 3, 9]\n");
+    expect(await after("insert_at(-4, 9)")).toBe("[9, 1, 2, 3]\n");
+    expect(await after("insert_at(item: 9, position: 2)")).toBe("[1, 9, 2, 3]\n");
+    expect(await after("remove_at(1)")).toBe("[2, 3]\n");
+    expect(await after("remove_at(-1)")).toBe("[1, 2]\n");
+    expect(await after("remove_at(position: 2)")).toBe("[1, 3]\n");
+    expect(
+      await output("var g = [[1], [2]]\nvar row = [5]\ng.insert_at(1, row)\nrow.add(6)\ng[2].remove_at(1)\nprint(g)"),
+    ).toBe("[[5], [], [2]]\n");
+    expect(await output("var xs = []\nxs.insert_at(1, 1)\nprint(xs)")).toBe("[1]\n");
+  });
+
+  it("explains positions and values that insert_at and remove_at can't use", async () => {
+    const after = (change: string, list = "[1, 2, 3]") => output(`var xs = ${list}\nxs.${change}`);
+    expect(await after("insert_at(5, 9)")).toContain("Can't insert at position 5: the list has 3 items.");
+    expect(await after("insert_at(5, 9)")).toContain("Hint: Use a position from 1 to 4.");
+    expect(await after("insert_at(-3, 9)", "[1]")).toContain("Can't insert at position -3: the list has 1 item.");
+    expect(await after("insert_at(2, 9)", "[]")).toContain("Hint: The list is empty, so use position 1.");
+    expect(await after("insert_at(0, 9)")).toContain("There is no item 0.");
+    expect(await after("remove_at(4)")).toContain("There is no item 4: the list has 3 items.");
+    expect(await after('remove_at("a")')).toContain("A list position must be a whole number (Int)");
+    expect(await after("insert_at(1)")).toContain("insert_at takes 2 values, but got 1.");
+    expect(await after("insert_at(item: 1)")).toContain("insert_at is missing a value for 'position'.");
+    expect(await after("insert_at(1, 2, 3)")).toContain("Hint: For example: items.insert_at(1, 4)");
+    expect(await output("let xs = [1]\nxs.remove_at(1)")).toContain("'xs' was made with let");
+    expect(await output('var xs: List[Int] = [1]\nxs.insert_at(1, "a")')).toContain("Each item in this List[Int]");
   });
 
   it("returns early from inside loops, and only from the innermost function", async () => {
@@ -813,8 +869,9 @@ describe("maps", () => {
     expect(await output('let m = ["a": 1]\nm.has(none)')).toContain("A map key must be a String or an Int");
     expect(await output('let m = ["a": 1, "b": 2, "a": 3]')).toContain('"a" is in this map twice.');
     expect(await output('let m = ["a": 1]\nm.has()')).toContain("has takes exactly one value, but got 0.");
-    expect(await output('let m = ["a": 1]\nm.size()')).toContain("Map methods: has, remove.");
-    expect(await output('let m = ["a": 1]\nprint(m.size)')).toContain(
+    expect(await output('let m = ["a": 1]\nm.shuffle()')).toContain("Map methods: has, remove.");
+    expect(await output('let m = ["a": 1]\nprint(m.size)')).toContain("read .length");
+    expect(await output('let m = ["a": 1]\nprint(m.colour)')).toContain(
       "Map values have: length, is_empty, keys, values.",
     );
   });

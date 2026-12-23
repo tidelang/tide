@@ -6,6 +6,7 @@
 import * as readline from "node:readline";
 import type { Writable } from "node:stream";
 import type { Host, WebPage } from "../src/host.js";
+import { NodeFiles } from "./node-files.js";
 import { fetchPage, sleep } from "./web.js";
 
 /** What a shell reports for a program that stopped because nobody was reading its output (128 + signal 13, SIGPIPE). */
@@ -35,6 +36,8 @@ export class NodeHost implements Host {
   constructor(
     private readonly stdin: NodeJS.ReadableStream & { isTTY?: boolean } = process.stdin,
     private readonly stdout: Writable = process.stdout,
+    readonly files = new NodeFiles(),
+    readonly args: readonly string[] = [],
   ) {
     this.stdout.on("error", stopWriting);
   }

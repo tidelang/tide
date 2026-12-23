@@ -125,7 +125,43 @@ describe("parser", () => {
     expect(parseError("let f = (a, a) => a").message).toBe("'a' is already a parameter of this function.");
     expect(parseError("let f = (a 1) => a").message).toBe("Expected a comma or ) after this parameter.");
     expect(parseError("let f = (1) => 1").message).toBe("Expected a parameter name.");
-    expect(parseError("let x = return 1").message).toBe("Expected a value here, but found 'return'.");
+    const notValue = parseError("let x = return 1");
+    expect(notValue.message).toBe("'return' isn't a value, so it can't go here.");
+    expect(notValue.hint).toBe("Put it in a block of its own: { return }");
+  });
+
+  it("allows break and continue only in a loop of the same function", () => {
+    for (const source of [
+      "while true { break }",
+      "repeat 2 { if true { continue } }",
+      "for x in [1] { match x { 1 => { break } } }",
+      'for x in [1] { let n = int("a") else { continue } }',
+      'for x in [1] { print("{if true { break } else { 1 }}") }',
+      "together for x in [1] { while true { break } }",
+      "for x in [1] {\n  let f = n => n\n  break\n}",
+    ]) {
+      expect(() => parseSource(source), source).not.toThrow();
+    }
+    for (const source of [
+      "break",
+      "if true { continue }",
+      "for x in [1] { f() { break } }",
+      "for x in [1] { let f = () => { continue } }",
+      "for x in [1] { [1] then (y => { break }) }",
+      "for x in [1] { [1] then y => { break } }",
+      "for x in [1] { type T { m() { break } } }",
+      "for x in [1] { }\nbreak",
+      'test "a" { break }',
+    ]) {
+      const error = parseError(source);
+      expect(error.code, source).toBe("E125");
+      expect(error.message, source).toMatch(/^(break|continue) only works inside a loop\.$/);
+    }
+    const together = parseError("for y in [1] { together for x in [1] { continue } }");
+    expect(together.code).toBe("E125");
+    expect(together.message).toBe("continue can't be used inside together.");
+    expect(parseError("match 1 { 1 => break }").hint).toBe("Put it in a block of its own: { break }");
+    expect(parseError("let break = 1").message).toContain("is a keyword");
   });
 
   it("explains mistakes in let and var", () => {

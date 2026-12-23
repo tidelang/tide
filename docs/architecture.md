@@ -24,8 +24,9 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
 | `src/checker.ts` | The type checker: walks the tree with *possible* values ("some Int") instead of real ones, and reports what can't work. `run()` calls it before the interpreter; `tide check` shows all it finds |
 | `src/rules.ts` | What each operation needs and the error when it gets something else, once, for both the checker and the interpreter |
-| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls and `return`, and methods. Calls built-ins with each value in its parameter's place |
-| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), each split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
+| `src/habits.ts` | Hints for habits from other languages (`len(items)`, `"sea".upper()`, `const`), by word. Used by the parser and `src/rules.ts`; they never change what is an error |
+| `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls, `return`, `break` and `continue`, and methods. Calls built-ins with each value in its parameter's place |
+| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `read_file`, `write_file`, `rename_file`, `list_folder`, `arguments`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `slice`, `find`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), each split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
 | `src/json.ts` | JSON text → Tide values, for `json(text)`. Its own small parser, because JavaScript's would turn exact numbers into floats |
 | `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
@@ -33,7 +34,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/decimal/decimal.ts` | Exact decimal numbers: reading, writing, arithmetic and comparing. The folder uses nothing else in the project |
 | `src/decimal/digits.ts` | What decimals are built from: counting and dropping digits of whole numbers, rounding, dividing down |
 | `src/errors.ts` | `TideError`, the error formatter (line, column, source line, `^`, hint), "Did you mean …?" and counting words ("1 or 2 values") |
-| `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, and `random` (so tests can fix the dice). The core's only door to the outside world |
+| `src/host.ts` | The `Host` interface: `print`, async `input`, `wait` and `fetch`, `files`, the program's `args`, and `random` (so tests can fix the dice). The core's only door to the outside world |
 | `src/tasks.ts` | `Turns`: tasks (`start`, `together`) take turns, so only one runs at a time and each gives up its turn only while it waits |
 | `src/explanations.ts` | Every error code (E1xx while reading, E2xx while running, E3xx only from the checker) with its title, story, broken example and fix; `tide explain` and the docs site's error pages are made from it |
 | `src/format.ts` | `tide fmt`: rewrites code in the one official style, from the tokens and the comments between them (the tree has forgotten the comments) |
@@ -41,6 +42,8 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/english.ts` | Puts expressions into English for `explain.ts`: as a value, a yes-or-no, something done, or the steps of a pipeline |
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
+| `hosts/node-files.ts` | Real files for `NodeHost`, and the limit on them: every path is checked as written, then again with links followed |
+| `hosts/memory-files.ts` | A pretend folder in memory, for Tidepool and the tests. Left out of the npm package |
 | `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
 | `cli/main.ts` | The `tide` command's logic: `run`, `test`, `check`, `fmt`, `explain`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
@@ -61,11 +64,13 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/checker.test.ts` | What the type checker finds, and when it must stay quiet. The bigger test for false alarms is `runToText` (`tests/run.ts`): every program the tests run is checked too, and one that runs fine must have no mistakes or warnings |
 | `tests/decimal.test.ts` | `src/decimal/`: answers worked out by hand, and thousands of random sums compared with decimal.js (installed for this test only) |
 | `tests/builtins.test.ts` | The text and list built-ins and `decimal()`: results, values by name, and every misuse error |
+| `tests/habits.test.ts` | The hints for habits from other languages, one program each |
 | `tests/explain.test.ts` | `tide explain` for code: the words for each kind of expression and statement, the spec's example, and every line of every example |
 | `tests/format.test.ts` | `tide fmt`: spacing, lines and comments, and that every example means the same when tidied and is already tidy |
 | `tests/json.test.ts` | Reading JSON: exact numbers, every problem and its place, limits, and the `json` built-in |
 | `tests/operators.test.ts` | Number rules, equality, comparisons, how values print |
 | `tests/errors.test.ts` | Error formatting, "Did you mean …?", `run()` error handling |
+| `tests/files.test.ts` | Files: the same tests on real and pretend ones, every way out of the folder (`..`, full paths, links), and the built-ins |
 | `tests/browser-host.test.ts` | Tidepool's host: messages in and out for a run, `input()` round trips, errors, share links |
 | `tests/node-host.test.ts` | The terminal host, through in-memory streams; real waiting and fetching (`hosts/web.ts`) against a web server on 127.0.0.1 |
 | `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
@@ -92,6 +97,16 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 **The checker never blocks a working program.** Each finding is "stops" (on a line that's sure to run, so the program would fail anyway), "mistake" (its line may never run) or "warning" (only a `none`, or a value a `match` has no case for, would fail). `run()` acts on the first kind only; `tide check` shows all three.
 
 **The core has no I/O.** `src/` never imports Node or browser APIs (a test enforces it). Output and input go through `Host`, so the same core runs in the terminal (`hosts/node.ts`) and in Tidepool (`hosts/browser.ts`).
+
+**Node does the work outside the core.** In the terminal, Tide uses what's built into Node, with no other package. Only `hosts/` and `cli/` touch it:
+
+| Tide | Terminal | Tidepool |
+| --- | --- | --- |
+| `read_file`, `write_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
+| `print`, `input` | `process.stdout`, `node:readline` | messages to the page |
+| `fetch`, `wait` | Node's `fetch` and `setTimeout` (`hosts/web.ts`) | the browser's own |
+| `random`, `pick` | `Math.random` | `Math.random` |
+| `arguments` | `process.argv` | always empty |
 
 **The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()`, `wait`, `fetch`, a task's `.result`) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.
 

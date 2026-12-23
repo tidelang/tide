@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { main, nodeIO, type CliIO } from "../cli/main.js";
+import { main, nodeIO, type CliIO, type Given } from "../cli/main.js";
+import { MemoryFiles } from "../hosts/memory-files.js";
 import { NodeHost } from "../hosts/node.js";
 import { VERSION } from "../src/version.js";
 
@@ -18,6 +19,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
   const prompts: string[] = [];
   const lines = [...(options.lines ?? [])];
   const written = new Map<string, string>();
+  const given: (Given | undefined)[] = [];
   let closed = 0;
   const nextLine = async (prompt: string) => {
     prompts.push(prompt);
@@ -35,7 +37,9 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       if (path.startsWith("locked")) throw new Error(`EACCES: ${path}`);
       written.set(path, text);
     },
-    createHost: () => ({
+    createHost: (from) => ({
+      files: new MemoryFiles(),
+      args: (given.push(from), from?.args ?? []),
       print: (text) => out.push(text),
       input: nextLine,
       readLine: nextLine,
@@ -45,7 +49,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
       close: () => closed++,
     }),
   };
-  return { io, out, err, prompts, written, closedCount: () => closed };
+  return { io, out, err, prompts, written, given, closedCount: () => closed };
 }
 
 describe("tide fmt", () => {
@@ -134,6 +138,38 @@ describe("tide command (in-process)", () => {
       expect(fake.out).toEqual(["hi"]);
       expect(fake.err).toEqual([]);
       expect(fake.closedCount()).toBe(1);
+    }
+  });
+
+  it("gives a program its arguments, and the folders named before it", async () => {
+    const files = { "a.tide": 'print(arguments())\ntest "t" {\n  assert true\n}' };
+    for (const [args, allow, shown] of [
+      [["run", "a.tide", "x", "2"], [], '["x", "2"]'],
+      [["a.tide", "x"], [], '["x"]'],
+      [["run", "--allow", "photos", "--allow", "/music", "a.tide"], ["photos", "/music"], "[]"],
+      [["test", "--allow", "photos", "a.tide", "x"], ["photos"], '["x"]'],
+      // Words after the program are the program's, so they can't open a folder.
+      [["run", "a.tide", "--allow", "/"], [], '["--allow", "/"]'],
+      [["a.tide", "--allow", "/"], [], '["--allow", "/"]'],
+    ] as [string[], string[], string][]) {
+      const fake = fakeIO({ files });
+      expect(await main(args, fake.io)).toBe(0);
+      expect(fake.given[0]!.allow).toEqual(allow);
+      expect(fake.out[0]).toBe(shown);
+    }
+  });
+
+  it("explains options it can't use, and runs nothing", async () => {
+    for (const [args, message] of [
+      [["run", "--allow"], "--allow needs a folder, then the program."],
+      [["run", "--allow", "a.tide"], "--allow needs a folder, then the program."],
+      [["run", "--allow", "photos"], "Which file should Tide run?"],
+      [["test", "--fast", "a.tide"], "Unknown option '--fast'."],
+    ] as [string[], string][]) {
+      const fake = fakeIO({ files: { "a.tide": "print(1)" } });
+      expect(await main(args, fake.io)).toBe(1);
+      expect(fake.err.join("\n")).toContain(message);
+      expect(fake.given).toEqual([]);
     }
   });
 
@@ -553,6 +589,23 @@ function tide(args: string[], stdin = "") {
 }
 
 describe("tide command (real process)", { timeout: 30_000 }, () => {
+  it("limits files to the folder it's run from, unless --allow names another", () => {
+    const outside = mkdtempSync(join(tmpdir(), "tide-allow-"));
+    try {
+      const program = join(outside, "a.tide");
+      writeFileSync(program, 'print(read_file(arguments().first ?? ""))');
+      writeFileSync(join(outside, "a.txt"), "allowed");
+      const denied = tide(["run", program, join(outside, "a.txt")]);
+      expect(denied.code).toBe(1);
+      expect(denied.stderr).toContain("Error E229");
+      expect(denied.stderr).toContain("tide run --allow <folder> <file.tide>");
+      const allowed = tide(["run", "--allow", outside, program, join(outside, "a.txt")]);
+      expect(allowed).toEqual({ code: 0, stdout: "allowed\n", stderr: "" });
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("runs a program and exits with 0", () => {
     expect(tide(["run", "examples/hello.tide"])).toEqual({
       code: 0,

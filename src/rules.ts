@@ -15,6 +15,7 @@ import { BUILTINS, PIPED_HINT } from "./builtins.js";
 import { Decimal } from "./decimal/decimal.js";
 import type { BindingKind } from "./environment.js";
 import { TideError, countRange, didYouMean, type Span } from "./errors.js";
+import { functionHabit, methodHabit, nameHabit } from "./habits.js";
 import { NONE_HINT } from "./operators.js";
 import {
   BUILTIN_TYPES,
@@ -66,7 +67,10 @@ export function unknownName(expr: ast.NameExpr, names: string[]): TideError {
     // `print = 5` with no variable named print: built-ins can't be changed.
     hint = `${expr.name} is a built-in function, so it can't change. To make a variable, give it its own name: var my_${expr.name} = …`;
   } else {
-    hint = didYouMean(expr.name, [...names, ...LITERAL_WORDS, ...BUILTINS.keys()]);
+    hint =
+      didYouMean(expr.name, names) ??
+      nameHabit(expr.name) ??
+      didYouMean(expr.name, [...LITERAL_WORDS, ...BUILTINS.keys()]);
   }
   return new TideError("E201", `Unknown name '${expr.name}'.`, expr.span, hint);
 }
@@ -86,7 +90,11 @@ export function unknownFunction(callee: ast.NameExpr, names: string[]): TideErro
     "E201",
     `Unknown function '${callee.name}'.`,
     callee.span,
-    didYouMean(callee.name, [...names, ...BUILTINS.keys()]) ??
+    // The program's own names are the likeliest typo, then a word from
+    // another language: `len` is far from `length`, but close to nothing.
+    didYouMean(callee.name, names) ??
+      functionHabit(callee.name) ??
+      didYouMean(callee.name, BUILTINS.keys()) ??
       "Tide reads from top to bottom: define a function, like greet(name) { … }, above the line that calls it.",
   );
 }
@@ -349,7 +357,13 @@ export function requireList(value: Value, node: ast.Expr, action: string): ListV
     "E206",
     `Can only ${action} a List or a Map, but this is ${describeType(value)}.`,
     node.span,
-    value.kind === "none" ? NONE_HINT : undefined,
+    value.kind === "none"
+      ? NONE_HINT
+      : value.kind !== "string"
+        ? undefined
+        : action === "index"
+          ? "To take characters from text, use slice: slice(text, 1, 1) is the first one."
+          : "Text never changes. Make a new one, like: replace(text, old, new)",
   );
 }
 
@@ -366,12 +380,13 @@ export function mapKey(key: Value, span: Span): string {
 }
 
 /** A position in a list, which counts from 1 (or from -1 at the end), so never 0. */
-export function requirePosition(index: Value, node: ast.Expr): bigint {
+export function requirePosition(index: Value, node: { span: Span }): bigint {
   if (index.kind !== "int") {
     throw new TideError(
       "E206",
       `A list position must be a whole number (Int), but this is ${showValue(index)}.`,
       node.span,
+      index.kind === "list" ? "To take several items, use slice: slice(items, 2, 4)" : undefined,
     );
   }
   if (index.value !== 0n) return index.value;
@@ -413,7 +428,7 @@ const PROPERTIES: Partial<Record<Value["kind"], Map<string, (v: any) => Value>>>
 };
 
 const METHODS: Partial<Record<Value["kind"], string[]>> = {
-  list: ["add"],
+  list: ["add", "insert_at", "remove_at"],
   map: ["has", "remove"],
 };
 
@@ -436,7 +451,8 @@ export function readProperty(expr: ast.MemberExpr, target: Value): Value {
     "E213",
     `Unknown property '${expr.name}' on ${describeType(target)}.`,
     expr.nameSpan,
-    didYouMean(expr.name, [...known, ...(METHODS[target.kind] ?? [])]) ??
+    methodHabit(target.kind, expr, 0) ??
+      didYouMean(expr.name, [...known, ...(METHODS[target.kind] ?? [])]) ??
       `${typeName(target)} values have: ${known.join(", ")}.`,
   );
 }
@@ -508,19 +524,26 @@ export function requireNotProperty(target: Value, callee: ast.MemberExpr): void 
   );
 }
 
-/** The methods built into lists and maps, and the name of the one value each takes. */
+/** The methods built into lists and maps, and the names of the values each takes. All of them are needed. */
 const METHOD_PARAMS = new Map([
-  ["add", { param: "item", example: "items.add(4)" }],
-  ["has", { param: "key", example: 'ages.has("Sam")' }],
-  ["remove", { param: "key", example: 'ages.remove("Sam")' }],
+  ["add", { params: ["item"], example: "items.add(4)" }],
+  ["insert_at", { params: ["position", "item"], example: "items.insert_at(1, 4)" }],
+  ["remove_at", { params: ["position"], example: "items.remove_at(1)" }],
+  ["has", { params: ["key"], example: 'ages.has("Sam")' }],
+  ["remove", { params: ["key"], example: 'ages.remove("Sam")' }],
 ]);
 
 /**
- * The value given to `items.add(4)`, `ages.has("Sam")` or
- * `ages.remove("Sam")`: the methods of lists and maps all take exactly one.
- * T is a value for the interpreter, and what's known of one for the checker.
+ * The values given to a method of a list or map, like `items.add(4)` or
+ * `items.insert_at(1, 4)`, and where each was written. T is a value for the
+ * interpreter, and what's known of one for the checker.
  */
-export function methodArg<T>(target: Value, call: ast.CallExpr, callee: ast.MemberExpr, given: Given<T>): T {
+export function methodArgs<T>(
+  target: Value,
+  callee: ast.MemberExpr,
+  given: Given<T>,
+  site: CallSite,
+): { values: T[]; spans: Span[] } {
   const methods = METHODS[target.kind] ?? [];
   const method = METHOD_PARAMS.get(callee.name);
   if (!method || !methods.includes(callee.name)) {
@@ -528,18 +551,24 @@ export function methodArg<T>(target: Value, call: ast.CallExpr, callee: ast.Memb
       "E213",
       `Unknown method '${callee.name}' on ${describeType(target)}.`,
       callee.nameSpan,
-      didYouMean(callee.name, methods) ??
+      methodHabit(target.kind, callee, given.values.length) ??
+        didYouMean(callee.name, methods) ??
         (methods.length > 0 ? `${typeName(target)} methods: ${methods.join(", ")}.` : undefined),
     );
   }
-  const args = byPosition([method.param], given, callee.name);
-  if (args.length === 1) return args[0] as T;
-  throw new TideError(
-    "E208",
-    `${callee.name} takes exactly one value, but got ${args.length}.`,
-    call.span,
-    `For example: ${method.example}`,
-  );
+  const { params, example } = method;
+  const values = byPosition(params, given, callee.name);
+  const hint = `For example: ${example}`;
+  const missing = params.find((_, i) => values[i] === undefined);
+  // `insert_at(item: 4)` has one value, but in the second place.
+  if (missing && values.length === params.length) {
+    throw new TideError("E208", `${callee.name} is missing a value for '${missing}'.`, site.span, hint);
+  }
+  if (values.length !== params.length) {
+    const takes = params.length === 1 ? "exactly one value" : `${params.length} values`;
+    throw new TideError("E208", `${callee.name} takes ${takes}, but got ${values.length}.`, site.span, hint);
+  }
+  return { values: values as T[], spans: builtinSpans(params, given, site) };
 }
 
 /** The error for calling something a record's type doesn't have as a method. */

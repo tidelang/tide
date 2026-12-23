@@ -30,6 +30,9 @@ const GIVES = new Map<string, (...values: string[]) => string>([
   ["decimal", (value) => `${value}, turned into a decimal number`],
   ["json", (text) => `the data in ${text}, read as JSON`],
   ["fetch", (url) => `the web page at ${url}`],
+  ["read_file", (path) => `the text in the file ${path}`],
+  ["list_folder", (path) => `the names of what's in ${folder(path)}`],
+  ["arguments", () => "the words written after the program's name"],
   [
     "split",
     (text, by) =>
@@ -45,6 +48,8 @@ const GIVES = new Map<string, (...values: string[]) => string>([
   ["lower", (text) => `${text} in small letters`],
   ["round", (value, places) => `${value} rounded to ${toPlaces(places)}`],
   ["reverse", (items) => `${items} in reverse order`],
+  ["replace", (text, old, fresh) => `${text} with every ${old} replaced by ${fresh}`],
+  ["slice", (value, first, last) => `the part of ${value} ${fromTo(first, last)}`],
   ["min", (items) => `the smallest of ${items}`],
   ["max", (items) => `the largest of ${items}`],
   ["sum", (items) => `the sum of ${items}`],
@@ -70,6 +75,10 @@ const DOES = new Map<string, (...values: string[]) => string>([
   ["decimal", (value) => `turns ${value} into a decimal number`],
   ["json", (text) => `reads ${text} as JSON`],
   ["fetch", (url) => `gets the web page at ${url}`],
+  ["read_file", (path) => `reads the text in the file ${path}`],
+  ["write_file", (path, text) => `writes ${text} to the file ${path}, replacing what was in it`],
+  ["rename_file", (path, newPath) => `renames the file ${path} to ${newPath}`],
+  ["list_folder", (path) => `lists what's in ${folder(path)}`],
   ["split", (text, by) => `splits ${text} ${by === '""' ? "into characters" : by ? `at each ${by}` : "into words"}`],
   ["join", (items, between) => `joins ${itemsOf(items)} together${between ? ` with ${between} in between` : ""}`],
   ["trim", (text) => `removes the spaces around ${text}`],
@@ -79,17 +88,28 @@ const DOES = new Map<string, (...values: string[]) => string>([
   ["reverse", (items) => `puts ${itemsOf(items)} in reverse order`],
   ["min", (items) => `finds the smallest of ${itemsOf(items)}`],
   ["max", (items) => `finds the largest of ${itemsOf(items)}`],
+  ["replace", (text, old, fresh) => `replaces every ${old} in ${text} with ${fresh}`],
+  ["slice", (value, first, last) => `takes the part of ${value} ${fromTo(first, last)}`],
+  ["starts_with", (text, start) => `checks whether ${text} starts with ${start}`],
+  ["ends_with", (text, end) => `checks whether ${text} ends with ${end}`],
   ["contains", (value, item) => `checks whether ${value} contains ${item}`],
   ["sum", (items) => `adds ${itemsOf(items)} together`],
   ["random", (numbers) => `picks a random number from ${numbers}`],
   ["pick", (items) => `picks a random item from ${items}`],
 ]);
 
+/** Built-ins that ask a yes-or-no question about two values: "a contains b". */
+const QUESTIONS = new Map<string, string>([
+  ["contains", "contains"],
+  ["starts_with", "starts with"],
+  ["ends_with", "ends with"],
+]);
+
 /** Steps that leave several things behind, so the next step works on "those". */
 const GIVES_SEVERAL = new Set(["split", "sort", "reverse", "map", "filter"]);
 
 /** Built-ins whose only use is what they do, not what they give. */
-const ONLY_DOES = new Set(["print", "wait", "fail"]);
+const ONLY_DOES = new Set(["print", "wait", "fail", "write_file", "rename_file"]);
 
 const ARITHMETIC = new Map<string, string>([
   ["+", "plus"],
@@ -355,8 +375,9 @@ export class English {
     if (e.kind === "Member" && e.name === "is_empty") return `${this.part(e.target)} is empty`;
     if (e.kind === "Call" && this.asks(e)) {
       if (e.callee.kind === "Member") return `${this.part(e.callee.target)} has ${this.nouns(e.args)}`;
-      const [value, item] = this.inOrder("contains", e) as ast.Expr[];
-      return `${this.part(value)} contains ${this.part(item)}`;
+      const name = this.builtin(e.callee)!;
+      const [value, item] = this.inOrder(name, e) as ast.Expr[];
+      return `${this.part(value)} ${QUESTIONS.get(name)} ${this.part(item)}`;
     }
     return `${this.side(e)} is true`;
   }
@@ -364,7 +385,8 @@ export class English {
   /** Whether this is a call that asks a yes-or-no question: `ages.has("Sam")` or `contains(items, 2)`. */
   private asks(e: ast.Expr): boolean {
     if (e.kind !== "Call") return false;
-    if (this.builtin(e.callee) === "contains") return this.inOrder("contains", e).every(Boolean);
+    const name = this.builtin(e.callee);
+    if (name && QUESTIONS.has(name)) return this.inOrder(name, e).every(Boolean);
     return this.builtInMethod(e) === "has";
   }
 
@@ -408,6 +430,10 @@ export class English {
       return `${this.builtinValue(name, items)} in order${by ? ` of ${this.sortKey(by)}` : ""}, ${this.direction(largest)}`;
     }
     if (this.asks(e)) return this.whether(e);
+    if (name === "find") {
+      const [items, fn] = this.inOrder(name, e);
+      if (items && fn) return `the first item in ${this.part(items)} where ${this.fits(fn)}`;
+    }
     const gives = name && GIVES.get(name);
     if (name && gives) return gives(...this.inOrder(name, e).map((value) => this.builtinValue(name, value)));
     if (e.callee.kind === "Name") {
@@ -452,10 +478,14 @@ export class English {
     }
     if (e.callee.kind === "Name" && this.types.has(e.callee.name)) return null;
     if (e.callee.kind === "Member") {
-      const method = this.builtInMethod(e);
       const target = this.part(e.callee.target);
+      if (e.callee.name === "insert_at" && !this.methods.has("insert_at") && e.args.length === 2) {
+        return `puts ${this.part(e.args[1])} into ${target} at position ${this.part(e.args[0])}`;
+      }
+      const method = this.builtInMethod(e);
       if (method === "has") return null;
       if (method === "add") return `adds ${this.nouns(e.args)} to the end of ${target}`;
+      if (method === "remove_at") return `removes the item at position ${this.nouns(e.args)} from ${target}`;
       if (method === "remove") return `removes ${this.nouns(e.args)} from ${target}`;
     }
     return this.calls(e);
@@ -526,6 +556,7 @@ export class English {
         const [by, largest] = values;
         return `sorts ${itemsOf(object)}${by ? ` by ${this.sortKey(by)}` : ""}, ${this.direction(largest)}`;
       }
+      if (name === "find" && values[0]) return `finds the first item in ${object} where ${this.fits(values[0])}`;
       const does = DOES.get(name);
       if (does) return does(object, ...values.map((value) => this.builtinValue(name, value)));
     }
@@ -559,9 +590,14 @@ export class English {
   }
 
   private filterStep(fn: ast.Expr): string {
+    return `keeps each item only if ${this.fits(fn)}`;
+  }
+
+  /** What makes an item fit, for filter and find: "its price is more than 5". */
+  private fits(fn: ast.Expr): string {
     const body = fn.kind === "Arrow" && fn.params.length === 1 ? onlyExpression(fn.body) : null;
-    if (body) return `keeps each item only if ${this.calledAs(fn as ast.ArrowExpr, "it", () => this.condition(body))}`;
-    return `keeps each item only if ${fn.kind === "Arrow" ? "a quick function" : this.part(fn)} gives true for it`;
+    if (body) return this.calledAs(fn as ast.ArrowExpr, "it", () => this.condition(body));
+    return `${fn.kind === "Arrow" ? "a quick function" : this.part(fn)} gives true for it`;
   }
 
   /** What sort's `by` goes by: "each item's price". */
@@ -651,6 +687,16 @@ function possessive(name: string): string {
 function toPlaces(places: string): string {
   if (places === "" || places === "0") return "the nearest whole number";
   return `${places} decimal ${places === "1" ? "place" : "places"}`;
+}
+
+/** The folder list_folder looks in: its own unless told otherwise. */
+function folder(path: string | undefined): string {
+  return path ? `the folder ${path}` : "the folder the program is run from";
+}
+
+/** Which part slice takes: "from position 2 to position 4". */
+function fromTo(first: string, last: string): string {
+  return `from position ${first} to ${last === "" || last === "-1" ? "the end" : `position ${last}`}`;
 }
 
 /** "adds its items together" reads better than "adds it together". */

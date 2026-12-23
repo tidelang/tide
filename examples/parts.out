@@ -1,0 +1,11 @@
+report 2026.csv
+true
+false
+report
+csv
+["Ana", "Sam", "Kim"]
+["Kim", "Lee"]
+nobody
+Kim
+["Ana", "Lee", "Sam", "Kim"]
+["Lee", "Sam"]

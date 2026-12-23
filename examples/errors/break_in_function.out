@@ -1,0 +1,8 @@
+Error E125 on line 2, column 12 in break_in_function.tide
+break only works inside a loop.
+
+  2 |   stop() { break }
+    |            ^^^^^
+
+Hint: Put it in the { } of a while, repeat or for loop. A function made inside a loop is on its own: leave it with return.
+More: tide explain E125

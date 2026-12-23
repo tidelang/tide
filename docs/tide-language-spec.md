@@ -34,7 +34,7 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 
 1. **Text and lists:** `split`, `join`, `trim`, `upper`, `lower`, `sort`, `filter`, `map`, `sum`. Both audiences need these first.
 2. **Random numbers and input:** enough for classic first programs like guess-the-number.
-3. **Files:** read and write text, list a folder, rename. Full access in the CLI; Tidepool gets a small pretend folder in the browser so lessons can use files too.
+3. **Files:** read and write text, list a folder, rename. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`; Tidepool gets a small pretend folder in the browser so lessons can use files too.
 4. **CSV and JSON:** read and write rows and records.
 5. **Dates and times.**
 6. **Web requests:** `fetch`, arriving with async in v0.2.
@@ -499,6 +499,7 @@ tide run hello.tide
 | Command | What it does |
 | --- | --- |
 | `tide run hello.tide` | Runs a program |
+| `tide run --allow photos hello.tide` | Lets a program use the files in another folder too |
 | `tide repl` | Opens an interactive prompt to try code line by line |
 | `tide test` | Runs every `test` block |
 | `tide check` | Finds mistakes without running the program |

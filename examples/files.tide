@@ -1,0 +1,23 @@
+# Files are read and written as text. Paths start in the folder you run
+# tide from, and a program can't use anything outside it.
+write_file("shopping/list.txt", "tea\nmilk\nbread")
+
+let items = read_file("shopping/list.txt") then split("\n")
+for item, n in items {
+  print("{n}. {item}")
+}
+
+# write_file replaces what was there, so join the old and the new.
+write_file("shopping/list.txt", join(items + ["honey"], "\n"))
+print(read_file("shopping/list.txt") then split("\n"))
+
+# A file that isn't there is a failure, which else can handle.
+let notes = read_file("shopping/notes.txt") else { "No notes yet" }
+print(notes)
+
+# rename_file moves a file, and list_folder says what's in a folder.
+rename_file("shopping/list.txt", "shopping/done.txt") else err { print(err.message) }
+print(list_folder("shopping"))
+
+# What's after the program's name: tide run files.tide june 2026
+print("Arguments: {arguments().length}")

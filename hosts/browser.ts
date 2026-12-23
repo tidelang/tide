@@ -13,6 +13,7 @@
 
 import type { Host, NoAnswer, WebPage } from "../src/host.js";
 import { run, runTests } from "../src/index.js";
+import { MemoryFiles } from "./memory-files.js";
 import { FETCH_TIMEOUT_MS, fetchPage, sleep } from "./web.js";
 
 /**
@@ -54,6 +55,9 @@ export type ToPage =
  */
 export class WorkerHost implements Host {
   private waiting: ((answer: string | null) => void) | null = null;
+  /** A pretend folder. Each run gets a new worker, so every program starts with an empty one. */
+  readonly files = new MemoryFiles();
+  readonly args = [];
 
   constructor(private readonly send: (message: ToPage) => void) {}
 

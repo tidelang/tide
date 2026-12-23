@@ -40,6 +40,8 @@ print([].last ?? 0)
 | `items.length` | the number of items |
 | `items.is_empty` | `true` if there are no items |
 | `items.add(x)` | puts `x` on the end (the list must be a `var`) |
+| `items.insert_at(i, x)` | puts `x` at position `i`, moving the items from there on along by one (the list must be a `var`) |
+| `items.remove_at(i)` | takes out the item at position `i` (the list must be a `var`) |
 | `items[i] = x` | replaces item `i` (the list must be a `var`) |
 | `a + b` | a new list with the items of `a`, then those of `b` |
 
@@ -58,6 +60,21 @@ print(grid.length)
 3
 ```
 
+Positions count from the end with a minus here too: `items.remove_at(-1)` takes out the last item. To take items out by what they are, keep the others: `filter(items, x => x != "tea")`.
+
+```tide
+var line = ["Ana", "Sam", "Kim"]
+line.insert_at(2, "Lee")
+print(line)
+line.remove_at(-1)
+print(line)
+```
+
+```text title="Output"
+["Ana", "Lee", "Sam", "Kim"]
+["Ana", "Lee", "Sam"]
+```
+
 ## Ranges
 
 | Write | Gives |
@@ -70,7 +87,7 @@ A range used anywhere except a `for` loop makes a list, which can have at most 1
 
 ## List functions
 
-`sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`, `split` and `join` are on the [Built-ins](../built-ins/#lists) page. Each gives back a new value and never changes the list it's given.
+`sort`, `reverse`, `min`, `max`, `sum`, `contains`, `slice`, `find`, `map`, `filter`, `split` and `join` are on the [Built-ins](../built-ins/#lists) page. Each gives back a new value and never changes the list it's given.
 
 ## Copies
 

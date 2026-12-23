@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BUILTINS } from "../src/builtins.js";
 import { Interpreter, check, parseSource, run, type Finding } from "../src/index.js";
 import { typeName } from "../src/values.js";
+import { MemoryFiles } from "../hosts/memory-files.js";
 import { EXAMPLES_DIR, MemoryHost, listExamples } from "./run.js";
 
 const findings = (source: string, tests = false) => check(parseSource(source), { tests });
@@ -369,6 +370,35 @@ describe("what lists and maps hold", () => {
     quiet("sort([], by: upper)");
   });
 
+  it("knows the file built-ins", () => {
+    expect(mistake('write_file(5, "a")')).toContain("write_file needs a String for 'path'");
+    expect(mistake('read_file("a.txt") + 1')).toBe("Can't add a String and an Int.");
+    expect(mistake("list_folder()[1] + 1")).toBe("Can't add a String and an Int.");
+    expect(mistake("arguments()[1] + 1")).toBe("Can't add a String and an Int.");
+    // Which files are there is something only a run can tell.
+    quiet('read_file("nope.txt")\nrename_file("../a", "~/b")');
+  });
+
+  it("knows what find and slice give", () => {
+    expect(mistake('slice([1], 1)[1] + "a"')).toBe("Can't add an Int and a String.");
+    expect(mistake('slice("abc", 1) + 1')).toBe("Can't add a String and an Int.");
+    expect(mistake("slice([1], 0)")).toBe("There is no position 0.");
+    expect(mistake("find([1], n => n + 1)")).toContain("The function given to find must give true or false");
+    expect(mistake('find([1], n => n > 0) + "a"')).toBe("Can't add an Int and a String.");
+    expect(warned("find([1], n => n > 0) + 1")).toHaveLength(1);
+    quiet("let n = find([1], n => n > 0)\nif n != none { print(n + 1) }");
+    quiet('f(x) {\n  let part = slice(x, 1, 2)\n  part[1] + 1\n  part + "a"\n}');
+  });
+
+  it("checks insert_at and remove_at", () => {
+    expect(mistake('var xs = [1]\nxs.insert_at("a", 2)')).toContain("A list position must be a whole number");
+    expect(mistake("var xs = [1]\nxs.remove_at(0)")).toBe("There is no item 0.");
+    expect(mistake('var xs: List[Int] = []\nxs.insert_at(1, "a")')).toContain("Each item in this List[Int]");
+    expect(mistake('var xs = []\nxs.insert_at(1, 2)\nxs[1] + "a"')).toBe("Can't add an Int and a String.");
+    expect(mistake("let xs = [1]\nxs.remove_at(1)")).toContain("made with let");
+    quiet("f(at) {\n  var xs = [1]\n  xs.insert_at(at, 2)\n  xs.remove_at(at)\n}");
+  });
+
   it("knows what reverse, min, max and round give", () => {
     expect(mistake('reverse([1])[1] + "a"')).toBe("Can't add an Int and a String.");
     expect(mistake('max([1, 2]) + "a"')).toBe("Can't add an Int and a String.");
@@ -398,6 +428,36 @@ describe("what lists and maps hold", () => {
     quiet("f(x) {\n  let xs: List[Int] = x\n  xs[1] + 1\n}\nvar ys: List = []\nys.add(1)\nys[1].name");
     quiet("type T { xs }\nf(t, u: T) {\n  var a = t\n  a.xs.add(1)\n  var b = u\n  b.xs.add(1)\n}");
     quiet("type Cat { a }\nif true {\n  f(c: List[Cat]) = c[1].a\n  type Cat { b }\n}");
+  });
+});
+
+describe("break and continue", () => {
+  it("put only the rest of the loop's body in doubt", () => {
+    expect(stops("for n in [1, 2] {\n  if n == 1 { continue }\n  nope\n}\nnada")).toEqual([5]);
+    expect(stops("for n in [1, 2] {\n  nope\n  break\n  nada\n}")).toEqual([2]);
+    expect(stops("repeat 2 {\n  break\n}\nnope")).toEqual([4]);
+    expect(stops("while 1 > 2 {\n  break\n}\nnope")).toEqual([4]);
+    // A return in the loop may still have ended the program.
+    expect(stops("for n in [1, 2] {\n  if n == 1 { return }\n  break\n}\nnope")).toEqual([]);
+    // An inner loop's break says nothing about the outer one.
+    expect(stops("for n in [1, 2] {\n  while n > 5 { break }\n  nope\n}")).toEqual([3]);
+  });
+
+  it("know that while true ends only with a break", () => {
+    // What a function gives back: nothing after an endless loop, none after one that can end.
+    expect(mistake("f() {\n  while true { break }\n}\nf() + 1")).toContain("Can't add none and an Int.");
+    quiet("f() {\n  while true { return 1 }\n}\nf() + 1");
+    quiet("f() {\n  while true {\n    while true { break }\n    return 1\n  }\n}\nf() + 1");
+    expect(stops("while true { break }\nnope")).toEqual([]);
+    expect(found("while true { break }\nnope")).toHaveLength(1);
+  });
+
+  it("give no value, so what's left is known", () => {
+    const source = 'for t in ["1"] {\n  let n = int(t) else { continue }\n  n + "a"\n}';
+    expect(mistake(source)).toBe("Can't add an Int and a String.");
+    quiet(
+      'let ages = ["Sam": 1]\nfor name in ["Kim"] {\n  let age = ages[name] ?? 0\n  if age == 0 { continue }\n  age + 1\n}',
+    );
   });
 });
 
@@ -798,6 +858,11 @@ describe("where it fits in", () => {
       ["pick", ["pick([true])"]],
       ["wait", ["wait(1)"]],
       ["fetch", ['fetch("https://a.test")']],
+      ["read_file", ['read_file("a.txt")']],
+      ["write_file", ['write_file("b.txt", "b")']],
+      ["rename_file", ['rename_file("a.txt", "c.txt")']],
+      ["list_folder", ["list_folder()", 'list_folder(".")']],
+      ["arguments", ["arguments()"]],
       ["split", ['split("a b")', 'split("a", "")']],
       ["join", ['join(["a"])']],
       ["trim", ['trim("a")']],
@@ -806,6 +871,11 @@ describe("where it fits in", () => {
       ["sort", ["sort([2, 1])"]],
       ["sum", ["sum([])", "sum([1.5])"]],
       ["reverse", ["reverse([1])"]],
+      ["replace", ['replace("a", "a", "b")']],
+      ["starts_with", ['starts_with("a", "a")']],
+      ["ends_with", ['ends_with("a", "a")']],
+      ["slice", ['slice("a", 1)', "slice([1], 1)"]],
+      ["find", ["find([1], x => true)"]],
       ["min", ["min([1])"]],
       ["max", ["max([])"]],
       ["contains", ["contains([1], 1)"]],
@@ -819,7 +889,8 @@ describe("where it fits in", () => {
       const { gives } = BUILTINS.get(name)!;
       expect(gives.length > 0, name).toBe(sources.length > 0);
       for (const source of sources) {
-        const host = new MemoryHost(["typed"], { "https://a.test": { status: 200, text: "hi" } });
+        const pages = { "https://a.test": { status: 200, text: "hi" } };
+        const host = new MemoryHost(["typed"], pages, new MemoryFiles({ "a.txt": "a" }));
         const result = await run(source, { host });
         if (!result.ok) throw result.error;
         if (gives !== "any") expect(gives, source).toContain(result.value.kind);

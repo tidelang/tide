@@ -2,7 +2,7 @@
 title: Checking before running
 description: Tide looks for mistakes in the whole program before it runs any of it.
 sidebar:
-  order: 18
+  order: 19
 ---
 
 Before a program runs, Tide reads all of it and looks for mistakes. If it finds one that would stop your program, it shows it, and nothing runs. So a typo on the last line shows up right away, not after the program has asked five questions.

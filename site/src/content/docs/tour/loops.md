@@ -1,6 +1,6 @@
 ---
 title: Loops
-description: repeat, while, for … in, and counting with ranges.
+description: repeat, while, for … in, counting with ranges, and leaving early.
 sidebar:
   order: 7
 ---
@@ -92,6 +92,41 @@ to: 2
 to: 3
 until: 1
 until: 2
+```
+
+## Leaving early
+
+`break` leaves a loop right away. `continue` skips the rest of this round and goes on with the next one:
+
+```tide
+for n in 1 to 10 {
+  if n == 2 { continue }
+  if n == 5 { break }
+  print(n)
+}
+```
+
+```text title="Output"
+1
+3
+4
+```
+
+With `break`, a `while true` loop can go on until something happens:
+
+```tide
+var savings = 0
+var weeks = 0
+while true {
+  savings = savings + 15
+  weeks = weeks + 1
+  if savings >= 50 { break }
+}
+print("Enough after {weeks} weeks")
+```
+
+```text title="Output"
+Enough after 4 weeks
 ```
 
 ## FizzBuzz

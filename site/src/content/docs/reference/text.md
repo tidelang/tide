@@ -54,4 +54,4 @@ Dear Sam,
 | `text.is_empty` | `true` if the string is `""` |
 | `a == b`, `a < b` | comparison by value; `<` orders by letters ignoring case, with capitals first in a tie |
 
-Strings can hold any text. The text functions `split`, `join`, `trim`, `upper` and `lower` are on the [Built-ins](../built-ins/#text) page.
+Strings can hold any text. The text functions `split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `contains` and `slice` are on the [Built-ins](../built-ins/#text) page.

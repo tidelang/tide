@@ -16,11 +16,12 @@ for fruit, n in ["apple", "banana"] {
 
 ## Install
 
-Tide needs [Node.js](https://nodejs.org/) 24 or newer.
+Tide needs [Node.js](https://nodejs.org/) 24 or newer. It runs on Node and uses its built-in tools for files, input and web requests, with no other packages.
 
 ```sh
 npm install -g @tidelang/tide
 tide run hello.tide              # run a program
+tide run --allow ~/Music a.tide  # let it use files in another folder too
 tide test cart.tide              # run a program's test blocks
 tide check cart.tide             # find mistakes without running the program
 tide fmt cart.tide               # tidy a program into the one official style

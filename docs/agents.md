@@ -13,7 +13,7 @@ The idea: package Tide so an AI agent can load it as a skill and write correct T
 - Models have seen a lot of Python and JavaScript and almost no Tide, so they fall back on old habits: lists from 0, `//` for comments, `if items` without a real Bool. A guide for agents should start with what they'll get wrong.
 - The docs are spread over many web pages, and the npm package doesn't include them.
 - Agents can already write Python, so they need a reason to choose Tide. The best one: a beginner can read and trust the code, because `tide explain` says what each line does.
-- Tide programs can't read or write files. That makes them safer to run, and limits what an agent can do with them.
+- Agents run what they write, often without anyone reading it first. Tide helps here: a program can only use files in the folder it's run from (`docs/security.md`), but it can still `fetch` any address.
 
 ## The plan
 

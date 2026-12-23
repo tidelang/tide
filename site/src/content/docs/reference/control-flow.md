@@ -1,6 +1,6 @@
 ---
 title: Control flow
-description: if and else, match, the four loops, and and/or/not.
+description: if and else, match, the four loops, break and continue, and and/or/not.
 sidebar:
   order: 8
 ---
@@ -70,3 +70,28 @@ Both sides must be `Bool`. `not` comes first, then `and`, then `or`: `not rainin
 | `for i in 1 until 10 { … }` | the block for each number, stopping at 9 |
 
 Loop variables are fresh each time round and can't be reassigned. A `for` loop goes through a copy of the list, so changing the list inside the loop doesn't change what it loops over.
+
+### break and continue
+
+| Write | Does |
+| --- | --- |
+| `break` | leaves the loop |
+| `continue` | skips the rest of this round and goes on with the next |
+
+```tide
+for text in ["4", "oops", "6", "stop", "8"] {
+  if text == "stop" { break }
+  let n = int(text) else { continue }
+  print(n * 10)
+}
+```
+
+```text title="Output"
+40
+60
+```
+
+- In a loop inside another loop, they work on the inner one.
+- Outside a loop they're an [error](../../errors/e125/). A function made inside a loop is on its own, so it can't leave the loop: use `return` to leave the function.
+- They can't be used directly inside `together for`, whose rounds all run at once.
+- In a `match` case, put them in a block: `"stop" => { break }`.

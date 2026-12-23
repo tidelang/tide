@@ -229,6 +229,14 @@ export const EXPLANATIONS = [
     broken: "slow() = 1\nlet t = start slow",
     fixed: "slow() = 1\nlet t = start slow()",
   },
+  {
+    code: "E125",
+    title: "break or continue outside a loop",
+    what: "A `break` or `continue` isn't in a loop, or it's in a `together` loop.",
+    why: "`break` leaves the loop it's in, and `continue` skips to the loop's next round, so there has to be a loop around them. A function inside a loop doesn't count: use `return` to leave a function. The rounds of a `together` loop all run at once, so there's no next one to skip to.",
+    broken: 'let ready = true\nif ready {\n  break\n}\nprint("Done")',
+    fixed: 'let ready = true\nwhile true {\n  if ready {\n    break\n  }\n}\nprint("Done")',
+  },
 
   // ---------------------------------------------------------------------------
   // E2xx: found while running the code
@@ -448,6 +456,22 @@ export const EXPLANATIONS = [
     why: "JSON has strict rules: keys and text in double quotes, and no comma after the last item. Text from the web can also be something else entirely, like an error page, so check `page.ok` first.",
     broken: 'print(json("[1, 2,]"))',
     fixed: 'print(json("[1, 2]"))',
+  },
+  {
+    code: "E228",
+    title: "A file that can't be used",
+    what: "A file or folder couldn't be read, written, listed or renamed: it isn't there, it isn't text, or the new name is already taken. The message says which. This is a failure, which `else` can handle.",
+    why: "Files get moved, renamed and deleted while nobody is looking, so even a correct program can meet a missing one. Paths start in the folder you run `tide` from, not the one the program is in.",
+    broken: 'print(read_file("missing.txt"))',
+    fixed: 'print(read_file("missing.txt") else { "No notes yet" })',
+  },
+  {
+    code: "E229",
+    title: "A file outside the folder",
+    what: "The program tried to use a file outside the folder you ran `tide` from. An `else` doesn't handle this one: only the person running the program can allow it.",
+    why: "A program shouldn't reach the rest of your computer unless you say so, whoever wrote it. If you trust it with another folder, name that folder when you run it: `tide run --allow <folder> <file.tide>`.",
+    broken: 'write_file("../diary.txt", "Hello")',
+    fixed: 'write_file("diary.txt", "Hello")',
   },
 
   // ---------------------------------------------------------------------------

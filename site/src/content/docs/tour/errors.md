@@ -2,7 +2,7 @@
 title: When things go wrong
 description: How to read Tide's error messages.
 sidebar:
-  order: 20
+  order: 21
 ---
 
 Everyone's code goes wrong, all the time. Tide's job is to tell you where, what happened, and how to fix it. Every error has the same parts:

@@ -36,6 +36,41 @@ export interface Host {
    * it only chooses a position in a list.
    */
   random(): number;
+
+  /** Files, for `read_file` and the rest. The host decides which ones a program can use. */
+  readonly files: Files;
+
+  /** What was written after the program's name (`tide run report.tide june 2026`), for `arguments()`. */
+  readonly args: readonly string[];
+}
+
+/**
+ * The files a program can use. Paths are as the program wrote them, with
+ * `/` between folders. When something can't be done, each of these rejects
+ * with a `FileProblem`.
+ */
+export interface Files {
+  /** The text in a file. */
+  read(path: string): Promise<string>;
+  /** Makes a file, or replaces what's in it, along with any folder on the way that isn't there yet. */
+  write(path: string, text: string): Promise<void>;
+  /** The names of what's in a folder, in any order. A folder's name ends with "/". */
+  list(path: string): Promise<string[]>;
+  /** Moves a file, but never over another. */
+  rename(path: string, newPath: string): Promise<void>;
+}
+
+/** Why something couldn't be done with a file. The message is the reason, said so it fits in a sentence. */
+export class FileProblem extends Error {
+  /** True when the host doesn't let the program use this path at all. */
+  readonly outside: boolean;
+  readonly hint?: string;
+
+  constructor(reason: string, { outside = false, hint }: { outside?: boolean; hint?: string } = {}) {
+    super(reason);
+    this.outside = outside;
+    this.hint = hint;
+  }
 }
 
 /**

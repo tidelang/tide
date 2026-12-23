@@ -16,6 +16,8 @@ const meaning = (source: string) =>
 
 describe("spaces", () => {
   for (const [messy, tidy] of [
+    ["while true{if a{break}}", "while true { if a { break } }"],
+    ["for x in a{\ncontinue\n}", "for x in a {\n  continue\n}"],
     [
       "total(items)=items   then map(i=>i.price*i.qty) then sum",
       "total(items) = items then map(i => i.price * i.qty) then sum",
