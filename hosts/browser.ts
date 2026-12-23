@@ -14,7 +14,7 @@
 import type { Host, NoAnswer, WebPage } from "../src/host.js";
 import { run, runTests } from "../src/index.js";
 import { MemoryFiles } from "./memory-files.js";
-import { FETCH_TIMEOUT_MS, fetchPage, sleep } from "./web.js";
+import { FETCH_TIMEOUT_MS, fetchPage, randomFraction, sleep } from "./web.js";
 
 /**
  * Why fetch got no answer in Tidepool. A browser only lets a page read
@@ -25,7 +25,7 @@ import { FETCH_TIMEOUT_MS, fetchPage, sleep } from "./web.js";
 const BROWSER_NO_ANSWER: NoAnswer = Object.assign(
   new Error("the site doesn't let pages in a browser read it, or there's no connection"),
   {
-    hint: "Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any site.",
+    hint: "Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any public site.",
   },
 );
 
@@ -81,7 +81,7 @@ export class WorkerHost implements Host {
   }
 
   random(): number {
-    return Math.random();
+    return randomFraction();
   }
 
   /** Handles one message from the page. */

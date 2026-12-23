@@ -140,7 +140,7 @@ describe("WorkerHost tests and tasks", () => {
       "fetch couldn't reach http://127.0.0.1:1/: the site doesn't let pages in a browser read it, or there's no connection.",
     );
     expect(message).toContain(
-      "Hint: Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any site.",
+      "Hint: Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any public site.",
     );
   });
 });

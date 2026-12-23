@@ -6,6 +6,11 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 - Files: `read_file`, `write_file`, `rename_file` and `list_folder`. A missing file is a failure for `else` (new code `E228`): `read_file("notes.txt") else { "" }`.
 - A program can only use files in the folder `tide` is run from. `tide run --allow ~/Music songs.tide` lets it use another folder too (new code `E229`). In Tidepool, each program gets a small pretend folder.
+- A program that has looked at your files can't use `fetch` after that, so it can't send them to anyone, and `fetch` can't reach addresses on your own computer or network. `tide run --allow-web report.tide` allows both (new code `E230`). Fetching first and then saving to a file needs nothing.
+- Hidden files, like `.env`, are off limits unless named with `--allow`, and a program can't write another Tide program.
+- A new page on the docs site, Running programs safely: every flag, and what's up to you, especially when an AI agent runs commands.
+- Text shown in a terminal can't use hidden codes to change colors or cover up other text.
+- `random` and `pick` can't be guessed, so they're safe for making a password.
 - `arguments()` gives the words after a program's name: `tide run report.tide june 2026`.
 - `break` leaves a loop early, and `continue` skips to its next round: `let n = int(text) else { continue }`. Outside a loop they're an error (new code `E125`). **They're keywords now**, so a program that uses either as a name needs another one.
 - Text: `replace(text, old, new)`, `starts_with(text, start)` and `ends_with(text, end)`.

@@ -5,6 +5,7 @@
 // on the visitor's computer, so these vanish when the program ends.
 
 import { FileProblem, type Files } from "../src/host.js";
+import { isHidden, offLimits, refuseProgram } from "./limits.js";
 
 export class MemoryFiles implements Files {
   /** What's in each file, by its path: "notes/today.txt". A folder is there if something is in it. */
@@ -16,10 +17,10 @@ export class MemoryFiles implements Files {
 
   /** The one way to write a path: "./notes/../a.txt" is "a.txt". The folder itself is "". */
   private locate(path: string): string {
-    const outside = new FileProblem("it's outside the folder this program can use", {
-      outside: true,
-      hint: "Here, a program has a small pretend folder of its own, and nothing else.",
-    });
+    const outside = offLimits(
+      "it's outside the folder this program can use",
+      "Here, a program has a small pretend folder of its own, and nothing else.",
+    );
     if (path.startsWith("/")) throw outside;
     const parts: string[] = [];
     for (const part of path.split("/")) {
@@ -27,6 +28,7 @@ export class MemoryFiles implements Files {
         if (parts.pop() === undefined) throw outside;
       } else if (part !== "" && part !== ".") parts.push(part);
     }
+    if (parts.some(isHidden)) throw offLimits("hidden files are off limits");
     return parts.join("/");
   }
 
@@ -43,6 +45,7 @@ export class MemoryFiles implements Files {
 
   async write(path: string, text: string): Promise<void> {
     const place = this.locate(path);
+    refuseProgram(place);
     if (this.isFolder(place)) throw new FileProblem("it's a folder, not a file");
     const parts = place.split("/");
     if (parts.some((_, i) => i > 0 && this.files.has(parts.slice(0, i).join("/")))) {

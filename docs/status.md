@@ -61,7 +61,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `replace`, `starts_with`, `ends_with`, `slice` (lists and text), `find`; `.insert_at` and `.remove_at` on lists | ✅ | `examples/parts.tide`, `tests/builtins.test.ts` |
 | Hints for habits from other languages: `len(x)`, `"sea".upper()`, `n += 1`, `elif`, `const` (`src/habits.ts`) | ✅ | `tests/habits.test.ts`, `examples/errors/method_habit.tide` |
 | `round(number, places)`, halves away from zero | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
-| Files: `read_file`, `write_file`, `rename_file`, `list_folder` (`E228`), limited to the folder `tide` is run from (`E229`); `arguments()` | ✅ | `examples/files.tide`, `examples/errors/file_outside.tide`, `tests/files.test.ts` |
+| Files: `read_file`, `write_file`, `rename_file`, `list_folder` (`E228`), limited to the folder `tide` is run from, without hidden files (`E229`); `fetch` limited after looking at files (`E230`); `arguments()` | ✅ | `examples/files.tide`, `examples/errors/file_outside.tide`, `tests/files.test.ts` |
 | More of the standard library: shuffling, CSV, writing JSON, dates | ❌ | |
 
 ## Tools
@@ -69,7 +69,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Tool | Status |
 | --- | --- |
 | `tide run file.tide`, `tide file.tide` (shebang scripts) | ✅ |
-| `tide run --allow <folder> file.tide` (and `tide test`): files in another folder too; words after the file go to `arguments()` | ✅ `tests/cli.test.ts` |
+| `tide run --allow <folder> file.tide` (and `tide test`): files in another folder too; `--allow-web`: `fetch` without limits; words after the file go to `arguments()` | ✅ `tests/cli.test.ts` |
 | `tide repl` (keeps variables, multi-line input for unclosed blocks) | ✅ |
 | `tide --version`, `tide --help` | ✅ |
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
@@ -77,12 +77,12 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide check --json file.tide …`: the same findings as JSON, in a versioned shape (`CheckReport` in `cli/main.ts`) | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
-| Error codes (`E101`–`E125` while reading, `E201`–`E229` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| Error codes (`E101`–`E125` while reading, `E201`–`E230` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Docs site (`site/`): home, install, Why Tide?, 21-lesson Tour of Tide, 19-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Docs site (`site/`): home, install, running programs safely, Why Tide?, 21-lesson Tour of Tide, 19-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (`vscode/`, see `docs/vscode.md`): highlighting, comment toggling, bracket closing, indenting, the two Tide themes | ✅ works locally; not published yet (steps in `docs/vscode.md`). `tests/vscode.test.ts` |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |

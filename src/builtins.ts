@@ -310,7 +310,7 @@ function checkTexts(name: string, params: string[], args: (Value | undefined)[],
  * Does something with files, and turns what goes wrong into a Tide error. A
  * missing file is a failure for `else`: that happens to correct programs.
  *
- * SPEC-GAP: file-limit — a path the host doesn't allow is a plain error, so `else` can't hide it.
+ * A path the host doesn't allow is a plain error, so `else` can't hide it.
  */
 async function useFiles<T>(
   name: string,
@@ -704,6 +704,15 @@ export const BUILTINS = new Map<string, Builtin>(
           page = await call.waitFor(call.host.fetch(url));
         } catch (error) {
           const noAnswer = error as NoAnswer;
+          // A request the host doesn't allow is a plain error, so `else` can't hide it.
+          if (noAnswer.blocked) {
+            throw new TideError(
+              "E230",
+              `fetch isn't allowed to reach ${url}: ${noAnswer.message}.`,
+              call.span,
+              noAnswer.hint,
+            );
+          }
           throw new TideFailure(
             "E225",
             `fetch couldn't reach ${url}: ${noAnswer.message}.`,
@@ -725,7 +734,7 @@ export const BUILTINS = new Map<string, Builtin>(
     // the ones in the folder `tide` was run from), and says why when
     // something can't be done.
     //
-    // SPEC-GAP: file-text — text is UTF-8, and read_file gives every line ending as \n.
+    // Text is UTF-8, and read_file gives every line ending as \n.
     // Windows ends lines with two characters, \r\n. Without this, the \r
     // would stay on the end of each piece of split(text, "\n"), unseen.
     read_file: {
@@ -741,7 +750,7 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
-    // SPEC-GAP: file-writes — write_file replaces a file and makes missing folders; rename_file never replaces one.
+    // write_file replaces a file and makes missing folders; rename_file never replaces one.
     write_file: {
       kind: "builtin",
       params: ["path", "text"],
@@ -768,7 +777,7 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
-    // SPEC-GAP: folder-names — list_folder gives names in order, and a folder's name ends with "/".
+    // list_folder gives names in order, and a folder's name ends with "/".
     list_folder: {
       kind: "builtin",
       params: ["path"],
@@ -785,7 +794,7 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
-    // SPEC-GAP: arguments — what's after the program's name, as a list of Strings.
+    // What's after the program's name, as a list of Strings.
     arguments: {
       kind: "builtin",
       params: [],
@@ -875,7 +884,6 @@ export const BUILTINS = new Map<string, Builtin>(
     upper: textBuiltin("upper", (text) => text.toUpperCase()),
     lower: textBuiltin("lower", (text) => text.toLowerCase()),
 
-    // SPEC-GAP: replace-all — every match is replaced, and an empty `old` is an error.
     // replace changes every place `old` appears. `old` is plain text, never a
     // pattern, and so is `new`: the function keeps JavaScript from reading a
     // `$&` in it as something special.
@@ -899,7 +907,6 @@ export const BUILTINS = new Map<string, Builtin>(
     starts_with: textQuestion("starts_with", "start", (text, start) => text.startsWith(start)),
     ends_with: textQuestion("ends_with", "end", (text, end) => text.endsWith(end)),
 
-    // SPEC-GAP: slice — includes both ends, and gives what there is when asked for more.
     // slice takes the positions it goes from and to, both included and both
     // counted as items[…] counts them: from 1, or from -1 at the end. Asking
     // for more than there is gives what there is, so "the first 10" works on
@@ -1104,7 +1111,6 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
-    // SPEC-GAP: find-none — nothing that fits gives none.
     // find stops at the first item that fits, and gives none if there isn't
     // one: a missing value, like a missing map key, rather than a mistake.
     find: {

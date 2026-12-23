@@ -467,11 +467,19 @@ export const EXPLANATIONS = [
   },
   {
     code: "E229",
-    title: "A file outside the folder",
-    what: "The program tried to use a file outside the folder you ran `tide` from. An `else` doesn't handle this one: only the person running the program can allow it.",
-    why: "A program shouldn't reach the rest of your computer unless you say so, whoever wrote it. If you trust it with another folder, name that folder when you run it: `tide run --allow <folder> <file.tide>`.",
+    title: "A file that's off limits",
+    what: "The program tried to use a file outside the folder you ran `tide` from, or a hidden one (its name starts with a dot), or to write a Tide program. An `else` doesn't handle this one: only the person running the program can allow it.",
+    why: "A program shouldn't reach the rest of your computer unless you say so, whoever wrote it, and hidden files often hold passwords or settings that other tools obey. If you trust it with another folder or a hidden file, name it when you run the program: `tide run --allow <folder> <file.tide>`.",
     broken: 'write_file("../diary.txt", "Hello")',
     fixed: 'write_file("diary.txt", "Hello")',
+  },
+  {
+    code: "E230",
+    title: "A web address that isn't allowed",
+    what: "The program used `fetch` after looking at your files, or to reach an address on your own computer or network. An `else` doesn't handle this one: only the person running the program can allow it.",
+    why: "A web address can carry text, like `https://example.com/?note=…`, so a program that has read your files could send them to anyone. Fetching first and then using files is fine. If you trust the program with both, run it with `tide run --allow-web <file.tide>`.",
+    broken: 'let page = fetch("http://localhost:8000/")',
+    fixed: 'let page = fetch("https://tidelang.github.io/tide/data/tides.json") else { none }\nprint(page != none)',
   },
 
   // ---------------------------------------------------------------------------

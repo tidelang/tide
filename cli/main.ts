@@ -2,6 +2,7 @@
 //
 //   tide run hello.tide    run a program
 //   tide run --allow ~/Music hello.tide  let it use the files in another folder too
+//   tide run --allow-web hello.tide  let it use the web without limits
 //   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
 //   tide test cart.tide    run a program, then its test blocks
 //   tide check hello.tide    find mistakes without running anything
@@ -41,6 +42,7 @@ import {
 } from "../src/index.js";
 import { NodeFiles } from "../hosts/node-files.js";
 import { NodeHost } from "../hosts/node.js";
+import { shown } from "../hosts/terminal.js";
 
 /** A Host the CLI can also read REPL lines from, and close when done. */
 export interface CliHost extends Host {
@@ -57,13 +59,15 @@ export interface CliIO {
   /** Replaces what's in a file. */
   writeFile(path: string, text: string): Promise<void>;
   /** Makes the host that programs and the REPL talk to. */
-  createHost(given?: Given): CliHost;
+  createHost(given: Given): CliHost;
 }
 
 /** What the person running a program gives it. */
 export interface Given {
   /** Folders it can use besides the one `tide` was run from. */
   allow: string[];
+  /** Whether it can use the web without limits (see `fetch` in hosts/node.ts). */
+  allowWeb: boolean;
   /** What's after the program's name, for `arguments()`. */
   args: string[];
 }
@@ -71,12 +75,12 @@ export interface Given {
 /** The real terminal and file system. */
 export function nodeIO(): CliIO {
   return {
-    out: (text) => console.log(text),
-    err: (text) => console.error(text),
+    out: (text) => console.log(shown(text, process.stdout)),
+    err: (text) => console.error(shown(text, process.stderr)),
     readFile: (path) => readFile(path, "utf8"),
     writeFile: (path, text) => writeFile(path, text),
-    createHost: ({ allow, args } = { allow: [], args: [] }) =>
-      new NodeHost(process.stdin, process.stdout, new NodeFiles(process.cwd(), allow), args),
+    createHost: ({ allow, allowWeb, args }) =>
+      new NodeHost(process.stdin, process.stdout, new NodeFiles(process.cwd(), allow), args, allowWeb),
   };
 }
 
@@ -86,6 +90,7 @@ Usage:
   tide run <file.tide>   Run a program
   tide <file.tide>       Run a program (same as tide run)
   tide run --allow <folder> <file.tide>  Let it use the files in another folder too
+  tide run --allow-web <file.tide>  Let it use the web without limits
   tide test <file.tide>  Run a program, then its test blocks
   tide check <file.tide> Find mistakes without running the program
   tide check --json <file.tide>  The same, as JSON for other programs to read
@@ -122,7 +127,7 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     io.out(`tide ${VERSION}`);
     return 0;
   }
-  if (command === "repl") return repl(io);
+  if (command === "repl") return withProgram(rest, null, io, (_path, given) => repl(given, io));
   if (command === "run") {
     return withProgram(rest, "Which file should Tide run?\nFor example: tide run hello.tide", io, runFile);
   }
@@ -151,7 +156,7 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     return exitCode;
   }
   if (command === "explain") return explainAnything(rest[0], io);
-  if (command.endsWith(".tide")) return runFile(command, { allow: [], args: rest }, io);
+  if (command.endsWith(".tide")) return runFile(command, { allow: [], allowWeb: false, args: rest }, io);
 
   const suggestion = didYouMean(command, COMMANDS);
   io.err(`Unknown command '${command}'.${suggestion ? " " + suggestion : ""}\nRun tide --help to see the commands.`);
@@ -159,24 +164,30 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
 }
 
 /**
- * `[--allow <folder>]… <file.tide> [arguments]…`, for `run` and `test`. The
+ * `[--allow <folder>]… <file.tide> [arguments]…`, for `run` and `test`, and only the
+ * options for `repl`, which has no `usage` to show for a missing file. The
  * options come before the file: everything after it belongs to the program,
  * so a script can't be given more access by the words passed to it.
  */
 async function withProgram(
   words: string[],
-  usage: string,
+  usage: string | null,
   io: CliIO,
   start: (path: string, given: Given, io: CliIO) => Promise<number>,
 ): Promise<number> {
   const allow: string[] = [];
+  let allowWeb = false;
   let at = 0;
-  for (; words[at]?.startsWith("--"); at += 2) {
+  for (; words[at]?.startsWith("--"); at++) {
+    if (words[at] === "--allow-web") {
+      allowWeb = true;
+      continue;
+    }
     if (words[at] !== "--allow") {
       io.err(`Unknown option '${words[at]}'.\nRun tide --help to see the options.`);
       return 1;
     }
-    const folder = words[at + 1];
+    const folder = words[++at];
     if (folder === undefined || folder.endsWith(".tide")) {
       io.err("--allow needs a folder, then the program.\nFor example: tide run --allow photos hello.tide");
       return 1;
@@ -184,11 +195,11 @@ async function withProgram(
     allow.push(folder);
   }
   const [path, ...args] = words.slice(at);
-  if (path === undefined) {
+  if (path === undefined && usage !== null) {
     io.err(usage);
     return 1;
   }
-  return start(path, { allow, args }, io);
+  return start(path ?? "", { allow, allowWeb, args }, io);
 }
 
 /** The file's text, or null if it can't be opened. */
@@ -428,8 +439,8 @@ async function explainFile(path: string, line: number | null, io: CliIO): Promis
  * Read a line, run it, show the result, repeat. One Interpreter is reused
  * for every line, so variables made on one line exist on the next.
  */
-async function repl(io: CliIO): Promise<number> {
-  const host = io.createHost();
+async function repl(given: Given, io: CliIO): Promise<number> {
+  const host = io.createHost(given);
   const interpreter = new Interpreter(host, { allowRedeclare: true });
   io.out(`Tide ${VERSION} · Code that flows.`);
   io.out("Type some code and press Enter. Type exit or press Ctrl+D to leave.");

@@ -3,11 +3,14 @@
 // A program can use what's in the folder `tide` was run from, and in any
 // folder named with `--allow`. Nothing else, so running someone else's
 // script (or one an AI agent wrote) can't read your keys or change your
-// photos. Every path a program gives goes through `locate` first.
+// photos. Every path a program gives goes through `locate` first. Hidden
+// files are off limits too, unless named themselves (see hosts/limits.ts).
 
 import { lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { FileProblem, type Files } from "../src/host.js";
+import { isHidden, offLimits, refuseProgram } from "./limits.js";
 
 const ALLOW_HINT = "To allow another folder, name it before the program: tide run --allow <folder> <file.tide>";
 
@@ -40,14 +43,28 @@ async function attempt<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-const outside = () =>
-  new FileProblem("it's outside the folder this program can use", { outside: true, hint: ALLOW_HINT });
+const outside = () => offLimits("it's outside the folder this program can use", ALLOW_HINT);
+
+/**
+ * Folders macOS and Windows hide without a dot in the name. What's in them
+ * can start by itself with the computer, and people do run programs from
+ * their home folder.
+ */
+const HIDDEN_AT_HOME = ["Library", "AppData"];
 
 /** Whether `path` is `folder` itself or somewhere in it. Both are full paths. */
 function isInside(folder: string, path: string): boolean {
   const way = relative(folder, path);
   // On Windows, the way to another drive is a full path.
   return way !== ".." && !way.startsWith(".." + sep) && !isAbsolute(way);
+}
+
+/** Whether something hidden is on the way from `folder` to `place`. Naming a hidden folder with `--allow` opens it. */
+function hides(folder: string, place: string, home: string): boolean {
+  if (relative(folder, place).split(sep).some(isHidden)) return true;
+  return HIDDEN_AT_HOME.map((name) => join(home, name)).some(
+    (hidden) => isInside(hidden, place) && !isInside(hidden, folder),
+  );
 }
 
 /**
@@ -69,11 +86,17 @@ async function follow(path: string): Promise<string> {
 
 export class NodeFiles implements Files {
   private readonly allowed: string[];
+  /**
+   * Whether the program has seen anything about the person's files. Then it
+   * can't use the web any more (see `fetch` in hosts/node.ts).
+   */
+  looked = false;
 
   /** `folder` is where paths start; `allow` lists more folders the program can use. */
   constructor(
     private readonly folder: string = process.cwd(),
     allow: string[] = [],
+    private readonly home: string = homedir(),
   ) {
     this.allowed = [folder, ...allow.map((path) => resolve(folder, path))];
   }
@@ -90,12 +113,26 @@ export class NodeFiles implements Files {
     const real = await Promise.all(this.allowed.map(follow));
     if (![...this.allowed, ...real].some((folder) => isInside(folder, full))) throw outside();
     const place = await follow(full);
-    if (!real.some((folder) => isInside(folder, place))) throw outside();
+    const around = real.filter((folder) => isInside(folder, place));
+    if (around.length === 0) throw outside();
+    const home = await follow(this.home);
+    if (around.every((folder) => hides(folder, place, home))) {
+      throw offLimits(
+        "hidden files are off limits",
+        "Hidden files can hold passwords or settings. To allow one, name it before the program: tide run --allow .env <file.tide>",
+      );
+    }
     return place;
   }
 
+  /** Does something that tells the program about the person's files, if only that one isn't there. */
+  private look<T>(work: () => Promise<T>): Promise<T> {
+    this.looked = true;
+    return attempt(work);
+  }
+
   read(path: string): Promise<string> {
-    return attempt(async () => {
+    return this.look(async () => {
       const place = await this.locate(path);
       await requireFile(place);
       const bytes = await readFile(place);
@@ -107,26 +144,35 @@ export class NodeFiles implements Files {
     });
   }
 
-  write(path: string, text: string): Promise<void> {
-    return attempt(async () => {
+  async write(path: string, text: string): Promise<void> {
+    const work = attempt(async () => {
       const place = await this.locate(path);
+      refuseProgram(basename(place));
       if (await exists(place)) await requireFile(place);
       await mkdir(dirname(place), { recursive: true });
       await writeFile(place, text);
     });
+    // Writing says nothing about the files that are there, unless it fails.
+    await work.catch((problem) => {
+      this.looked = true;
+      throw problem;
+    });
   }
 
   list(path: string): Promise<string[]> {
-    return attempt(async () => {
+    return this.look(async () => {
       const entries = await readdir(await this.locate(path), { withFileTypes: true });
-      return entries.map((entry) => entry.name + (entry.isDirectory() ? "/" : ""));
+      return entries
+        .filter(({ name }) => !isHidden(name))
+        .map((entry) => entry.name + (entry.isDirectory() ? "/" : ""));
     });
   }
 
   rename(path: string, newPath: string): Promise<void> {
-    return attempt(async () => {
+    return this.look(async () => {
       const from = await this.locate(path);
       const to = await this.locate(newPath);
+      refuseProgram(basename(to));
       await requireFile(from);
       if (await exists(to)) throw new FileProblem("the new name is already taken");
       await mkdir(dirname(to), { recursive: true });

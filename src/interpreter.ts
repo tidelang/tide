@@ -1172,8 +1172,6 @@ function listPosition(list: ListValue, index: Value, node: { span: Span }): numb
  * Where `items.insert_at(position, item)` puts the new item: it ends up *at*
  * that position. So a list of 3 takes 1 to 4 (4 is after the last), and -1
  * makes it the last item, as items[-1] then reads it.
- *
- * SPEC-GAP: list-positions — insert_at and remove_at change a list by position and give none.
  */
 function insertPosition(list: ListValue, index: Value, span: Span): number {
   const n = requirePosition(index, { span });

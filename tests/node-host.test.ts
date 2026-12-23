@@ -2,10 +2,17 @@
 // keyboard and screen.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NodeHost } from "../hosts/node.js";
-import { fetchPage, sleep } from "../hosts/web.js";
+import { NodeFiles } from "../hosts/node-files.js";
+import { isPrivate, notAllowed, requirePublic } from "../hosts/node-web.js";
+import { shown } from "../hosts/terminal.js";
+import { NO_CONNECTION, fetchPage, sleep } from "../hosts/web.js";
+import { run } from "../src/index.js";
 
 /** A host wired to fake stdin/stdout, plus a way to read what it wrote. */
 function fakeTerminal(lines: string[]) {
@@ -58,8 +65,11 @@ describe("output nobody can read", () => {
 
   it("stops the program as soon as a print has no reader", () => {
     const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
-    new NodeHost(new PassThrough(), brokenOutput("EPIPE", "now")).print("hello");
-    expect(exit).toHaveBeenCalledWith(141);
+    for (const code of ["EPIPE", "ENOTCONN"]) {
+      exit.mockClear();
+      new NodeHost(new PassThrough(), brokenOutput(code, "now")).print("hello");
+      expect(exit, code).toHaveBeenCalledWith(141);
+    }
     exit.mockRestore();
   });
 
@@ -88,6 +98,8 @@ describe("waiting and web requests (hosts/web.ts)", () => {
   beforeAll(async () => {
     server = createServer((request, response) => {
       if (request.url === "/slow") return; // never answers
+      const sendTo = { "/moved": "/hello", "/circle": "/circle", "/inside": "http://127.0.0.1:1/" }[request.url!];
+      if (sendTo) return response.writeHead(302, { location: sendTo }).end("Moved");
       response.statusCode = request.url === "/hello" ? 200 : 404;
       response.end(request.url === "/hello" ? "Hello!" : "Not found");
     });
@@ -117,9 +129,103 @@ describe("waiting and web requests (hosts/web.ts)", () => {
   });
 
   it("is what the terminal host uses", async () => {
-    const { host } = fakeTerminal([]);
+    const host = new NodeHost(new PassThrough(), new PassThrough(), new NodeFiles(), [], true);
     await host.wait(1);
     expect(await host.fetch(`${base}/hello`)).toEqual({ status: 200, text: "Hello!" });
+  });
+
+  it("checks every address a page sends it on to", async () => {
+    const seen: string[] = [];
+    const check = async (url: URL) => {
+      seen.push(url.href);
+      if (url.port === "1") throw notAllowed("no");
+    };
+    const get = (path: string) => fetchPage(base + path, 5000, NO_CONNECTION, check);
+    expect(await get("/moved")).toEqual({ status: 200, text: "Hello!" });
+    expect(seen).toEqual([`${base}/moved`, `${base}/hello`]);
+    expect((await get("/nothing")).status).toBe(404);
+    await expect(get("/inside")).rejects.toMatchObject({ message: "no", blocked: true });
+    seen.length = 0;
+    await expect(get("/circle")).rejects.toBe(NO_CONNECTION);
+    expect(seen).toHaveLength(21);
+  });
+
+  it("refuses this computer and its network, however the address is written", async () => {
+    for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0"]) {
+      expect(isPrivate(address), address).toBe(true);
+      expect(isPrivate(`::ffff:${address}`), `::ffff:${address}`).toBe(true);
+    }
+    for (const address of ["::1", "::", "fd00::1", "fe80::1"]) expect(isPrivate(address), address).toBe(true);
+    for (const address of ["1.1.1.1", "172.32.0.1", "2606:4700:4700::1111"]) {
+      expect(isPrivate(address), address).toBe(false);
+    }
+    // 2130706433 is 127.0.0.1 written as one number.
+    for (const url of ["http://localhost/", "http://127.0.0.1/", "http://2130706433/", "http://[::1]:80/"]) {
+      await expect(requirePublic(new URL(url)), url).rejects.toMatchObject({ blocked: true });
+    }
+    await requirePublic(new URL("http://1.1.1.1/"));
+    await expect(fakeTerminal([]).host.fetch(`${base}/hello`)).rejects.toMatchObject({ blocked: true });
+  });
+
+  /** Runs a program that may use one new folder, and gives its output or error. */
+  async function inFolder(source: string, allowWeb = false): Promise<string> {
+    const folder = await mkdtemp(join(tmpdir(), "tide-web-"));
+    await writeFile(join(folder, "a.txt"), "private");
+    const stdout = new PassThrough();
+    let written = "";
+    stdout.on("data", (chunk) => (written += chunk));
+    const host = new NodeHost(new PassThrough(), stdout, new NodeFiles(folder), [], allowWeb);
+    const result = await run(source, { host });
+    await rm(folder, { recursive: true });
+    return written + (result.ok ? "" : result.message);
+  }
+
+  it("closes the web to a program that has looked at files, and else can't hide it", async () => {
+    for (const look of [
+      'read_file("a.txt")',
+      "list_folder()",
+      'read_file("b.txt") else { }',
+      'rename_file("b.txt", "c.txt") else { }',
+      'write_file("a.txt/b", "x") else { }',
+      // The write in the other task succeeds later, and mustn't make Tide forget the read.
+      'let t = start write_file("b.txt", "x")\nread_file("a.txt")\nt.result',
+    ]) {
+      const output = await inFolder(`${look}\nfetch("${base}/hello") else { }\nprint("sent")`);
+      expect(output, look).toContain("Error E230");
+      expect(output, look).toContain("this program has looked at your files");
+      expect(output, look).toContain("tide run --allow-web <file.tide>");
+      expect(output, look).not.toContain("sent");
+    }
+  });
+
+  it("allows both with --allow-web, and a web page saved to a file without it", async () => {
+    const both = `read_file("a.txt")\nprint(fetch("${base}/hello").text)`;
+    expect(await inFolder(both, true)).toBe("Hello!\n");
+    // Not "looked at your files": writing alone leaves the web open, so only the private address stops this.
+    const save = await inFolder(`write_file("b.txt", "x")\nfetch("${base}/hello")`);
+    expect(save).toContain("it's on your own computer or network");
+  });
+});
+
+describe("text that could fool a terminal", () => {
+  it("loses its hidden codes in a terminal, and nowhere else", () => {
+    const text = "\x1b[31mred\x07\r\x9b2J\ttab\nπ👋🏽";
+    expect(shown(text, { isTTY: true })).toBe("\uFFFD[31mred\uFFFD\uFFFD\uFFFD2J\ttab\nπ👋🏽");
+    expect(shown(text, {})).toBe(text);
+  });
+
+  it("is cleaned by print and input", async () => {
+    const stdin = new PassThrough();
+    const stdout = Object.assign(new PassThrough(), { isTTY: true });
+    let written = "";
+    stdout.on("data", (chunk) => (written += chunk));
+    stdin.end("Ana\n");
+    const host = new NodeHost(stdin, stdout);
+    host.print("\x1b[2J");
+    await host.input("\x1b[2J? ");
+    host.close();
+    expect(written).toContain("\uFFFD[2J\n\uFFFD[2J? ");
+    expect(written).not.toContain("\x1b[2J");
   });
 });
 

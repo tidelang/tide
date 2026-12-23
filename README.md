@@ -22,6 +22,7 @@ Tide needs [Node.js](https://nodejs.org/) 24 or newer. It runs on Node and uses 
 npm install -g @tidelang/tide
 tide run hello.tide              # run a program
 tide run --allow ~/Music a.tide  # let it use files in another folder too
+tide run --allow-web a.tide      # let it use the web after looking at files
 tide test cart.tide              # run a program's test blocks
 tide check cart.tide             # find mistakes without running the program
 tide fmt cart.tide               # tidy a program into the one official style
@@ -30,6 +31,8 @@ tide explain E201                # the story behind an error code
 tide repl                        # try code line by line
 tide --help
 ```
+
+Programs can only use the folder you run them from, unless you add a flag. [Running programs safely](https://tidelang.github.io/tide/start/safety/) explains the flags, and what to watch for when an AI agent runs commands.
 
 A file that starts with `#!/usr/bin/env tide` runs on its own once it's executable (`chmod +x hello.tide`, then `./hello.tide`).
 

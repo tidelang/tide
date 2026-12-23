@@ -1,6 +1,6 @@
 ---
 title: Files
-description: Reading, writing, renaming and listing files, which files a program can use, and arguments.
+description: Reading, writing, renaming and listing files, what a program is allowed to use, and arguments.
 sidebar:
   order: 16
 ---
@@ -44,13 +44,26 @@ To let a program use another folder, name it before the program. Use `--allow` o
 tide run --allow ~/Music --allow ~/Podcasts songs.tide
 ```
 
-Inside those folders it can change any file. Before running a program you don't trust, read it, and run it from an empty folder.
+Two kinds of files are off limits even inside the folder:
 
-In [Tidepool](../../tidepool/), a program gets a small pretend folder, empty at the start of every run.
+- **Hidden files**, whose names start with a dot, like `.env`. They often hold passwords, or settings that other tools obey. `list_folder` leaves them out. To allow one, name it: `tide run --allow .env setup.tide`. The `Library` and `AppData` folders in your home folder count as hidden too.
+- **Writing Tide programs:** a program can read a `.tide` file, but not make or change one.
+
+## Files and the web
+
+A web address can carry text, so a program that has read your files could send them to anyone. That's why, once a program has looked at a file or a folder, [`fetch`](../tasks/#fetch) stops working ([E230](../../errors/e230/)). The other way round is always fine: fetch a page, then save it.
+
+If you trust a program with both, say so when you run it:
+
+```sh
+tide run --allow-web report.tide
+```
+
+All the flags, and what's up to you when you run someone else's program or let an AI agent run commands, are in [Running programs safely](../../start/safety/).
 
 ## How it works
 
-In your terminal, Tide runs on [Node.js](https://nodejs.org/) and uses Node's built-in file tools to open, read and write files, with no other packages. Node itself can reach every file you can, so the folder limit is Tide's own: it checks each path before handing it to Node. In Tidepool there's no Node, and the pretend folder is only in your browser's memory.
+In your terminal, Tide runs on [Node.js](https://nodejs.org/) and uses Node's built-in file tools to open, read and write files, with no other packages. Node itself can reach every file you can, so the limits on this page are Tide's own: it checks each path and web address before handing it to Node. In Tidepool there's no Node, and the pretend folder is only in your browser's memory.
 
 ## Arguments
 

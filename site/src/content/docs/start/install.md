@@ -93,7 +93,8 @@ chmod +x hello.tide
 | --- | --- |
 | `tide run hello.tide` | Runs a program |
 | `tide run hello.tide june 2026` | Runs a program with [arguments](../../reference/files/#arguments) |
-| `tide run --allow ~/Music hello.tide` | Lets it use the files in another folder too (see [Files](../../reference/files/#which-files-a-program-can-use)) |
+| `tide run --allow ~/Music hello.tide` | Lets it use the files in another folder too (see [Running programs safely](../safety/#the-flags)) |
+| `tide run --allow-web hello.tide` | Lets it use the web without limits (see [Running programs safely](../safety/#the-flags)) |
 | `tide hello.tide` | The same as `tide run hello.tide`, used by scripts that start with `#!/usr/bin/env tide` |
 | `tide test cart.tide` | Runs a program, then its `test` blocks (see [Tests](../../reference/tests/)) |
 | `tide check cart.tide` | Finds mistakes without running the program (see [Checking before running](../../reference/checking/)) |

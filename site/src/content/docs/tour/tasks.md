@@ -78,7 +78,7 @@ Weather: Sunny, 21 degrees
 News: Tide 0.2 is coming soon.
 ```
 
-When there's no connection, `fetch` fails, and `else err` can handle it, like `int("abc")`. In Tidepool, most other sites fail too: a browser only lets a page read sites that allow it. In a terminal, `tide run` can fetch any site.
+When there's no connection, `fetch` fails, and `else err` can handle it, like `int("abc")`. In Tidepool, most other sites fail too: a browser only lets a page read sites that allow it. In a terminal, `tide run` can fetch any public site.
 
 ## Using web data
 

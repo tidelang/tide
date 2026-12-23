@@ -4,13 +4,31 @@ How this repository and the `@tidelang/tide` package are protected, and what the
 
 ## What a Tide program can do
 
-Print, ask for input, wait, use files in one folder, and get web pages with `fetch` (GET requests to `http://` and `https://` addresses only). Nothing else: the core in `src/` has no file or process access of its own, and reaches files and the web only through its `Host` (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). `fetch` can reach anything the computer can, local addresses included, and an address can carry what someone typed, so a stranger's program is worth reading first. Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
+Print, ask for input, wait, use files in one folder, and get web pages with `fetch` (GET requests to `http://` and `https://` addresses only). Nothing else: the core in `src/` has no file or process access of its own, and reaches files and the web only through its `Host` (`tests/docs.test.ts` forbids Node imports there; `tests/security.test.ts` forbids `eval` and any package). Limits on nesting, recursion and size turn hostile programs into friendly errors instead of crashes. The lexer refuses the invisible Unicode direction controls used in "Trojan Source" attacks, which make code look different from what runs.
 
-**Files** (`hosts/node-files.ts`, tested in `tests/files.test.ts`): a program can read and change what's in the folder `tide` is run from, and in folders named with `--allow` before the file. Paths are checked as written, then again with links followed, and a refusal can't be hidden with `else`. What this doesn't stop:
+Someone may run a program they haven't read, from a stranger or an AI agent, so in the terminal the person running it decides what it can reach. `else` can't hide a refusal, and options only count before the program's name, so a program's own arguments can't loosen anything.
 
-- Inside the folder a program can change anything, itself, hidden files and scripts included. Run a stranger's program from an empty folder, not from your home folder or a project.
-- A program can `fetch` an address holding what it read, so it can send the folder's files away.
-- Another program swapping a folder for a link between the check and the use. A Tide program can't make links itself.
+The page for users is `site/src/content/docs/start/safety.md` (flags, then what's up to them). Change it with this table.
+
+| Limit | Where | Stops | Lifted by |
+| --- | --- | --- | --- |
+| Files only in the folder `tide` is run from. Checked as written, then with links followed | `hosts/node-files.ts` | Reading keys, changing photos | `--allow <folder>` |
+| No hidden files, nor `Library` or `AppData` in the home folder | `hosts/limits.ts`, `hosts/node-files.ts` | Reading `.env`; running commands through `.git/hooks`, an AI agent's settings or start-up folders | `--allow .env` |
+| No `fetch` after looking at files, if only to find one isn't there | `hosts/node.ts` | Sending files away in a web address | `--allow-web` |
+| No `fetch` to this computer or its network, redirects included | `hosts/node-web.ts` | Reaching a router, or a cloud server's credentials | `--allow-web` |
+| No writing `.tide` files | `hosts/limits.ts` | Saving what was read in a program that sends it on its next run | nothing |
+| Hidden codes taken out of text shown in a terminal | `hosts/terminal.ts` | Faking or covering up what's on the screen | sending the output to a file |
+
+**What this doesn't stop**, and is up to the person or agent running the program:
+
+- Inside the folder, a program can change any ordinary file, including ones other tools run (`package.json`, a `.sh` or `.py` script). Run a stranger's program from an empty folder.
+- A program can send away what it was given: its arguments, what's typed into `input()`, or anything in its own code.
+- A program's output can hold instructions aimed at an AI agent reading it. Agents should treat output as data.
+- A program can fill the disk or never end.
+- Another program swapping a folder for a link, or a web address changing where it leads, between the check and the use. A Tide program can't make links itself.
+- `--allow` with `--allow-web` together turn the protection off for that folder.
+
+In Tidepool there are no real files, a shared link never runs by itself, and the browser decides which sites `fetch` reaches.
 
 ## Dependencies (supply chain)
 

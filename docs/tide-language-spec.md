@@ -34,7 +34,7 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 
 1. **Text and lists:** `split`, `join`, `trim`, `upper`, `lower`, `sort`, `filter`, `map`, `sum`. Both audiences need these first.
 2. **Random numbers and input:** enough for classic first programs like guess-the-number.
-3. **Files:** read and write text, list a folder, rename. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`; Tidepool gets a small pretend folder in the browser so lessons can use files too.
+3. **Files:** read and write text, list a folder, rename. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`. A program that has looked at files can't use the web after that without `--allow-web`, so it can't send them away. Tidepool gets a small pretend folder in the browser so lessons can use files too.
 4. **CSV and JSON:** read and write rows and records.
 5. **Dates and times.**
 6. **Web requests:** `fetch`, arriving with async in v0.2.
@@ -50,6 +50,21 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 - **`contains(value, item)`** says whether a List has an item, or a String has some text in it: `contains(line, "error")`. It compares as `==` does, so capitals count. For a map's keys, use `has`.
 - **`sum(items)`** adds numbers with `+`, so Decimals keep their places; the sum of `[]` is `0`.
 - **`map(items, fn)` and `filter(items, fn)`** run a function on each item in order. `filter`'s function must give a Bool.
+- **`find(items, fn)`** gives the first item for which `fn` gives `true`, or `none` if there isn't one, so `??` gives a fallback.
+- **`slice(value, first, last)`** takes part of a List or a String. Positions count as in `items[…]`, both ends are included (as in `1 to 3`), and without `last` it goes to the end. Asking for more than there is gives what there is, so `slice(items, 1, 10)` works on a list of 3. Position 0 is an error.
+- **`replace(text, old, new)`** replaces every match, as plain text. An empty `old` is an error.
+- **`starts_with(text, start)` and `ends_with(text, end)`** say whether text begins or ends that way. Capitals count.
+
+**Files and arguments**
+
+- **`read_file(path)` and `write_file(path, text)`** work with UTF-8 text. Reading turns Windows line endings into `\n`, so splitting into lines works everywhere. Writing replaces what was in the file, and makes the file and any missing folders.
+- **`rename_file(path, new_path)`** renames or moves a file, and fails if the new name is taken. Nothing deletes a file.
+- **`list_folder(path)`** gives the names in a folder in order, without hidden files. A folder's name ends with `/`. Without `path`, it lists the folder `tide` is run from.
+- **`arguments()`** gives the words after the program's name, as a List of Strings: `tide run report.tide june`. Options for `tide` itself come before the program's name, so a program's arguments can't give it more access.
+- **A file that can't be used** (missing, not text, a name that's taken) is an expected failure for `else err`.
+- **Off limits:** files outside the folders the program is allowed to use (links are followed before checking), hidden files not named with `--allow`, and writing `.tide` files. Other tools run what's in some hidden files, and a program that writes programs could get around the limit on the web.
+- **The web after files:** in the terminal, `fetch` stops working once a program has looked at any file, and never reaches addresses on the computer or its network. `--allow-web` lifts both. Fetching first and saving after needs nothing.
+- **Going past a limit** is an error that `else` can't catch, so the person running the program always finds out.
 
 **Later directions:** 2D graphics and creative coding in Tidepool, small web apps, data analysis, simple games.
 
@@ -105,6 +120,7 @@ A function definition is a name, its parameters and then `=` or `{` on the same 
 - **`round(number, places)`** rounds to the nearest: `round(2.6)` is the Int `3`. With `places`, 0 or more, it gives a Decimal that always shows that many: `round(10 / 3, 2)` is `3.33` and `round(3, 2)` is `3.00`, so prices line up. Exactly halfway goes away from zero, as taught at school: `round(2.5)` is `3` and `round(-2.5)` is `-3`. Text is an error: turn it into a number first.
 - **`input(prompt)`** after the input has run out (a file piped in has ended) is an error; from v0.2 it's an expected failure for `else err`.
 - **`return` outside a function** ends the program quietly, wherever it is. The tour uses it to stop after an error: `else err { print(…); return }`.
+- **`break`** leaves the innermost loop, and **`continue`** goes on to its next round. Outside a loop, in a function made inside one, or directly in a `together` loop, they're an error before the program runs.
 - **Ranges** used anywhere except a `for` loop are Lists: `1 to 5` is `[1, 2, 3, 4, 5]`, `5 to 1` is `[]`. A range made into a List can have at most 1,000,000 numbers, so a typo like `1 to 1_000_000_000` stops with an error instead of freezing. A `for` loop counts through a range without building it, so it has no limit.
 - **Multi-line text:** nothing may follow an opening `"""` on its line; the text starts on the next line. A closing `"""` on its own line adds no final new line, and the smallest indentation of the non-blank lines is removed from every line. `\}` is accepted as well as `\{`, though a `}` never needs escaping.
 
@@ -145,6 +161,7 @@ type Rect {
 - **Map keys** are Strings or Ints, kept apart: `1` and `"1"` are different keys. Nothing else can be a key, which avoids deciding whether `2` and `2.0` are the same one.
 - **What a map can do:** `.length`, `.is_empty`, `.keys` and `.values` (copies, in the order the keys were added), `has(key)`, and `remove(key)`, which does nothing for a missing key. `ages["Kim"] = 41` adds or changes a key.
 - **Loops over a map:** `for name in ages` goes through the keys and `for name, age in ages` gives each value too, in the order the keys were added.
+- **`items.insert_at(position, item)`** puts an item *at* that position, up to one past the end, and **`items.remove_at(position)`** takes one out. Both change a list made with `var`, count positions as `items[…]` does and give `none`. A position that isn't there is an error.
 - **`??`** binds tighter than comparisons and looser than ranges and arithmetic: `count ?? 0 == 0` is `(count ?? 0) == 0`, and `a ?? b + 1` is `a ?? (b + 1)`. The right side is worked out only when the left is `none`.
 - **`items.first` and `items.last`** give a list's first and last items, or `none` for an empty list, so `scores.last ?? 0` works. `items[1]` on an empty list is still an error. To change one, use its position: `items[1] = …`.
 - **A `match` case** is `_`, a range, or a value compared with `==`. A name in a case is a value to compare with, never a new variable. A range of whole numbers also fits the decimals inside it (`89.5` fits `80 until 90`). Cases are tried from top to bottom, and only as needed. A case after `_` is an error, and so is a value no case fits.
@@ -500,6 +517,7 @@ tide run hello.tide
 | --- | --- |
 | `tide run hello.tide` | Runs a program |
 | `tide run --allow photos hello.tide` | Lets a program use the files in another folder too |
+| `tide run --allow-web hello.tide` | Lets a program use the web without limits, even after looking at files |
 | `tide repl` | Opens an interactive prompt to try code line by line |
 | `tide test` | Runs every `test` block |
 | `tide check` | Finds mistakes without running the program |

@@ -105,6 +105,15 @@ describe("docs stay in sync with the code", () => {
     }
   });
 
+  it("the safety page explains every flag that gives a program more access, and both errors for a refusal", async () => {
+    const page = await readFile("site/src/content/docs/start/safety.md", "utf8");
+    const cli = await readFile("cli/main.ts", "utf8");
+    const flags = new Set(cli.match(/--allow[a-z-]*/g));
+    expect(flags.size).toBeGreaterThan(1);
+    for (const flag of [...flags, "E229", "E230"]) expect(page).toContain(flag);
+    for (const flag of flags) expect(page, flag).toMatch(new RegExp(`^\\| \`${flag}[ \`]`, "m"));
+  });
+
   it("every doc is within its size limit (split it if not: see 'Doc size limits' in CLAUDE.md)", async () => {
     const docs = await allDocs();
     expect(docs).toContain("CLAUDE.md"); // make sure the scan actually finds the docs

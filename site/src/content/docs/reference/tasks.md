@@ -88,7 +88,8 @@ Hello from the web!
 - A page that isn't there still answers: check `page.ok` or `page.status`.
 - No answer at all (no connection, an address that doesn't exist, or 30 seconds without a reply) is a failure for `else err`.
 - The address must start with `https://` or `http://`.
-- In Tidepool, `fetch` only gets sites that let pages in a browser read them, and most sites don't: they fail with "the site doesn't let pages in a browser read it, or there's no connection". The files under `https://tidelang.github.io/tide/data/` always work. `tide run`, in a terminal, can fetch any site.
+- In Tidepool, `fetch` only gets sites that let pages in a browser read them, and most sites don't: they fail with "the site doesn't let pages in a browser read it, or there's no connection". The files under `https://tidelang.github.io/tide/data/` always work. `tide run`, in a terminal, can fetch any public site.
+- In a terminal, two things need `tide run --allow-web`: fetching after the program has looked at your files (see [Files and the web](../files/#files-and-the-web)), and addresses on your own computer or network, like `http://localhost:8000`. [Running programs safely](../../start/safety/) has the details.
 
 ## JSON
 

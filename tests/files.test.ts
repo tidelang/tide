@@ -104,6 +104,40 @@ for (const [name, make] of [
   });
 }
 
+for (const [name, make] of [
+  ["real files", () => new NodeFiles(home)],
+  ["pretend files", () => new MemoryFiles()],
+] as [string, () => Files][]) {
+  describe(`off limits in ${name}`, () => {
+    it("hidden files and folders", async () => {
+      const files = make();
+      await files.write("a.txt", "a");
+      for (const path of [".hidden", "sub/.hidden/a.txt", ".hidden/a.txt"]) {
+        for (const work of [
+          () => files.read(path),
+          () => files.write(path, "x"),
+          () => files.list(path),
+          () => files.rename("a.txt", path),
+        ]) {
+          const { outside, message } = await problem(work);
+          expect([outside, message], path).toEqual([true, "hidden files are off limits"]);
+        }
+      }
+      expect(await files.list(".")).toEqual(["a.txt"]);
+    });
+
+    it("writing Tide programs, however the name is written", async () => {
+      const files = make();
+      await files.write("a.txt", "a");
+      for (const path of ["b.tide", "B.TIDE", "b.tide.", "b.tide ", "b.tide::$DATA"]) {
+        expect((await problem(() => files.write(path, "x"))).message, path).toBe("a program can't write Tide programs");
+        expect((await problem(() => files.rename("a.txt", path))).outside, path).toBe(true);
+      }
+      await files.write("b.tide.txt", "fine");
+    });
+  });
+}
+
 describe("the limit on real files", () => {
   // "junction" lets Windows make these links without special rights; other systems ignore it.
   const link = (to: string, name: string) => symlink(to, join(home, name), "junction");
@@ -141,8 +175,8 @@ describe("the limit on real files", () => {
     await mkdir(join(base, "home2"));
     await writeFile(join(base, "home2", "a.txt"), "a");
     expect((await problem(new NodeFiles(home).read(join(base, "home2", "a.txt")))).outside).toBe(true);
-    await new NodeFiles(home).write("..odd.txt", "fine");
-    expect(await readFile(join(home, "..odd.txt"), "utf8")).toBe("fine");
+    // Not a way up, only an odd name (and hidden, as it starts with a dot).
+    expect((await problem(new NodeFiles(home).read("..odd.txt"))).message).toBe("hidden files are off limits");
   });
 
   it("opens the folders named with --allow, and only those", async () => {
@@ -152,6 +186,29 @@ describe("the limit on real files", () => {
     await files.write("../later/a.txt", "made");
     expect(await readFile(join(base, "later", "a.txt"), "utf8")).toBe("made");
     expect((await problem(files.list(".."))).outside).toBe(true);
+  });
+
+  it("opens a hidden file or folder named with --allow, and leaves it out of lists", async () => {
+    await mkdir(join(home, ".config"));
+    await writeFile(join(home, ".env"), "KEY=1");
+    const files = new NodeFiles(home, [".env", ".config"]);
+    expect(await files.read(".env")).toBe("KEY=1");
+    await files.write(".config/a.txt", "a");
+    expect((await problem(files.write(".config/.deep", "x"))).message).toBe("hidden files are off limits");
+    expect(await files.list(".")).toEqual([]);
+    const { hint } = await problem(() => new NodeFiles(home).read(".env"));
+    expect(hint).toContain("tide run --allow .env <file.tide>");
+  });
+
+  it("treats the folders macOS and Windows hide at home as hidden", async () => {
+    await mkdir(join(home, "Library", "App"), { recursive: true });
+    const files = new NodeFiles(home, [], home);
+    for (const path of ["Library/App/a.txt", "AppData/a.txt"]) {
+      expect((await problem(() => files.write(path, "x"))).message).toBe("hidden files are off limits");
+    }
+    // A program run from inside one was put there on purpose, and other folders can have any name.
+    await new NodeFiles(join(home, "Library", "App"), [], home).write("a.txt", "x");
+    await new NodeFiles(home, [], secret).write("Library/b.txt", "x");
   });
 
   it("works from a folder reached through a link", async () => {

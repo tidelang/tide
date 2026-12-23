@@ -7,19 +7,24 @@ import * as readline from "node:readline";
 import type { Writable } from "node:stream";
 import type { Host, WebPage } from "../src/host.js";
 import { NodeFiles } from "./node-files.js";
-import { fetchPage, sleep } from "./web.js";
+import { notAllowed, requirePublic } from "./node-web.js";
+import { shown } from "./terminal.js";
+import { FETCH_TIMEOUT_MS, NO_CONNECTION, fetchPage, randomFraction, sleep } from "./web.js";
 
 /** What a shell reports for a program that stopped because nobody was reading its output (128 + signal 13, SIGPIPE). */
 const NOBODY_READING = 141;
+
+const NO_READER = new Set<string | undefined>(["EPIPE", "ENOTCONN"]);
 
 /**
  * Ends the program after its output couldn't be written. In
  * `tide run long.tide | head -3`, head leaves after 3 lines, and what's
  * printed next has nowhere to go (EPIPE, a "broken pipe"). That isn't a
- * mistake, so stop quietly, as other commands do.
+ * mistake, so stop quietly, as other commands do. When the reader is another
+ * program that leaves at just the wrong moment, macOS says ENOTCONN instead.
  */
 function stopWriting(error: NodeJS.ErrnoException): void {
-  if (error.code !== "EPIPE") throw error;
+  if (!NO_READER.has(error.code)) throw error;
   process.exit(NOBODY_READING);
 }
 
@@ -35,34 +40,46 @@ export class NodeHost implements Host {
    */
   constructor(
     private readonly stdin: NodeJS.ReadableStream & { isTTY?: boolean } = process.stdin,
-    private readonly stdout: Writable = process.stdout,
+    private readonly stdout: Writable & { isTTY?: boolean } = process.stdout,
     readonly files = new NodeFiles(),
     readonly args: readonly string[] = [],
+    /** Whether the person running the program lets it use the web without limits (`--allow-web`). */
+    private readonly allowWeb = false,
   ) {
     this.stdout.on("error", stopWriting);
   }
 
   print(text: string): void {
-    this.stdout.write(text + "\n");
+    this.stdout.write(shown(text, this.stdout) + "\n");
     // Node announces the "error" above only once the program pauses. A loop
     // that prints forever never does, so look for ourselves too.
     if (this.stdout.errored) stopWriting(this.stdout.errored);
   }
 
   async input(prompt: string): Promise<string | null> {
-    return this.readLine(prompt);
+    return this.readLine(shown(prompt, this.stdout));
   }
 
   wait(milliseconds: number): Promise<void> {
     return sleep(milliseconds);
   }
 
-  fetch(url: string): Promise<WebPage> {
-    return fetchPage(url);
+  /**
+   * A web address can carry text (`https://example.com/?note=…`), so a
+   * program that has looked at the person's files could send them anywhere.
+   * Once it has, the web is closed. The other way round is safe: a program
+   * can fetch a page and then save it.
+   */
+  async fetch(url: string): Promise<WebPage> {
+    if (this.allowWeb) return fetchPage(url);
+    if (this.files.looked) {
+      throw notAllowed("this program has looked at your files, and a web address could carry what it saw");
+    }
+    return fetchPage(url, FETCH_TIMEOUT_MS, NO_CONNECTION, requirePublic);
   }
 
   random(): number {
-    return Math.random();
+    return randomFraction();
   }
 
   /**

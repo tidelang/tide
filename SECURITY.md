@@ -8,8 +8,13 @@ Useful things to include: the Tide version (`tide --version`), your Node.js vers
 
 ## What counts
 
-Tide programs are meant to be safe to run: a `.tide` file can print, ask for input and get web pages with `fetch`. It can't read or write files, or run other programs. Anything that breaks that is a security problem, and so is anything that lets someone tamper with the `@tidelang/tide` package or this repository.
+In a terminal, a Tide program can print, ask for input, use the files in the folder `tide` is run from, and get public web pages with `fetch`. Without a flag from the person running it, it can't:
 
-`fetch` can reach any web address your computer can, and a program could put what you type into that address. So read a program from someone you don't know before you run it: `tide explain file.tide` says what each line does without running it.
+- use files outside that folder, or hidden files (`--allow` permits one)
+- use `fetch` after looking at files, or to reach the computer's own network (`--allow-web` permits both)
+
+It can never write a `.tide` program or run other programs. Anything that breaks these limits is a security problem, and so is anything that lets someone tamper with the `@tidelang/tide` package or this repository.
+
+What's left to the person running a program, or letting an AI agent run one, is in [Running programs safely](https://tidelang.github.io/tide/start/safety/). `tide explain file.tide` says what each line does without running it.
 
 Supported versions: the latest release on npm.

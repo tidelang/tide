@@ -16,7 +16,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check as checkProgram, parseSource, run, runTests, type Host } from "../src/index.js";
 import { MemoryFiles } from "../hosts/memory-files.js";
-import type { WebPage } from "../src/host.js";
+import type { NoAnswer, WebPage } from "../src/host.js";
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../examples/", import.meta.url));
 
@@ -82,7 +82,8 @@ export class MemoryHost implements Host {
   /**
    * The fake web: pages given to the constructor, then the docs site's
    * data files (read synchronously, so the fake clock stays in order).
-   * Anything else can't be reached, like an address that doesn't exist.
+   * localhost isn't allowed, as in the real one. Anything else can't be
+   * reached, like an address that doesn't exist.
    */
   async fetch(url: string): Promise<WebPage> {
     this.fetched.push(url);
@@ -91,6 +92,13 @@ export class MemoryHost implements Host {
     if (url.startsWith(DATA_URL)) {
       const file = join(DATA_DIR, url.slice(DATA_URL.length));
       return existsSync(file) ? { status: 200, text: readFileSync(file, "utf8") } : { status: 404, text: "Not found" };
+    }
+    if (url.startsWith("http://localhost")) {
+      const blocked: NoAnswer = Object.assign(new Error("it's on your own computer"), {
+        blocked: true,
+        hint: "Allow it",
+      });
+      throw blocked;
     }
     throw new Error("no connection, or the address doesn't exist");
   }

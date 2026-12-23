@@ -52,6 +52,6 @@ Hello, friend!
 
 ## Where files live
 
-Paths start in the folder you run `tide` from, and a program can't use files outside that folder. That way, trying someone else's program doesn't put the rest of your computer at risk. [Files](../../reference/files/) shows how to allow another folder.
+Paths start in the folder you run `tide` from, and a program can't use files outside that folder. That way, trying someone else's program doesn't put the rest of your computer at risk. [Running programs safely](../../start/safety/) shows how to allow more, and what to check first.
 
 In [Tidepool](../../tidepool/), a program gets a small pretend folder. It's empty at the start of every run, and never touches your computer.

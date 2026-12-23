@@ -43,6 +43,9 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
 | `hosts/node-files.ts` | Real files for `NodeHost`, and the limit on them: every path is checked as written, then again with links followed |
+| `hosts/limits.ts` | What's off limits even inside the folder, for real and pretend files: hidden files, and writing programs |
+| `hosts/node-web.ts` | Which web addresses need `--allow-web`: those on this computer or its network |
+| `hosts/terminal.ts` | Takes the hidden codes out of text shown in a terminal |
 | `hosts/memory-files.ts` | A pretend folder in memory, for Tidepool and the tests. Left out of the npm package |
 | `hosts/web.ts` | Real waiting (`setTimeout`) and web requests (`fetch`, with a 30-second timeout), shared by the terminal and Tidepool hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |
@@ -104,8 +107,8 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | --- | --- | --- |
 | `read_file`, `write_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
 | `print`, `input` | `process.stdout`, `node:readline` | messages to the page |
-| `fetch`, `wait` | Node's `fetch` and `setTimeout` (`hosts/web.ts`) | the browser's own |
-| `random`, `pick` | `Math.random` | `Math.random` |
+| `fetch`, `wait` | Node's `fetch` and `setTimeout` (`hosts/web.ts`), and `node:dns` and `node:net` to refuse private addresses | the browser's own |
+| `random`, `pick` | `crypto.getRandomValues` | `crypto.getRandomValues` |
 | `arguments` | `process.argv` | always empty |
 
 **The interpreter is async all the way down.** Every `evaluate`/`execute` is an `async` function, so any expression can `await` a host call (`input()`, `wait`, `fetch`, a task's `.result`) and resume where it left off. This is what lets Tidepool run Tide in a Web Worker and wait for the page to send an `input()` answer. It's slower than a synchronous walk; a bytecode VM is on the roadmap if speed matters. Tidepool's Stop button ends the whole worker, so the interpreter needs no stop check of its own; a runaway-loop guard for the CLI would belong in the loop cases of `execute`.

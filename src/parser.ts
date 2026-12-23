@@ -618,8 +618,6 @@ class Parser {
    * `break` or `continue`. Knowing what's around them here, while reading,
    * means a misplaced one is found even on a line that never runs, and the
    * interpreter never meets one it has no loop for.
-   *
-   * SPEC-GAP: loop-exits — break and continue work on the innermost loop, never across a function or in together.
    */
   private parseLoopExit(): ast.BreakStmt | ast.ContinueStmt {
     const keyword = this.advance();

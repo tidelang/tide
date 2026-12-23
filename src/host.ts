@@ -80,6 +80,8 @@ export class FileProblem extends Error {
  */
 export interface NoAnswer extends Error {
   hint?: string;
+  /** True when the host didn't try, because this program isn't allowed to. */
+  blocked?: boolean;
 }
 
 export interface WebPage {

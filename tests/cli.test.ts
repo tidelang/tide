@@ -12,6 +12,9 @@ import { MemoryFiles } from "../hosts/memory-files.js";
 import { NodeHost } from "../hosts/node.js";
 import { VERSION } from "../src/version.js";
 
+/** What a program gets when nothing is given to it. */
+const NOTHING: Given = { allow: [], allowWeb: false, args: [] };
+
 /** Fake terminal and files: records output, answers REPL lines and input() from a list. */
 function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = {}) {
   const out: string[] = [];
@@ -19,7 +22,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
   const prompts: string[] = [];
   const lines = [...(options.lines ?? [])];
   const written = new Map<string, string>();
-  const given: (Given | undefined)[] = [];
+  const given: Given[] = [];
   let closed = 0;
   const nextLine = async (prompt: string) => {
     prompts.push(prompt);
@@ -39,7 +42,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
     },
     createHost: (from) => ({
       files: new MemoryFiles(),
-      args: (given.push(from), from?.args ?? []),
+      args: (given.push(from), from.args),
       print: (text) => out.push(text),
       input: nextLine,
       readLine: nextLine,
@@ -154,9 +157,28 @@ describe("tide command (in-process)", () => {
     ] as [string[], string[], string][]) {
       const fake = fakeIO({ files });
       expect(await main(args, fake.io)).toBe(0);
-      expect(fake.given[0]!.allow).toEqual(allow);
+      expect(fake.given[0].allow).toEqual(allow);
+      expect(fake.given[0].allowWeb).toBe(false);
       expect(fake.out[0]).toBe(shown);
     }
+  });
+
+  it("lets a program use the web without limits only when told to, before its name", async () => {
+    const files = { "a.tide": 'print("hi")\ntest "t" {\n  assert true\n}' };
+    for (const [args, allowWeb, allow] of [
+      [["run", "--allow-web", "a.tide"], true, []],
+      [["test", "--allow", "x", "--allow-web", "a.tide"], true, ["x"]],
+      [["repl", "--allow-web", "--allow", "x"], true, ["x"]],
+      [["repl"], false, []],
+      [["run", "a.tide", "--allow-web"], false, []],
+      [["a.tide", "--allow-web"], false, []],
+    ] as [string[], boolean, string[]][]) {
+      const fake = fakeIO({ files });
+      expect(await main(args, fake.io)).toBe(0);
+      expect(fake.given[0]).toMatchObject({ allowWeb, allow });
+    }
+    const fake = fakeIO();
+    expect(await main(["repl", "--fast"], fake.io)).toBe(1);
   });
 
   it("explains options it can't use, and runs nothing", async () => {
@@ -469,7 +491,7 @@ describe("tide command (in-process)", () => {
   it("reports a bug in Tide itself with exit code 2", async () => {
     const fake = fakeIO({ files: { "x.tide": 'print("hi")' } });
     const { io } = fake;
-    const brokenHost = io.createHost();
+    const brokenHost = io.createHost(NOTHING);
     brokenHost.print = () => {
       throw new Error("host broke");
     };
@@ -478,7 +500,7 @@ describe("tide command (in-process)", () => {
     expect(fake.err[1]).toContain("host broke");
 
     const noStack = fakeIO({ files: { "x.tide": 'print("hi")' } });
-    const noStackHost = noStack.io.createHost();
+    const noStackHost = noStack.io.createHost(NOTHING);
     noStackHost.print = () => {
       const error = new Error("no stack here");
       delete error.stack;
@@ -488,7 +510,7 @@ describe("tide command (in-process)", () => {
     expect(noStack.err[1]).toBe("no stack here");
 
     const thrownString = fakeIO({ files: { "x.tide": 'print("hi")' } });
-    const stringHost = thrownString.io.createHost();
+    const stringHost = thrownString.io.createHost(NOTHING);
     stringHost.print = () => {
       throw "not an Error object";
     };
@@ -555,7 +577,7 @@ describe("tide command (in-process)", () => {
     error.mockRestore();
 
     expect(await io.readFile(fileURLToPath(new URL("../examples/hello.tide", import.meta.url)))).toContain("Hello");
-    const host = io.createHost();
+    const host = io.createHost(NOTHING);
     expect(host).toBeInstanceOf(NodeHost);
     host.close();
   });
