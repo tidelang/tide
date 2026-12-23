@@ -29,6 +29,7 @@ Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`
 | `site/src/content/docs/tour/` | Tour of Tide: short lessons in order (`sidebar.order` in each page) |
 | `site/src/content/docs/reference/` | Language reference: one page per topic, rules in tables |
 | `site/src/pages/errors/` | The error-code pages: `index.astro` lists every code and `[code].astro` makes a page per code (`/tide/errors/e201/`), both from `src/explanations.ts` |
+| `site/src/pages/llms.txt.ts`, `llms-full.txt.ts`, `skill/SKILL.md.ts` | The docs as plain text for AI models, made from the pages by `site/src/llms.ts`, and the guide for agents (`docs/agents.md`) |
 | `site/ec.config.mjs` | Code-block settings (Expressive Code): the Tide grammar and themes and the quiet frames. In their own file because the `<Code>` component on the error pages can only read them from there |
 | `site/public/data/` | Small text files that the `fetch` examples get from the live site |
 | `site/src/content/docs/tidepool.mdx` | The Tidepool page; the playground itself is `site/src/components/Tidepool.astro` |
@@ -76,4 +77,4 @@ Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh `
 
 ## Deploying
 
-`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, removing `/tide` from the home page's links (`index.mdx`; they include it so they work at `/tide` without the last slash, and `tests/site.test.ts` checks them), and setting the domain in the same Pages settings.
+`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/`, `skills/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, removing `/tide` from the home page's links (`index.mdx`; they include it so they work at `/tide` without the last slash, and `tests/site.test.ts` checks them), and setting the domain in the same Pages settings.

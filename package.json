@@ -28,6 +28,7 @@
   },
   "files": [
     "dist",
+    "skills/tide",
     "CHANGELOG.md"
   ],
   "engines": {
@@ -44,6 +45,7 @@
     "inspect": "tsx scripts/inspect.ts",
     "examples:update": "tsx tests/run.ts",
     "browser:check": "npm run site:build && tsx scripts/browser-check.ts",
+    "scorecard": "npm run build && tsx scripts/scorecard.ts",
     "site:dev": "npm run dev --prefix site --",
     "site:build": "npm run build --prefix site --",
     "site:preview": "npm run preview --prefix site --",

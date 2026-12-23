@@ -1,0 +1,35 @@
+# Sells the orders in orders.txt from the stock in stock.json.
+var stock = json(read_file("stock.json"))
+let names = map(stock["items"], item => item["name"])
+var total = 0
+
+for line in split(read_file("orders.txt"), "\n") {
+  if trim(line).is_empty { continue }
+
+  # The last word is how many, and everything before it is the name.
+  let words = split(trim(line), " ")
+  let wanted = int(words.last)
+  let name = join(slice(words, 1, words.length - 1), " ")
+
+  let place = position_of(names, name)
+  if place == none {
+    print("No such item: {name}")
+    continue
+  }
+
+  let item = stock["items"][place]
+  if item["count"] < wanted {
+    print("Not enough {name}: wanted {wanted}, have {item["count"]}")
+    continue
+  }
+
+  let cost = item["price"] * wanted
+  stock["items"][place]["count"] = item["count"] - wanted
+  total = total + cost
+  print("Sold {wanted} {name} for {cost}")
+}
+
+print("Total: {total}")
+let low = filter(stock["items"], item => item["count"] < 4)
+print("Low: {join(map(low, item => item["name"]), ", ")}")
+write_file("new_stock.json", to_json(stock) + "\n")

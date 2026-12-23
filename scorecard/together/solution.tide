@@ -1,0 +1,16 @@
+type Job { name: String, seconds: Decimal }
+
+do_job(job: Job) {
+  if job.seconds > 2 { fail("{job.name} takes too long") }
+  wait(job.seconds)
+  print("{job.name} done")
+  "ok"
+}
+
+let lines = split(trim(read_file("jobs.txt")), "\n")
+let jobs = map(lines, line => Job(split(line)[1], decimal(split(line)[2])))
+let results = together for job in jobs {
+  do_job(job) else err { err.message }
+}
+for job, n in jobs { print("{job.name}: {results[n]}") }
+print("Finished: {filter(results, result => result == "ok").length} of {jobs.length}")

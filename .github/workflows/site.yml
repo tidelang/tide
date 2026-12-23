@@ -14,9 +14,29 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "syntax/**", "src/**", "hosts/**", "examples/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+    paths:
+      [
+        "site/**",
+        "syntax/**",
+        "src/**",
+        "hosts/**",
+        "examples/**",
+        "skills/**",
+        "CHANGELOG.md",
+        ".github/workflows/site.yml",
+      ]
   pull_request:
-    paths: ["site/**", "syntax/**", "src/**", "hosts/**", "examples/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+    paths:
+      [
+        "site/**",
+        "syntax/**",
+        "src/**",
+        "hosts/**",
+        "examples/**",
+        "skills/**",
+        "CHANGELOG.md",
+        ".github/workflows/site.yml",
+      ]
   workflow_dispatch: # lets you deploy by hand from the Actions tab
 
 # Least privilege: building only needs to read the code.

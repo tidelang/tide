@@ -1,0 +1,8 @@
+bread done
+tea done
+soup done
+soup: ok
+bread: ok
+roast: roast takes too long
+tea: ok
+Finished: 3 of 4

@@ -1,0 +1,1 @@
+Read expenses.csv. Print the total for each month, earliest month first, like `January 2026: 159.85` (always two decimal places). A row whose amount isn't a number is left out of the totals. After the months, print a line `Biggest category: NAME (TOTAL)` for the category with the largest total overall, then a line `Skipped: N` with how many rows were left out.

@@ -2,7 +2,7 @@
 
 Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-23 (after version 0.3.0).
 
-**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.4 · Everyday scripts, whose language features are all built: list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Still to do there: the Tour, Tidepool and extension items below (not released yet).
+**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. v0.4 · Everyday scripts is built and ready to release: list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Next after it: v0.5 · Learning by doing, the Tour, Tidepool and extension items below.
 
 **v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
 
@@ -81,6 +81,8 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
 | Error codes (`E101`–`E125` while reading, `E201`–`E232` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| For AI agents (`docs/agents.md`): the guide `skills/tide/SKILL.md`, and `llms.txt` and `llms-full.txt` on the site | ✅ `tests/skill.test.ts` |
+| Scorecard for AI agents (`/scorecard`, `scripts/scorecard.ts`): ten tasks for fresh agents that have only the guide, before each release | ✅ with Claude, `tests/scorecard.test.ts`; ❌ other models |
 | `npm run browser:check`: Tidepool in real Chrome, every example and what the browser provides (`docs/maintenance.md`). By hand, not in CI | ✅ |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
@@ -93,10 +95,10 @@ Where the implementation stands against the spec. Update this with every change 
 | Tidepool (`site/src/content/docs/tidepool.mdx`, `hosts/browser.ts`): editor, Run, Stop, `input()`, examples from `examples/`, share links; runs in a Web Worker and stops after 5,000 lines of output | ✅ `tests/browser-host.test.ts` |
 | Tidepool highlights code as you type, in the docs' colours (`src/highlight.ts`) | ✅ `tests/highlight.test.ts` |
 | Tidepool: line numbers | ✅ |
-| Tidepool: editable Tour examples | ❌ |
+| Tidepool: editable Tour examples | ❌ v0.5 |
 | Tidepool's Test button runs a program's `test` blocks and shows the report | ✅ `tests/browser-host.test.ts` |
 | Tidepool links an error's code to its docs page | ✅ |
-| Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.4 |
+| Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.5 |
 
 ## Known limitations
 
@@ -123,8 +125,8 @@ In order; the first item is next.
 
 ## Suggested next steps (language)
 
-1. **v0.4 · Everyday scripts** (the spec's Roadmap), in this order:
+1. **v0.5 · Learning by doing** (the spec's Roadmap), in this order:
    1. Tour examples to edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
    2. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
    3. Challenges in Tidepool.
-2. **Later:** pulling values out in a `match` case, `use` imports, and Tide for AI agents (`docs/agents.md`).
+2. **Later:** pulling values out in a `match` case, `use` imports, and running the scorecard with other companies' models and a local one (`docs/agents.md`).

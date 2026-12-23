@@ -1,0 +1,4 @@
+Ana: 7.7
+Ben: 6.5
+Kim: 9.0
+Best: Kim

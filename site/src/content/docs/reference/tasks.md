@@ -39,6 +39,25 @@ Both dishes cook at once, so this takes 3 seconds, not 4.
 - The program ends only when every task it started has finished. A task that failed when nothing read its `.result` stops the program with its error.
 - `return` can't be used inside `together`: the last line of the block is each iteration's value.
 
+If an iteration of `together` fails, the others still finish. Then the first failure, in the loop's order, goes to an `else` after the block. To keep the results that worked, handle each failure inside the block instead:
+
+```tide
+let numbers = together for text in ["7", "ten", "9"] {
+  int(text) else { 0 }
+}
+print(numbers)
+
+let all_or_nothing = together for text in ["7", "ten", "9"] {
+  int(text)
+} else err { err.message }
+print(all_or_nothing)
+```
+
+```text title="Output"
+[7, 0, 9]
+int can't turn "ten" into a whole number.
+```
+
 ## Taking turns
 
 Tasks take turns: one runs until it waits (for `wait`, `fetch`, a `.result` or a `together` loop), then another gets a turn. Code between two waits never stops halfway, so tasks changing the same `var` never lose a change:

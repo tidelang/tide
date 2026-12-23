@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1426" height="540" viewBox="0 0 1426 540" font-family="Outfit, Inter, Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-label="Tide roadmap: v0.1 Foundations and v0.2 Safety are released, v0.3 Types and tools is ready to release, and v0.4 Everyday scripts is next">
+<svg xmlns="http://www.w3.org/2000/svg" width="1770" height="540" viewBox="0 0 1770 540" font-family="Outfit, Inter, Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-label="Tide roadmap: v0.1 Foundations, v0.2 Safety, v0.3 Types and tools, v0.4 Everyday scripts and v0.5 Learning by doing">
 <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8A9A9E"/></marker></defs>
-<rect width="1426" height="540" fill="#FFFFFF"/>
+<rect width="1770" height="540" fill="#FFFFFF"/>
 <text x="42" y="58" font-size="28" fill="#24313A" font-weight="600" text-anchor="start">The Tide roadmap</text>
 <rect x="42" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
 <text x="66" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.1 · Foundations</text>
@@ -40,13 +40,19 @@
 <rect x="1074" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
 <text x="1098" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.4 · Everyday scripts</text>
 <text x="1098" y="172" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">More list helpers</text>
-<text x="1098" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Files and CSV</text>
-<text x="1098" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Writing JSON</text>
-<text x="1098" y="268" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Dates and times</text>
-<text x="1098" y="300" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Tour examples you can edit</text>
-<text x="1098" y="332" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Challenges in Tidepool</text>
-<text x="1098" y="364" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">VS Code store</text>
+<text x="1098" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Files, CSV and JSON</text>
+<text x="1098" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Dates and time zones</text>
+<text x="1098" y="268" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Limits on what programs reach</text>
+<text x="1098" y="300" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">A guide for AI agents</text>
 <line x1="1098" y1="408" x2="1360" y2="408" stroke="#C5C8BE" stroke-width="1.5"/>
 <text x="1098" y="440" font-size="16" fill="#636D76" font-weight="400" text-anchor="start">Done: a CSV becomes a report</text>
-<text x="42" y="512" font-size="18" fill="#636D76" font-weight="400" text-anchor="start">Later: pulling values out in a match · use imports · Tide for AI agents · installing without Node</text>
+<line x1="1386" y1="280" x2="1415" y2="280" stroke="#8A9A9E" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="1418" y="90" width="310" height="380" rx="12" fill="#FFFFFF" stroke="#C5C8BE" stroke-width="2"/>
+<text x="1442" y="130" font-size="22" fill="#24313A" font-weight="600" text-anchor="start">v0.5 · Learning by doing</text>
+<text x="1442" y="172" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Tour examples you can edit</text>
+<text x="1442" y="204" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">Challenges in Tidepool</text>
+<text x="1442" y="236" font-size="18.5" fill="#24313A" font-weight="400" text-anchor="start">VS Code store</text>
+<line x1="1442" y1="408" x2="1704" y2="408" stroke="#C5C8BE" stroke-width="1.5"/>
+<text x="1442" y="440" font-size="16" fill="#636D76" font-weight="400" text-anchor="start">Done: a lesson and its challenge</text>
+<text x="42" y="512" font-size="18" fill="#636D76" font-weight="400" text-anchor="start">Later: pulling values out in a match · use imports · installing without Node</text>
 </svg>

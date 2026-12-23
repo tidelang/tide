@@ -1,0 +1,13 @@
+let logs = sort(filter(list_folder("logs"), name => ends_with(name, ".log")))
+var counts = [:]
+var found = []
+for file in logs {
+  let name = replace(file, ".log", "")
+  let lines = split(read_file("logs/{file}"), "\n")
+  let errors = filter(lines, line => starts_with(lower(line), "error"))
+  counts[name] = errors.length
+  for line in errors { found.add("{name}: {line}") }
+  print("{name}: {errors.length}")
+}
+print("Worst: {sort(counts.keys, by: name => counts[name], largest_first: true).first}")
+write_file("errors.txt", join(found, "\n") + "\n")

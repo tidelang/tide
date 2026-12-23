@@ -1,0 +1,39 @@
+let new_york = "America/New_York"
+
+type Meeting {
+  name: String
+  at: DateTime
+}
+
+# The time in another zone, marked when it's already the next day there.
+time_in(at, zone) {
+  let there = in_zone(at, zone)
+  let note = if there.date > at.date { " (next day)" } else { "" }
+  "{there.time}{note}"
+}
+
+var meetings = []
+for line in split(trim(read_file("meetings.txt")), "\n") {
+  let parts = split(line, "|")
+  meetings.add(Meeting(name: parts[1], at: datetime(parts[2], new_york)))
+}
+
+for meeting in meetings {
+  let london = time_in(meeting.at, "Europe/London")
+  let tokyo = time_in(meeting.at, "Asia/Tokyo")
+  print("{meeting.name}: London {london}, Tokyo {tokyo}")
+}
+
+let first = meetings[1].at
+let last = meetings[-1].at
+print("Hours: {seconds_between(first, last) // 3600}")
+print("Days: {days_between(first.date, last.date)}")
+
+let later = add_hours(datetime("2026-03-07 09:00", new_york), 24)
+print("Day later: {later.date} {later.time}")
+
+test "next day is marked" {
+  let at = datetime("2026-11-02 16:30", new_york)
+  assert time_in(at, "Europe/London") == "21:30"
+  assert time_in(at, "Asia/Tokyo") == "06:30 (next day)"
+}

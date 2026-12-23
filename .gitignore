@@ -11,3 +11,6 @@ coverage/
 # that site/astro.config.mjs makes from CHANGELOG.md on every build.
 .astro/
 site/src/content/docs/changelog.md
+
+# Except the ones the scorecard gives to agents.
+!scorecard/**/*.log

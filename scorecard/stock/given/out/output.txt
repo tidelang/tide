@@ -1,0 +1,7 @@
+Sold 5 Tea for 17.50
+Not enough Cake: wanted 4, have 3
+Sold 2 Jam for 4.20
+No such item: Bread
+Sold 3 Jam for 6.30
+Total: 28.00
+Low: Cake, Jam

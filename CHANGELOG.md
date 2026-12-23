@@ -19,6 +19,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 - Hidden files, like `.env`, are off limits unless named with `--allow`, and a program can't write another Tide program.
 - A new page on the docs site, Running programs safely: every flag, and what's up to you, especially when an AI agent runs commands.
 - Another new page, What Tide runs on: what comes from Node and your browser, and what is Tide's own.
+- A guide that teaches any AI agent or model to write Tide (`skills/tide/SKILL.md`, also in the npm package), with a new page on the docs site, Tide with AI agents. The site has `llms.txt` and `llms-full.txt` too: the docs as plain text for AI models.
 - Text shown in a terminal can't use hidden codes to change colors or cover up other text.
 - `random` and `pick` can't be guessed, so they're safe for making a password.
 - `arguments()` gives the words after a program's name: `tide run report.tide june 2026`.

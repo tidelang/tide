@@ -1,0 +1,27 @@
+// Shows how each player did, from scores.txt.
+import text
+
+function average(numbers) {
+  total = 0
+  for i in range(len(numbers)) {
+    total += numbers[i]
+  }
+  return total / len(numbers)
+}
+
+lines = read_file('scores.txt').strip().split("\n")
+results = {}
+for line in lines {
+  parts = line.split(":")
+  scores = [int(s) for s in parts[1].split(",")]
+  results[parts[0]] = average(scores)
+}
+
+best = null
+for name, score in results {
+  print(name + ": " + round(score, 1))
+  if best == null || score > results[best] {
+    best = name
+  }
+}
+print(f"Best: {best}")

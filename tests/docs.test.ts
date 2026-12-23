@@ -49,13 +49,18 @@ async function readDocGroup(name: string): Promise<string> {
 function sizeLimitKB(file: string): number {
   if (file === "CLAUDE.md") return 20; // loaded into every agent session, so keep it lean
   if (file === "docs/tide-language-spec.md") return 64; // the owner's spec: ask before splitting
-  if (file.startsWith(".claude/skills/")) return 12; // loaded whenever a skill runs
+  if (/^(\.claude\/)?skills\//.test(file)) return 12; // loaded whenever a skill runs
   return 24; // README.md, CHANGELOG.md, everything in docs/
 }
 
 async function allDocs(): Promise<string[]> {
   const rootDocs = (await readdir(root)).filter((name) => name.endsWith(".md"));
-  return [...rootDocs, ...(await markdownIn("docs")), ...(await markdownIn(".claude/skills"))].sort();
+  return [
+    ...rootDocs,
+    ...(await markdownIn("docs")),
+    ...(await markdownIn(".claude/skills")),
+    ...(await markdownIn("skills")),
+  ].sort();
 }
 
 describe("docs stay in sync with the code", () => {
@@ -129,6 +134,7 @@ describe("docs stay in sync with the code", () => {
     const docs = await allDocs();
     expect(docs).toContain("CLAUDE.md"); // make sure the scan actually finds the docs
     expect(docs).toContain(".claude/skills/add-feature/SKILL.md");
+    expect(docs).toContain("skills/tide/SKILL.md");
     const tooBig: string[] = [];
     for (const file of docs) {
       const kb = (await stat(new URL(file, root))).size / 1000;
@@ -142,6 +148,7 @@ describe("docs stay in sync with the code", () => {
     expect(sizeLimitKB("CLAUDE.md")).toBe(20);
     expect(sizeLimitKB("docs/tide-language-spec.md")).toBe(64);
     expect(sizeLimitKB(".claude/skills/trace/SKILL.md")).toBe(12);
+    expect(sizeLimitKB("skills/tide/SKILL.md")).toBe(12);
     expect(sizeLimitKB("docs/status.md")).toBe(24);
     expect(sizeLimitKB("docs/status/roadmap.md")).toBe(24);
     expect(sizeLimitKB("README.md")).toBe(24);

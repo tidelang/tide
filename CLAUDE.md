@@ -49,6 +49,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 - `npm link` then `tide run examples/hello.tide` runs Tide from anywhere
 - `npm run site:dev` / `site:build` / `site:preview` run the docs site from the root, after installing it once with `cd site && npm ci`. Its Tide code blocks are tested by `npm test`
 - `npm run browser:check` builds the site and tests Tidepool in real Chrome. Run it after changing `hosts/browser.ts`, `hosts/web.ts`, `hosts/memory-files.ts` or Tidepool; it isn't in `npm run check`
+- `npm run scorecard -- setup` / `grade <folder>` prepares and scores tasks for AI agents (`/scorecard`, before a release). It starts no agents itself; its free checks are in `npm test`
 - Debugging: `.vscode/launch.json` runs the CLI or vitest from source via `node --import tsx`, so breakpoints in `src/*.ts` work without a build. Keep it working when changing the CLI's arguments or the test setup.
 
 ## Testing
@@ -75,6 +76,7 @@ A code change is done only when one full pass of this loop finds nothing to fix.
    - Errors are `TideError`s with a span, a friendly message and a hint where one helps.
    - `src/` has no Node or browser imports and no JS `number` for Tide values; stored values go through `copyValue`.
    - Comments explain *why*, for a reader learning how languages work. No leftover `console.log` in `src/`, stray TODOs or commented-out code.
+   - The guide for AI agents (`skills/tide/SKILL.md`) is still true, and mentions anything new that an agent would use or get wrong.
    - Docs are updated per "Keeping the docs current" and within "Doc size limits".
 4. **Fix and repeat:** if anything failed or the review found a problem, fix it and start again at step 1, since a fix can break something an earlier step passed.
 
@@ -95,7 +97,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/releasing.md`: publishing a version to npm (the owner does this by hand).
 - `docs/security.md`: the security guardrails and the owner's settings checklist.
 - `docs/overrides.md`: every npm `overrides` entry, why it's there and when to remove it.
-- `docs/agents.md`: the plan for packaging Tide for AI agents (not built yet).
+- `docs/agents.md`: the guide that teaches AI agents Tide (`skills/tide/SKILL.md`), `llms.txt`, and the scorecard that tests the guide.
 - `docs/vscode.md`: the VS Code extension in `vscode/`: trying it, installing it locally, what publishing needs.
 - `docs/maintenance.md`: what Tide relies on from Node, browsers and JavaScript, what notices a change, and what to do.
 - `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
@@ -111,6 +113,8 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | Add or rename a keyword | `syntax/tide.tmLanguage.json` (a test compares it with the lexer), then copy it to `vscode/syntaxes/` |
 | Add a built-in, or a kind of expression or statement | What the checker knows about it: a built-in's `check` and `gives`, or a case in `src/checker.ts`; a test in `tests/checker.test.ts` |
 | Add a built-in, or a kind of expression or statement | Its English in `src/english.ts` or `src/explain.ts`, and a case in `tests/explain.test.ts` |
+| Add or change a built-in, a property, a method, a keyword, or a rule or CLI command that agents would use or get wrong | The guide for agents, `skills/tide/SKILL.md` (`tests/skill.test.ts` checks its code and lists, but can't notice a missing rule). `llms.txt` follows the site's pages by itself |
+| Make a major change: a new way of working, not one more built-in | The scorecard for agents, if no task in `scorecard/` touches it ("When to change it" in `docs/agents.md`) |
 | Add or change syntax (a keyword, operator, bracket or block) | `src/format.ts` if `tide fmt` needs a rule for it, a messy → tidy case in `tests/format.test.ts`, and the site's `reference/formatting.md` if the style gained a rule |
 | Add, rename or delete a file in `src/`, `hosts/`, `cli/` or `scripts/`, or change a design choice or tooling | `docs/architecture.md` (file map / key design choices) |
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
@@ -129,7 +133,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | --- | --- |
 | `CLAUDE.md` | 20 KB (loaded into every session) |
 | `docs/tide-language-spec.md` | 64 KB |
-| `.claude/skills/**/*.md` | 12 KB each |
+| `.claude/skills/**/*.md`, `skills/**/*.md` | 12 KB each |
 | Everything else: `README.md`, `CHANGELOG.md`, `docs/**/*.md` | 24 KB each |
 
 When a file goes over, split it by topic rather than cutting useful content:
@@ -148,6 +152,7 @@ Project skills in `.claude/skills/` hold the step-by-step workflows. Use them in
 - `fix-bug`: reproduce as a failing example or test first, then fix, ending with the "Definition of done" loop.
 - `trace`: teach how some Tide code flows through the implementation (the owner is learning; no edits).
 - `ready-to-commit`: run all checks, review changes against the "Definition of done" checklist, draft a commit message. Never commits.
+- `scorecard`: give fresh agents small Tide tasks with only the guide, and score them. Uses the owner's Claude plan, so only when the user asks (`/scorecard`) or during a release.
 - `release`: bump the version and changelog. Only when the user asks (`/release`).
 
 `.claude/settings.json` denies git write commands and runs a Stop hook (`.claude/hooks/check-on-stop.sh`) that runs `npm run check` when you finish a turn. If it fails, you get one chance to fix it or explain why it's expected. Add a new skill when a multi-step workflow starts repeating, and list it here.

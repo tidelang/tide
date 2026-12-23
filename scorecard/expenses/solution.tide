@@ -1,0 +1,44 @@
+# Monthly totals and the biggest category from expenses.csv.
+type Expense {
+  day: Date
+  category: String
+  amount: Decimal
+}
+
+total_of(expenses) = round(sum(map(expenses, expense => expense.amount)), 2)
+
+var expenses = []
+var skipped = 0
+for row in csv(read_file("expenses.csv")) {
+  let amount = decimal(row["amount"]) else {
+    skipped = skipped + 1
+    continue
+  }
+  expenses.add(Expense(date(row["date"]), row["category"], amount))
+}
+
+# Sorting by day first means the months come out earliest first.
+let by_day = sort(expenses, expense => expense.day)
+let months = group_by(by_day, expense => "{expense.day.month_name} {expense.day.year}")
+for month, group in months {
+  print("{month}: {total_of(group)}")
+}
+
+var biggest = none
+var biggest_total = 0
+for category, group in group_by(expenses, expense => expense.category) {
+  let total = total_of(group)
+  if biggest == none or total > biggest_total {
+    biggest = category
+    biggest_total = total
+  }
+}
+if biggest != none {
+  print("Biggest category: {biggest} ({biggest_total})")
+}
+print("Skipped: {skipped}")
+
+test "totals keep two decimal places" {
+  let day = date("2026-01-05")
+  assert "{total_of([Expense(day, "Food", 1.5), Expense(day, "Food", 2)])}" == "3.50"
+}

@@ -30,7 +30,7 @@ There is no `null`, `nil` or `undefined`. A value that may be missing is marked 
 
 ## Order
 
-`<`, `<=`, `>` and `>=` work on two numbers or two strings. Strings compare by their letters, ignoring case; case only breaks a tie between the same letters, with capitals first:
+`<`, `<=`, `>` and `>=` work on two numbers, two strings or two [dates](../dates/). Strings compare by their letters, ignoring case; case only breaks a tie between the same letters, with capitals first:
 
 ```tide
 print(2 < 2.5)

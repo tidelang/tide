@@ -1,0 +1,4 @@
+What is 7 x 8? Please type a number.
+What is 7 x 8? Right!
+How many days are in a leap year? No, it's 366.
+What is 100 / 8? Bye!

@@ -1,0 +1,4 @@
+friday: 0
+monday: 1
+tuesday: 2
+Worst: tuesday

@@ -67,7 +67,7 @@ An agent that can run commands can add these flags itself, because it types the 
 - **Don't approve every `tide` command in advance.** A rule like "always allow `tide run`" also allows `tide run --allow-web`.
 - **Read the program too,** not only the command. If it's long, ask for `tide explain` on it.
 - **Give it a folder of its own,** without passwords or private files in it.
-- **Tell it the rules.** You can paste this into its instructions:
+- **Tell it the rules.** They're in the [Tide guide for agents](../agents/) already. For an agent without it, you can paste this into its instructions:
 
 ```text
 When you use Tide:

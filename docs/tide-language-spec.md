@@ -192,6 +192,7 @@ type Rect {
 - **What a map can do:** `.length`, `.is_empty`, `.keys` and `.values` (copies, in the order the keys were added), `has(key)`, and `remove(key)`, which does nothing for a missing key. `ages["Kim"] = 41` adds or changes a key.
 - **Loops over a map:** `for name in ages` goes through the keys and `for name, age in ages` gives each value too, in the order the keys were added.
 - **`items.insert_at(position, item)`** puts an item *at* that position, up to one past the end, and **`items.remove_at(position)`** takes one out. Both change a list made with `var`, count positions as `items[…]` does and give `none`. A position that isn't there is an error.
+- **`and` and `or`** work out the right side only when it's needed: `false and …` is `false`, and `true or …` is `true`, whatever comes next.
 - **`??`** binds tighter than comparisons and looser than ranges and arithmetic: `count ?? 0 == 0` is `(count ?? 0) == 0`, and `a ?? b + 1` is `a ?? (b + 1)`. The right side is worked out only when the left is `none`.
 - **`items.first` and `items.last`** give a list's first and last items, or `none` for an empty list, so `scores.last ?? 0` works. `items[1]` on an empty list is still an error. To change one, use its position: `items[1] = …`.
 - **A `match` case** is `_`, a range, or a value compared with `==`. A name in a case is a value to compare with, never a new variable. A range of whole numbers also fits the decimals inside it (`89.5` fits `80 until 90`). Cases are tried from top to bottom, and only as needed. A case after `_` is an error, and so is a value no case fits.
@@ -260,7 +261,7 @@ let pages = together for url in urls { fetch(url) }
 
 - **No two kinds of functions:** in JavaScript, one `async` function forces `async` onto every caller. In Tide, waiting is invisible, like in Go.
 - **`start`** runs a call in the background and returns a task; `task.result` waits only if the task isn't finished.
-- **`together for`** runs every iteration at once and returns the results in their original order.
+- **`together for`** runs every iteration at once and returns the results in their original order. If an iteration fails, the others still finish. Then the first failure, in the loop's order, is passed on for `else` to handle.
 - **Safe by default:** because values behave like copies, tasks can't change each other's data, so there are no locks to learn.
 - **Tasks take turns:** one runs until it waits (`wait`, `fetch`, a `.result`, `together`), so code between two waits is never interrupted. Values are copied into and out of a task. A started function can still change the outer `var`s it sees, as any function can. `input()` pauses everything, so two tasks never ask at once.
 - **A program waits for its tasks:** it ends (as a test does) only when every task it started is done, so nothing they print is lost. A task that failed with nobody reading its `.result` then stops the program with its error. `return` inside `together` is an error.
@@ -460,20 +461,20 @@ Tide uses gradual typing: annotations like `: Int` are allowed from day one but 
 
 v0.1 is the goal for the first few weekends: enough to write real programs and feel the difference. Each version ships when its done-line holds.
 
-![Tide roadmap: v0.1 Foundations, v0.2 Safety, v0.3 Types and tools, v0.4 Everyday scripts](images/roadmap.png)
+![Tide roadmap: v0.1 Foundations, v0.2 Safety, v0.3 Types and tools, v0.4 Everyday scripts, v0.5 Learning by doing](images/roadmap.png)
 
 | Version | Scope | Done when |
 | --- | --- | --- |
 | **v0.1 · Foundations** | Lexer, parser, interpreter · `let` / `var`, `if` / `else`, loops · functions and closures · interpolation and ranges · named arguments · no coercion, no truthiness · friendly errors and a REPL | FizzBuzz and loops run |
 | **v0.2 · Safety** | Optional values with `?` · `match` with ranges · errors as values (`else err`) · `then` pipelines · exact decimals, big integers · record copies using `with` · built-in `test` blocks · error codes and `tide explain E201` · async: `start` and `together` | The tour program runs |
 | **v0.3 · Types and tools** | Type checker before running · missing-case warnings · `tide fmt` formatter · VS Code syntax highlighting · `tide explain` for lines of code · random numbers and `json` · no packages needed to run | Errors caught before running |
-| **v0.4 · Everyday scripts** | More list helpers: `min`, `max`, `reverse`, `contains`, sorting by a key or largest first · files and CSV · writing JSON · dates and times · Tour examples to edit and run in place · challenges in Tidepool · the VS Code extension in its stores | A script turns a CSV file into a report |
+| **v0.4 · Everyday scripts** | More list helpers: `min`, `max`, `reverse`, `contains`, sorting by a key or largest first · files and CSV · writing JSON · dates and times · a guide that lets AI agents write correct Tide (`agents.md`) | A script turns a CSV file into a report |
+| **v0.5 · Learning by doing** | Tour examples to edit and run in place · challenges in Tidepool · the VS Code extension in its stores | A learner finishes a Tour lesson and its challenge without leaving the page |
 
 **Later**, in no fixed order:
 
 - **Pulling values out in a `match` case**, like `Circle(r) => r * r`, so a case can both check a record and name its fields.
 - **`use` imports**, for programs in more than one file.
-- **Tide for AI agents:** a guide that lets AI coding tools write correct Tide (`agents.md`).
 - **Installing without Node:** a download for each system, then package managers (see "Installing and running Tide").
 - **A bytecode VM**, if speed matters.
 

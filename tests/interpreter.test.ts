@@ -1346,6 +1346,10 @@ describe("tasks: start and together", () => {
       "print(out)",
     ];
     expect((await timed(source.join("\n"))).text).toBe('int can\'t turn "x" into a whole number.');
+    // The others finish first, even when the failure came before they did.
+    const rest =
+      'let r = together for n in [1, 2] {\n  if n == 1 { fail("one") }\n  wait(1)\n  print("two")\n} else err { err.message }\nprint(r)';
+    expect((await timed(rest)).text).toBe("two\none");
     const back = await timed("f() {\n  together for x in [1] {\n    return x\n  }\n}\nf()");
     expect(back.text).toContain("return can't be used inside together.");
     expect(back.text).toContain("Error E222 on line 3, column 5");

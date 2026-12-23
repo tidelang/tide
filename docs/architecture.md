@@ -61,6 +61,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `cli/main.ts` | The `tide` command's logic: `run`, `test`, `check`, `fmt`, `explain`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
 | `scripts/browser-check.ts` | `npm run browser:check`: runs every example, and what comes from the browser, in Tidepool in real Chrome (`docs/maintenance.md`) |
+| `scripts/scorecard.ts` | `npm run scorecard`: sets up the tasks in `scorecard/` for AI agents, and scores what they write (`docs/agents.md`) |
 | `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
 
 ## Tests and tooling
@@ -93,6 +94,8 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/cli.test.ts` | The `tide` command: in-process through `main()` with fake I/O, and as a real process (exit codes, stderr, piped input) |
 | `tests/docs.test.ts` | Docs-sync checks: SPEC-GAP rows, the file map, the version, no Node imports in `src/`, and doc size limits. A doc split into `docs/<name>/` is read together with `docs/<name>.md` |
 | `tests/site.test.ts` | Runs every Tide code block on the docs site and compares it with the page's Output block; checks the highlighting grammar's keywords against the lexer's (see `docs/site.md`) |
+| `tests/scorecard.test.ts` | The scorecard's tasks can be solved, and its marking notices mistakes; no AI needed |
+| `tests/skill.test.ts` | The guide for AI agents: its code, its table of mistakes, and that it lists every built-in and keyword. `tests/snippets.ts` finds and runs the code blocks for both |
 | `tests/explanations.test.ts` | Each error code's broken example gives that code and its fix runs; every code is used; `tide explain`'s text |
 | `tests/vscode.test.ts` | The VS Code extension: its copies match the originals, and every file it names exists |
 | `tests/security.test.ts` | Supply-chain guardrails: lockfile sources, `.npmrc`, what the package publishes, pinned CI actions, Claude Code permissions (see `docs/security.md`) |

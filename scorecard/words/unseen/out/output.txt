@@ -1,0 +1,7 @@
+three     3
+two       2
+five      1
+four      1
+one       1
+Longest word: three
+Different words: 5

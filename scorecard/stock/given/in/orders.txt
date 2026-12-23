@@ -1,0 +1,5 @@
+Tea 5
+Cake 4
+Jam 2
+Bread 1
+Jam 3

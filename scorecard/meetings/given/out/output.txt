@@ -1,0 +1,6 @@
+Planning: London 14:00, Tokyo 23:00
+Review: London 13:00, Tokyo 22:00
+Launch: London 21:30, Tokyo 06:30 (next day)
+Hours: 5791
+Days: 241
+Day later: 2026-03-08 10:00

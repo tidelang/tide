@@ -61,6 +61,8 @@ Then write the syntax badly spaced, and over several lines, in a scratch file, a
 - `CHANGELOG.md` under **Unreleased**.
 - `docs/decisions.md`: a row per new SPEC-GAP (the tests enforce this).
 - `docs/architecture.md` if a file was added or a design choice changed; `README.md` if usage changed; `CLAUDE.md` if you hit a trap a future session should know.
+- The guide for AI agents, `skills/tide/SKILL.md`: a new built-in, property, method or keyword goes in its lists (`tests/skill.test.ts` fails without it). Add a rule or a row under "Habits to drop" only if an agent would get it wrong: the file must stay under 12 KB.
+- The scorecard (`scorecard/`), only for a major feature that changes how agents write programs and that no task touches: see "When to change it" in `docs/agents.md`. Don't run it; tell the owner it changed.
 - The docs site (`site/src/content/docs/`): the matching page in `reference/`, and the tour lesson if learners will use it. Every ```` ```tide ```` block there needs a hand-written Output block (see `docs/site.md`); `tests/site.test.ts` runs them. A new keyword also goes in `syntax/tide.tmLanguage.json`.
 
 ## 5. Done loop: repeat until a whole pass is clean

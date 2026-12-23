@@ -1,0 +1,39 @@
+# Which books are out, who has them, and what's owed for late ones.
+let today_is = date("2026-03-10")
+
+type Loan {
+  title: String
+  reader: String
+  taken: Date
+  days = 14
+  due() = add_days(self.taken, self.days)
+  days_late() = max([0, days_between(self.due(), today_is)])
+  fine() {
+    let first_week = min([self.days_late(), 7])
+    0.25 * first_week + 0.50 * (self.days_late() - first_week)
+  }
+}
+
+read_loans(path) {
+  let rows = csv(read_file(path))
+  map(rows, row => Loan(
+    title: row["title"],
+    reader: row["reader"],
+    taken: date(row["taken"]),
+    days: if row["extended"] == "yes" { 28 } else { 14 },
+  ))
+}
+
+var owed = [:]
+for loan in read_loans("loans.csv") {
+  let line = "{loan.title}: {loan.reader}, due {loan.due()}"
+  if loan.days_late() > 0 {
+    owed[loan.reader] = (owed[loan.reader] ?? 0) + loan.fine()
+    print("{line} ({loan.days_late()} days late, fine {round(loan.fine(), 2)})")
+  } else {
+    print(line)
+  }
+}
+for reader in sort(owed.keys, by: name => owed[name], largest_first: true) {
+  print("{reader} owes {round(owed[reader], 2)}")
+}

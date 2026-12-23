@@ -1,0 +1,7 @@
+Sea Songs: Ana, due 2026-03-06 (4 days late, fine 1.00)
+Tides: Ben, due 2026-02-02 (36 days late, fine 16.25)
+Shells: Ana, due 2026-03-15
+Boats: Kim, due 2026-01-24 (45 days late, fine 20.75)
+Kim owes 20.75
+Ben owes 16.25
+Ana owes 1.00

@@ -1,0 +1,5 @@
+Sold 6 Jam for 12.60
+Not enough Jam: wanted 1, have 0
+Sold 12 Tea for 42.00
+Total: 54.60
+Low: Tea, Cake, Jam

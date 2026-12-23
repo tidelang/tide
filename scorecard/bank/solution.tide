@@ -1,0 +1,71 @@
+# A bank account. Its methods give back a changed copy.
+type Account {
+  owner: String
+  balance: Decimal
+
+  deposit(amount: Decimal) {
+    if amount <= 0 { fail("The amount to deposit must be above zero, not {amount}.") }
+    self with { balance: self.balance + amount }
+  }
+
+  withdraw(amount: Decimal) {
+    if amount <= 0 { fail("The amount to withdraw must be above zero, not {amount}.") }
+    if amount > self.balance {
+      fail("{self.owner} has only {self.balance}, which isn't enough to withdraw {amount}.")
+    }
+    self with { balance: self.balance - amount }
+  }
+}
+
+# Gives back both changed accounts: the sender first, then the receiver.
+transfer(sender: Account, receiver: Account, amount: Decimal): List[Account] {
+  [sender.withdraw(amount), receiver.deposit(amount)]
+}
+
+var ana = Account(owner: "Ana", balance: 100.00)
+var ben = Account(owner: "Ben", balance: 25.50)
+
+let first_move = transfer(ana, ben, 40.25)
+ana = first_move[1]
+ben = first_move[2]
+
+let second_move = transfer(ben, ana, 500) else err {
+  print("Failed: {err.message}")
+  [ben, ana]
+}
+ben = second_move[1]
+ana = second_move[2]
+
+for account in [ana, ben] {
+  print("{account.owner}: {account.balance}")
+}
+
+test "deposit adds to the balance" {
+  let account = Account("Sam", 10.00).deposit(2.50)
+  assert account.balance == 12.50
+}
+
+test "withdraw takes from the balance, down to nothing" {
+  assert Account("Sam", 10.00).withdraw(4.00).balance == 6.00
+  assert Account("Sam", 10.00).withdraw(10.00).balance == 0
+}
+
+test "transfer changes both accounts" {
+  let moved = transfer(Account("Sam", 10.00), Account("Kim", 1.00), 3.00)
+  assert moved[1] == Account("Sam", 7.00)
+  assert moved[2] == Account("Kim", 4.00)
+}
+
+test "withdrawing too much fails" {
+  var message = ""
+  Account("Sam", 10.00).withdraw(10.01) else err { message = err.message }
+  assert message == "Sam has only 10.00, which isn't enough to withdraw 10.01."
+}
+
+test "withdrawing zero or less fails" {
+  for amount in [0, -5] {
+    var message = ""
+    Account("Sam", 10.00).withdraw(amount) else err { message = err.message }
+    assert message == "The amount to withdraw must be above zero, not {amount}."
+  }
+}

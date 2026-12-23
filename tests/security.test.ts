@@ -51,7 +51,7 @@ describe("security guardrails", () => {
       expect(pkg.scripts[script], script).toBeUndefined();
     }
     // An allowlist: nothing else in the repository (like .env files) can be published by accident.
-    expect(pkg.files).toEqual(["dist", "CHANGELOG.md"]);
+    expect(pkg.files).toEqual(["dist", "skills/tide", "CHANGELOG.md"]);
     expect(pkg.bin).toEqual({ tide: "dist/cli/tide.js" });
     expect(pkg.scripts.prepublishOnly).toContain("npm run check");
     // Every runtime dependency would be someone else's code on users'

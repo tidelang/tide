@@ -30,7 +30,10 @@ export default defineConfig({
       editLink: { baseUrl: `${repo}/edit/main/site/` },
       customCss: ["./src/styles/tide.css"],
       sidebar: [
-        { label: "Start here", items: ["tidepool", "start/install", "start/safety", "start/under-the-hood", "why"] },
+        {
+          label: "Start here",
+          items: ["tidepool", "start/install", "start/safety", "start/agents", "start/under-the-hood", "why"],
+        },
         { label: "Tour of Tide", items: [{ autogenerate: { directory: "tour" } }] },
         {
           label: "Language reference",

@@ -1,0 +1,15 @@
+# Shows how each player did, from scores.txt.
+average_of(numbers) = sum(numbers) / numbers.length
+
+var results = [:]
+for line in split(trim(read_file("scores.txt")), "\n") {
+  let parts = split(line, ":")
+  results[parts[1]] = average_of(map(split(parts[2], ","), int))
+}
+
+var best = none
+for name, score in results {
+  print("{name}: {round(score, 1)}")
+  if best == none or score > results[best] { best = name }
+}
+print("Best: {best}")

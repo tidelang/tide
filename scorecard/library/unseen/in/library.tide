@@ -1,0 +1,17 @@
+# Which books are out, and who has them.
+type Loan {
+  title: String
+  reader: String
+  taken: Date
+  days = 14
+  due() = add_days(self.taken, self.days)
+}
+
+read_loans(path) {
+  let rows = csv(read_file(path))
+  map(rows, row => Loan(title: row["title"], reader: row["reader"], taken: date(row["taken"])))
+}
+
+for loan in read_loans("loans.csv") {
+  print("{loan.title}: {loan.reader}, due {loan.due()}")
+}

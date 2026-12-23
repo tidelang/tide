@@ -1,0 +1,29 @@
+type Question { text: String, answer: Decimal }
+
+let questions = [
+  Question("What is 7 x 8? ", 56),
+  Question("How many days are in a leap year? ", 366),
+  Question("What is 100 / 8? ", 12.5),
+]
+
+var score = 0
+for question in questions {
+  var typed = none
+  while typed == none {
+    let text = input(question.text) else {
+      print("Bye!")
+      return
+    }
+    typed = decimal(text) else {
+      print("Please type a number.")
+      none
+    }
+  }
+  if typed == question.answer {
+    score = score + 1
+    print("Right!")
+  } else {
+    print("No, it's {question.answer}.")
+  }
+}
+print("Score: {score} of {questions.length}")

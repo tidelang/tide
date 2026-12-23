@@ -31,6 +31,10 @@ tide run hello.tide
 Hello, Tide!
 ```
 
+## Use it with an AI agent
+
+Tide comes with a guide that teaches AI agents to write it, whichever one you use. It's already on your computer once Tide is installed (version 0.4 or newer). [Tide with AI agents](../agents/) shows how to give it to yours.
+
 ## Look up an error
 
 Every error has a code, like `E201`. `tide explain` with the code tells you what went wrong and how to fix it, with an example. The same explanations are on the [error codes](../../errors/) pages.

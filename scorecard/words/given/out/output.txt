@@ -1,0 +1,7 @@
+the       6
+was       5
+boat      3
+ana       2
+ready     2
+Longest word: smiled
+Different words: 15

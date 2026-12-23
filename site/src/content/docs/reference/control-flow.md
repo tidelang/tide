@@ -58,6 +58,8 @@ B
 
 Both sides must be `Bool`. `not` comes first, then `and`, then `or`: `not raining or have_umbrella` means `(not raining) or have_umbrella`.
 
+The right side is worked out only if it's needed, so `best == none or score > best` is safe: when `best` is `none`, the comparison never runs.
+
 ## Loops
 
 | Loop | Runs |

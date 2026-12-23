@@ -1,0 +1,42 @@
+let marks = [".", ",", "!", "?", ";", "\""]
+
+# Takes the punctuation off both ends of a word, and leaves the middle alone.
+strip_marks(text) {
+  var word = text
+  while any(marks, mark => starts_with(word, mark)) {
+    word = slice(word, 2, word.length)
+  }
+  while any(marks, mark => ends_with(word, mark)) {
+    word = slice(word, 1, word.length - 1)
+  }
+  word
+}
+
+test "punctuation comes off the ends only" {
+  assert strip_marks("\"Hello,\"") == "Hello"
+  assert strip_marks("don't!") == "don't"
+  assert strip_marks("a.b") == "a.b"
+  assert strip_marks("?!") == ""
+}
+
+let pieces = read_file("story.txt") then lower then split
+let words = filter(map(pieces, strip_marks), word => not word.is_empty)
+
+var counts = [:]
+for word in words {
+  counts[word] = (counts[word] ?? 0) + 1
+}
+
+# Alphabetical first, so that words with equal counts stay in that order.
+let ranked = sort(sort(counts.keys), by: word => counts[word], largest_first: true)
+for word, place in ranked {
+  if place > 5 { break }
+  print("{align_left(word, 8)}{align_right("{counts[word]}", 3)}")
+}
+
+var longest = ""
+for word in words {
+  if word.length > longest.length { longest = word }
+}
+print("Longest word: {longest}")
+print("Different words: {counts.length}")

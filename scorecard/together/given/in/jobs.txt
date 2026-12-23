@@ -1,0 +1,4 @@
+soup 1.2
+bread 0.4
+roast 5
+tea 0.8

@@ -1,0 +1,3 @@
+monday: error disk full
+tuesday: Error: no paper
+tuesday: ERROR no ink
