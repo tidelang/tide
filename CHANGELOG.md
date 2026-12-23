@@ -4,6 +4,8 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+## 0.4.0
+
 - Spreadsheets: `csv(text)` reads CSV into a list of maps, and `to_csv(rows)` writes maps or records. A row with the wrong number of cells is a failure for `else` that names the line (new code `E231`).
 - `to_json(value)` writes JSON, and `to_json(value, pretty: true)` puts each item on its own line. Numbers keep every digit.
 - `group_by(rows, row => row["city"])` puts items in groups, as a map of lists.

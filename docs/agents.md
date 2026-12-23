@@ -56,7 +56,7 @@ The wrong first draft, in `meetings`, used the keyword `start` as a name (E111).
 
 The agents run inside this project, and most reported that `CLAUDE.md`, which holds some of Tide's rules, was in their view. So these scores are a good sign, not proof that the guide is enough alone.
 
-The agents also said what they had to guess. They guessed rightly each time, and the guide has been filled in since: testing with `== none`, reading a file line by line, what `by` takes in `sort` and what ties do, `round` keeping its zeros, passing a function's name, dates and zones, input that ends, testing a failure, giving back two values, and failures inside `together`. The next run is the first with that guide.
+The agents also said what they had to guess. They guessed rightly each time, and the guide has been filled in since: testing with `== none`, reading a file line by line, what `by` takes in `sort` and what ties do, `round` keeping its zeros, passing a function's name, dates and zones, input that ends, testing a failure, giving back two values, and failures inside `together`. No agent has tried that guide yet: the owner skipped the run for 0.4.0, to save tokens.
 
 ### Later: other models
 

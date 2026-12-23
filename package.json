@@ -1,6 +1,6 @@
 {
   "name": "@tidelang/tide",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Tide: a small, friendly programming language. Code that flows.",
   "keywords": [
     "tide",

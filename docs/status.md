@@ -1,8 +1,8 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-23 (after version 0.3.0).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-23 (version 0.4.0).
 
-**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. v0.4 · Everyday scripts is built and ready to release: list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Next after it: v0.5 · Learning by doing, the Tour, Tidepool and extension items below.
+**Roadmap position:** v0.1 · Foundations, v0.2 · Safety, v0.3 · Types and tools and v0.4 · Everyday scripts are complete; version 0.4.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. v0.4 · Everyday scripts is built (0.4.0): list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Next after it: v0.5 · Learning by doing, the Tour, Tidepool and extension items below.
 
 **v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
 
@@ -116,7 +116,7 @@ Where the implementation stands against the spec. Update this with every change 
 
 In order; the first item is next.
 
-1. **GitHub Releases** (next): each version is already tagged by hand (`v0.3.0`); publish a GitHub Release for the tag, with notes from that version's `CHANGELOG.md` section. If the tool chosen reads commit prefixes (`docs/commits.md`), add a CI check on pull-request titles then.
+1. **GitHub Releases** (next): each version is already tagged by hand (`v0.4.0`); publish a GitHub Release for the tag, with notes from that version's `CHANGELOG.md` section. If the tool chosen reads commit prefixes (`docs/commits.md`), add a CI check on pull-request titles then.
 2. **Automated npm publish**: a workflow that runs on a version tag, runs `npm run check` and the build, and publishes `@tidelang/tide` with npm trusted publishing (no stored token) and provenance.
 3. **Standalone downloads** (the spec's install stage 2): `bun build --compile` binaries for macOS, Windows and Linux attached to each GitHub Release.
 4. **The Chrome check in CI**: run `npm run browser:check` on every push. Start with it as a warning that can't block a merge or a deploy, since it needs the internet and a brief problem there would fail it. Make it required once it has proved steady. Until then it runs by hand (`docs/maintenance.md`).
