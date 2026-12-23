@@ -54,6 +54,7 @@ import {
   RESPONSE,
   eachWho,
   requireAnswer,
+  requireSortKey,
   withResponse,
   type Builtin,
   type BuiltinSite,
@@ -272,7 +273,7 @@ class Learned {
   private readonly could = new Map<Source, Possible>();
   /** One stand-in for each function and type in the code, the same every round. */
   readonly functions = new Map<ast.Expr | ast.FunctionStmt | ast.TypeStmt, Callable>();
-  /** Functions written right inside a map or filter, like `n => n * 2`: they only ever get the list's items. */
+  /** Functions written right inside a map, filter or sort, like `n => n * 2`: they only ever get the list's items. */
   readonly forItems = new Set<Callable>();
   /** Methods that can give back something other than the very record they were called on. */
   readonly makesNew = new Set<FunctionValue>();
@@ -1281,7 +1282,7 @@ class Checker {
     }
     const fns = callee.kind === "Name" ? this.name(callee, scope, unknownFunction) : this.expr(callee, scope);
     const [only, ...others] = fns;
-    if (others.length === 0 && only?.kind === "builtin" && (only.name === "map" || only.name === "filter")) {
+    if (others.length === 0 && only?.kind === "builtin" && ["map", "filter", "sort"].includes(only.name)) {
       for (const value of [...given.values, ...given.named.map((arg) => arg.value)].flat()) {
         if (isCallable(value) && isOwnArrow(call, value)) this.learned.forItems.add(value);
       }
@@ -1364,7 +1365,16 @@ class Checker {
       if (!value?.includes(NONE)) continue;
       const withNone = [...(accepted as (Value | undefined)[])];
       withNone[i] = NONE;
-      this.ifNone(() => fn.check(withNone, context));
+      this.ifNone(() => {
+        try {
+          fn.check(withNone, context);
+        } catch (error) {
+          // None can still be fine next to another of the possible values:
+          // contains(x, none) works if x is a List, but not if it's a String.
+          const others = combinations(values.map((all, place) => (place === i ? [NONE] : all)));
+          if (![...others].some((combination) => accepts(fn, combination, context))) throw error;
+        }
+      });
     }
     return this.builtinGives(fn, values, context);
   }
@@ -1382,7 +1392,16 @@ class Checker {
       case "split":
         return [holding("list", [SOME.string])];
       case "sort":
+        if (values[1]) this.eachItem(fn, lists, items, values[1], context);
         return [holding("list", items)];
+      case "reverse":
+        return [holding("list", items)];
+      case "min":
+      case "max":
+        // As with .first: none for an empty list, but too rarely to warn about.
+        return lists.every((value) => value.items.length > 0) ? items : merge(items, [UNLIKELY_NONE]);
+      case "round":
+        return [values[1] ? SOME.decimal : SOME.int];
       case "map":
         return [holding("list", this.eachItem(fn, lists, items, values[1]!, context))];
       case "filter":
@@ -1393,7 +1412,7 @@ class Checker {
     return fn.gives.map((kind) => (kind === "record" ? someRecord(RESPONSE) : SOME[kind]));
   }
 
-  /** What the function given to map or filter gives for the items of a list. */
+  /** What the function given to map, filter or sort gives for the items of a list. */
   private eachItem(
     builtin: Builtin,
     lists: ListValue[],
@@ -1410,6 +1429,7 @@ class Checker {
         const site = { span: context.span, argSpans: [context.argSpans[0]], who };
         const could = this.callValue(fn, { values: [items], named: [] }, site);
         if (builtin.name === "filter") this.tryEach(could, (keep) => requireAnswer(keep, context));
+        if (builtin.name === "sort") this.tryEach(could, (key) => requireSortKey(key, context));
         return could;
       });
     if (lists.every((value) => value.items.length > 0)) return work();
@@ -1429,6 +1449,16 @@ function pairId(op: ast.BinaryOp, x: Value, y: Value): string {
   // Real values (5, not "some Int") get their own answer: 1 / 0 fails where 1 / 1 works.
   const anyOfItsKind = (value: Value) => isStandIn(value) || value.kind === "list" || value.kind === "map";
   return anyOfItsKind(x) && anyOfItsKind(y) ? `${x.kind} ${op} ${y.kind}` : "";
+}
+
+/** Whether a built-in's check lets these values through. */
+function accepts(fn: Builtin, values: (Value | undefined)[], context: BuiltinSite): boolean {
+  try {
+    fn.check(values, context);
+    return true;
+  } catch {
+    return false; // the caller already has the error to show
+  }
 }
 
 /** Every way to choose one possible value for each place; a place with no value stays undefined. */

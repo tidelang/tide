@@ -2,8 +2,8 @@
 // keyboard and screen.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { PassThrough } from "node:stream";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PassThrough, Writable } from "node:stream";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NodeHost } from "../hosts/node.js";
 import { fetchPage, sleep } from "../hosts/web.js";
 
@@ -44,6 +44,40 @@ describe("NodeHost", () => {
     // Constructing it touches nothing until it's used.
     const host = new NodeHost();
     host.close();
+  });
+});
+
+describe("output nobody can read", () => {
+  /** A stdout whose writes fail with `code`, right away or a moment later. */
+  function brokenOutput(code: string, when: "now" | "later") {
+    const fail = (done: (error: Error) => void) => done(Object.assign(new Error(`write ${code}`), { code }));
+    return new Writable({
+      write: (_chunk, _encoding, done) => (when === "now" ? fail(done) : setImmediate(() => fail(done))),
+    });
+  }
+
+  it("stops the program as soon as a print has no reader", () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    new NodeHost(new PassThrough(), brokenOutput("EPIPE", "now")).print("hello");
+    expect(exit).toHaveBeenCalledWith(141);
+    exit.mockRestore();
+  });
+
+  it("stops the program when the system only says so later", async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const stdout = brokenOutput("EPIPE", "later");
+    new NodeHost(new PassThrough(), stdout).print("hello");
+    expect(exit).not.toHaveBeenCalled();
+    await new Promise((resolve) => stdout.once("close", resolve));
+    expect(exit).toHaveBeenCalledWith(141);
+    exit.mockRestore();
+  });
+
+  it("doesn't hide any other problem, like a full disk", () => {
+    const stdout = brokenOutput("ENOSPC", "now");
+    const host = new NodeHost(new PassThrough(), stdout);
+    stdout.removeAllListeners("error").on("error", () => {}); // it would be thrown a second time, outside this test
+    expect(() => host.print("hello")).toThrow("write ENOSPC");
   });
 });
 

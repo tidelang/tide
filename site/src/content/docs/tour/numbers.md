@@ -68,7 +68,17 @@ print(9.00 / 2)
 4.50
 ```
 
-Places only change how a number looks: `9.00 == 9` is `true`. A division that never ends, like `1 / 3`, shows 34 digits.
+Places only change how a number looks: `9.00 == 9` is `true`. A division that never ends, like `1 / 3`, shows 34 digits. To keep fewer, use `round`:
+
+```tide
+print(round(10 / 3, 2))
+print(round(10 / 3))
+```
+
+```text title="Output"
+3.33
+3
+```
 
 ## Big numbers
 

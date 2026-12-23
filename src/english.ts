@@ -43,7 +43,10 @@ const GIVES = new Map<string, (...values: string[]) => string>([
   ["trim", (text) => `${text} without the spaces around it`],
   ["upper", (text) => `${text} in capital letters`],
   ["lower", (text) => `${text} in small letters`],
-  ["sort", (items) => `${items} in order, smallest first`],
+  ["round", (value, places) => `${value} rounded to ${toPlaces(places)}`],
+  ["reverse", (items) => `${items} in reverse order`],
+  ["min", (items) => `the smallest of ${items}`],
+  ["max", (items) => `the largest of ${items}`],
   ["sum", (items) => `the sum of ${items}`],
   ["random", (numbers) => `a random number from ${numbers}`],
   ["pick", (items) => `a random item from ${items}`],
@@ -72,14 +75,18 @@ const DOES = new Map<string, (...values: string[]) => string>([
   ["trim", (text) => `removes the spaces around ${text}`],
   ["upper", (text) => `puts ${text} in capital letters`],
   ["lower", (text) => `puts ${text} in small letters`],
-  ["sort", (items) => `sorts ${itemsOf(items)}, smallest first`],
+  ["round", (value, places) => `rounds ${value} to ${toPlaces(places)}`],
+  ["reverse", (items) => `puts ${itemsOf(items)} in reverse order`],
+  ["min", (items) => `finds the smallest of ${itemsOf(items)}`],
+  ["max", (items) => `finds the largest of ${itemsOf(items)}`],
+  ["contains", (value, item) => `checks whether ${value} contains ${item}`],
   ["sum", (items) => `adds ${itemsOf(items)} together`],
   ["random", (numbers) => `picks a random number from ${numbers}`],
   ["pick", (items) => `picks a random item from ${items}`],
 ]);
 
 /** Steps that leave several things behind, so the next step works on "those". */
-const GIVES_SEVERAL = new Set(["split", "sort", "map", "filter"]);
+const GIVES_SEVERAL = new Set(["split", "sort", "reverse", "map", "filter"]);
 
 /** Built-ins whose only use is what they do, not what they give. */
 const ONLY_DOES = new Set(["print", "wait", "fail"]);
@@ -341,14 +348,24 @@ export class English {
     if (e.kind === "Unary" && e.op === "not") {
       if (e.operand.kind === "Member" && e.operand.name === "is_empty")
         return `${this.part(e.operand.target)} is not empty`;
-      if (e.operand.kind === "Binary" || e.operand.kind === "Unary")
+      if (e.operand.kind === "Binary" || e.operand.kind === "Unary" || this.asks(e.operand))
         return `it's not true that (${this.condition(e.operand)})`;
       return `${this.side(e.operand)} is not true`;
     }
     if (e.kind === "Member" && e.name === "is_empty") return `${this.part(e.target)} is empty`;
-    if (e.kind === "Call" && this.builtInMethod(e) === "has")
-      return `${this.part((e.callee as ast.MemberExpr).target)} has ${this.nouns(e.args)}`;
+    if (e.kind === "Call" && this.asks(e)) {
+      if (e.callee.kind === "Member") return `${this.part(e.callee.target)} has ${this.nouns(e.args)}`;
+      const [value, item] = this.inOrder("contains", e) as ast.Expr[];
+      return `${this.part(value)} contains ${this.part(item)}`;
+    }
     return `${this.side(e)} is true`;
+  }
+
+  /** Whether this is a call that asks a yes-or-no question: `ages.has("Sam")` or `contains(items, 2)`. */
+  private asks(e: ast.Expr): boolean {
+    if (e.kind !== "Call") return false;
+    if (this.builtin(e.callee) === "contains") return this.inOrder("contains", e).every(Boolean);
+    return this.builtInMethod(e) === "has";
   }
 
   /** One side of a comparison. Arithmetic and calls are clear as they are, but anything looser needs brackets. */
@@ -386,13 +403,17 @@ export class English {
   private call(e: ast.CallExpr): string {
     const name = this.builtin(e.callee);
     if (name === "map" || name === "filter") return this.workedOutInSteps(e);
+    if (name === "sort") {
+      const [items, by, largest] = this.inOrder(name, e);
+      return `${this.builtinValue(name, items)} in order${by ? ` of ${this.sortKey(by)}` : ""}, ${this.direction(largest)}`;
+    }
+    if (this.asks(e)) return this.whether(e);
     const gives = name && GIVES.get(name);
     if (name && gives) return gives(...this.inOrder(name, e).map((value) => this.builtinValue(name, value)));
     if (e.callee.kind === "Name") {
       const type = this.types.get(e.callee.name);
       if (type) return this.newRecord(type, e);
     }
-    if (this.builtInMethod(e) === "has") return this.whether(e);
     return `the result of calling ${this.calling(e)}`;
   }
 
@@ -501,6 +522,10 @@ export class English {
       const values = this.inOrder(name, { ...call, args: [step, ...call.args] }).slice(1);
       if (name === "map" && values[0]) return this.mapStep(values[0]);
       if (name === "filter" && values[0]) return this.filterStep(values[0]);
+      if (name === "sort") {
+        const [by, largest] = values;
+        return `sorts ${itemsOf(object)}${by ? ` by ${this.sortKey(by)}` : ""}, ${this.direction(largest)}`;
+      }
       const does = DOES.get(name);
       if (does) return does(object, ...values.map((value) => this.builtinValue(name, value)));
     }
@@ -537,6 +562,20 @@ export class English {
     const body = fn.kind === "Arrow" && fn.params.length === 1 ? onlyExpression(fn.body) : null;
     if (body) return `keeps each item only if ${this.calledAs(fn as ast.ArrowExpr, "it", () => this.condition(body))}`;
     return `keeps each item only if ${fn.kind === "Arrow" ? "a quick function" : this.part(fn)} gives true for it`;
+  }
+
+  /** What sort's `by` goes by: "each item's price". */
+  private sortKey(fn: ast.Expr): string {
+    const body = fn.kind === "Arrow" && fn.params.length === 1 ? onlyExpression(fn.body) : null;
+    if (body) return this.calledAs(fn as ast.ArrowExpr, "each item", () => this.part(body));
+    return `what ${fn.kind === "Arrow" ? "a quick function" : this.part(fn)} gives for each item`;
+  }
+
+  /** Which end sort starts from, given its `largest_first`. */
+  private direction(largest: ast.Expr | undefined): string {
+    if (!largest || (largest.kind === "Bool" && !largest.value)) return "smallest first";
+    if (largest.kind === "Bool") return "largest first";
+    return `largest first if ${this.condition(largest)}, or smallest first if not`;
   }
 
   /** Whether an expression is the parameter itself, or something read from it: `i`, `i.price`, `d["high"]`. */
@@ -606,6 +645,12 @@ export function joinSteps(steps: Step[]): string {
 function possessive(name: string): string {
   if (name === "it") return "its";
   return name === "this value" ? "its own" : `${name}'s`;
+}
+
+/** How far round goes: "2 decimal places", or "the nearest whole number". */
+function toPlaces(places: string): string {
+  if (places === "" || places === "0") return "the nearest whole number";
+  return `${places} decimal ${places === "1" ? "place" : "places"}`;
 }
 
 /** "adds its items together" reads better than "adds it together". */

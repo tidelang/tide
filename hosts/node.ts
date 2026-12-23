@@ -4,8 +4,23 @@
 // core in src/ talks to the outside world only through the Host interface.
 
 import * as readline from "node:readline";
+import type { Writable } from "node:stream";
 import type { Host, WebPage } from "../src/host.js";
 import { fetchPage, sleep } from "./web.js";
+
+/** What a shell reports for a program that stopped because nobody was reading its output (128 + signal 13, SIGPIPE). */
+const NOBODY_READING = 141;
+
+/**
+ * Ends the program after its output couldn't be written. In
+ * `tide run long.tide | head -3`, head leaves after 3 lines, and what's
+ * printed next has nowhere to go (EPIPE, a "broken pipe"). That isn't a
+ * mistake, so stop quietly, as other commands do.
+ */
+function stopWriting(error: NodeJS.ErrnoException): void {
+  if (error.code !== "EPIPE") throw error;
+  process.exit(NOBODY_READING);
+}
 
 export class NodeHost implements Host {
   private reader: readline.Interface | null = null;
@@ -19,11 +34,16 @@ export class NodeHost implements Host {
    */
   constructor(
     private readonly stdin: NodeJS.ReadableStream & { isTTY?: boolean } = process.stdin,
-    private readonly stdout: NodeJS.WritableStream = process.stdout,
-  ) {}
+    private readonly stdout: Writable = process.stdout,
+  ) {
+    this.stdout.on("error", stopWriting);
+  }
 
   print(text: string): void {
     this.stdout.write(text + "\n");
+    // Node announces the "error" above only once the program pauses. A loop
+    // that prints forever never does, so look for ourselves too.
+    if (this.stdout.errored) stopWriting(this.stdout.errored);
   }
 
   async input(prompt: string): Promise<string | null> {

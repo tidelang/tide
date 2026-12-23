@@ -4,6 +4,12 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- `tide check --json cart.tide` gives what it finds as JSON, for editors, scripts and AI agents to read: each mistake's file, line, column, code, message and hint.
+- `sort` can go by anything you work out from an item, `sort(items, by: i => i.price)`, and put the largest first, `sort(scores, largest_first: true)`.
+- More list functions: `min` and `max` (which give `none` for an empty list), `reverse`, and `contains`, which looks for an item in a list or for text inside text: `contains(line, "error")`.
+- `round(2.6)` gives the nearest whole number, and `round(price, 2)` keeps 2 decimal places and always shows them, so money looks like money. Exactly halfway goes away from zero, as taught at school: `round(2.5)` is `3`.
+- Fixed: a program whose output stops being read, like `tide run long.tide | head -3`, crashed with an error from Node, or kept running forever if it never paused. It now stops quietly.
+
 ## 0.3.0
 
 - Tide now looks for mistakes before it runs a program: unknown names, values that don't mix (`"5" + 1`), wrong calls, missing fields, changes to a `let`, and values that don't fit a type. When one is on a line that's sure to run, the program doesn't start, so it prints nothing first. A program that would have worked is never stopped.

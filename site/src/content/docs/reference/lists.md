@@ -70,7 +70,7 @@ A range used anywhere except a `for` loop makes a list, which can have at most 1
 
 ## List functions
 
-`sort`, `sum`, `map`, `filter`, `split` and `join` are on the [Built-ins](../built-ins/#lists) page. Each gives back a new value and never changes the list it's given.
+`sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`, `split` and `join` are on the [Built-ins](../built-ins/#lists) page. Each gives back a new value and never changes the list it's given.
 
 ## Copies
 

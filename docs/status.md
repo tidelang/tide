@@ -1,8 +1,8 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-22 (version 0.3.0).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-23 (after version 0.3.0).
 
-**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.4 · Everyday scripts.
+**Roadmap position:** v0.1 · Foundations, v0.2 · Safety and v0.3 · Types and tools are complete; version 0.3.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. Next on the roadmap: v0.4 · Everyday scripts, whose list helpers are built (not released yet).
 
 **v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
 
@@ -56,7 +56,9 @@ Where the implementation stands against the spec. Update this with every change 
 | Errors list the function calls that led to them | ✅ | `examples/errors/call_chain.tide` |
 | `use` imports | ❌ later | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
-| More of the standard library: sorting by a key or largest first, `min` / `max`, `reverse`, `contains`; shuffling; files, CSV, writing JSON, dates | ❌ | |
+| `sort` with `by` and `largest_first`, `min`, `max`, `reverse`, `contains` (lists and text) | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
+| `round(number, places)`, halves away from zero | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
+| More of the standard library: shuffling; files, CSV, writing JSON, dates | ❌ | |
 
 ## Tools
 
@@ -67,6 +69,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide --version`, `tide --help` | ✅ |
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails | ✅ |
 | `tide check file.tide …`: shows every mistake and warning found without running; exit code 1 if there are mistakes | ✅ `tests/cli.test.ts` |
+| `tide check --json file.tide …`: the same findings as JSON, in a versioned shape (`CheckReport` in `cli/main.ts`) | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
 | Error codes (`E101`–`E124` while reading, `E201`–`E227` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
@@ -89,6 +92,7 @@ Where the implementation stands against the spec. Update this with every change 
 ## Known limitations
 
 - The async tree-walker is slow for very long loops (every step is a Promise). Fine for now.
+- When nobody reads a program's output any more (`tide run long.tide | head -3`), it stops. On Windows that may only be noticed once the program pauses, so a loop that prints forever could need Ctrl+C (not tested there).
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - Tidepool's editor is a text box with colours behind it: no auto-indent or bracket matching.
 - In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.
@@ -105,7 +109,7 @@ In order; the first item is next.
 ## Suggested next steps (language)
 
 1. **v0.4 · Everyday scripts** (the spec's Roadmap), in this order:
-   1. The rest of the list helpers above, then files, CSV, writing JSON and dates.
+   1. Files, then CSV, writing JSON and dates.
    2. Tour examples to edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
    3. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
    4. Challenges in Tidepool.

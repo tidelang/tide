@@ -138,3 +138,43 @@ Tide keeps a program from starting only when it would have failed anyway: someth
 When it can't tell, it says nothing and checks again while the program runs. So "No mistakes found" doesn't promise there are none. Mistakes that depend on the values, like `items[9]` in a short list, are only found while running.
 
 The [REPL](../../start/install/) skips this check, because it runs each line as you type it.
+
+## For other programs
+
+`tide check --json` gives the same findings as JSON, for editors, scripts and AI agents:
+
+```sh
+tide check --json cart.tide
+```
+
+```json
+{
+  "version": 1,
+  "ok": false,
+  "findings": [
+    {
+      "file": "cart.tide",
+      "severity": "error",
+      "code": "E201",
+      "message": "Unknown name 'totl'.",
+      "hint": "Did you mean 'total'?",
+      "line": 2,
+      "column": 7,
+      "length": 4
+    }
+  ],
+  "unreadable": []
+}
+```
+
+| Field | Holds |
+| --- | --- |
+| `version` | the number of this format. New fields may appear, but it goes up if a change could break a program that reads it |
+| `ok` | `true` if there are no mistakes and every file could be opened. Warnings alone are fine |
+| `findings` | every mistake and warning, file by file |
+| `severity` | `"error"` for a mistake, `"warning"` for a warning |
+| `hint` | how to fix it, or `null` |
+| `line`, `column`, `length` | where it is, counting from 1. Columns count as in JavaScript and VS Code, so most emoji take up two |
+| `unreadable` | the files that couldn't be opened |
+
+You can give it several files, and there's always one answer for all of them. The exit code is 0 when `ok` is `true`, and 1 when it isn't. Code that can't be read at all, like an unclosed `[`, gives only its first mistake.

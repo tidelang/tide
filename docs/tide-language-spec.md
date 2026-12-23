@@ -44,7 +44,10 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 - **`split(text, by)`** gives the pieces between each `by`, keeping empty ones (`split("a,,b", ",")` is `["a", "", "b"]`). Without `by` it gives the words, split at any run of spaces, tabs or new lines; with `""` it gives the characters as people see them, as `.length` counts them.
 - **`join(items, between)`** joins a List of Strings, with nothing between when `between` is left out. An item that isn't a String is an error.
 - **`trim`, `upper` and `lower`** take a String and follow Unicode: `upper("straße")` is `"STRASSE"`.
-- **`sort(items)`** gives the items smallest first. They must be all numbers or all Strings, and Strings are ordered as `<` orders them. Equal items keep their order.
+- **`sort(items, by, largest_first)`** gives the items smallest first. They must be all numbers or all Strings, and Strings are ordered as `<` orders them. `by` is a function that gives what to sort each item by (`sort(cart, by: item => item.price)`), and then only what it gives has to be all numbers or all Strings. `largest_first: true` turns the order around. Equal items keep their order either way.
+- **`reverse(items)`** gives the items back to front.
+- **`min(items)` and `max(items)`** give the smallest and largest item, in the order `sort` uses. An empty list has neither, so they give `none`, as `.first` and `.last` do: `max(scores) ?? 0`.
+- **`contains(value, item)`** says whether a List has an item, or a String has some text in it: `contains(line, "error")`. It compares as `==` does, so capitals count. For a map's keys, use `has`.
 - **`sum(items)`** adds numbers with `+`, so Decimals keep their places; the sum of `[]` is `0`.
 - **`map(items, fn)` and `filter(items, fn)`** run a function on each item in order. `filter`'s function must give a Bool.
 
@@ -99,6 +102,7 @@ A function definition is a name, its parameters and then `=` or `{` on the same 
 - **`+`** adds numbers and also joins two Strings (`"sea" + "glass"`) or two Lists (`[1] + [2, 3]`). Mixing types is still an error.
 - **`int(value)`** is how text becomes a number, since Tide never converts on its own: `int("42")` is `42` (spaces around the digits are fine), and `int(4.9)` drops the part after the point, giving `4` (`int(-4.9)` is `-4`). Text that isn't a whole number, like `int("4.5")`, is an error; from v0.2 it's an expected failure for `else err`.
 - **`decimal(value)`** is `int`'s partner: `decimal("4.50")` is the Decimal `4.50`, keeping the places typed, and `decimal(5)` turns an Int into a Decimal. Text that isn't a number is an error; from v0.2 it's an expected failure for `else err`.
+- **`round(number, places)`** rounds to the nearest: `round(2.6)` is the Int `3`. With `places`, 0 or more, it gives a Decimal that always shows that many: `round(10 / 3, 2)` is `3.33` and `round(3, 2)` is `3.00`, so prices line up. Exactly halfway goes away from zero, as taught at school: `round(2.5)` is `3` and `round(-2.5)` is `-3`. Text is an error: turn it into a number first.
 - **`input(prompt)`** after the input has run out (a file piped in has ended) is an error; from v0.2 it's an expected failure for `else err`.
 - **`return` outside a function** ends the program quietly, wherever it is. The tour uses it to stop after an error: `else err { print(…); return }`.
 - **Ranges** used anywhere except a `for` loop are Lists: `1 to 5` is `[1, 2, 3, 4, 5]`, `5 to 1` is `[]`. A range made into a List can have at most 1,000,000 numbers, so a typo like `1 to 1_000_000_000` stops with an error instead of freezing. A `for` loop counts through a range without building it, so it has no limit.
@@ -498,6 +502,7 @@ tide run hello.tide
 | `tide repl` | Opens an interactive prompt to try code line by line |
 | `tide test` | Runs every `test` block |
 | `tide check` | Finds mistakes without running the program |
+| `tide check --json` | The same, as JSON for editors, scripts and AI agents. The shape has a version number, which goes up if a change could break what reads it |
 | `tide fmt` | Formats code in the one official style |
 | `tide explain hello.tide:4` | Explains a line in plain English |
 | `tide explain E201` | Explains an error code: why it happens and how to fix it |

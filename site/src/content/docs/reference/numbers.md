@@ -50,6 +50,22 @@ print(10.00 - 0.25)
 9.75
 ```
 
+## Rounding
+
+`round(x)` gives the nearest whole number as an `Int`, and `round(x, 2)` a `Decimal` with 2 places. Exactly halfway goes away from zero.
+
+```tide
+print(round(2.5))
+print(round(1 / 3, 2))
+print(round(3, 2))
+```
+
+```text title="Output"
+3
+0.33
+3.00
+```
+
 ## Numbers from text
 
 Text never turns into a number on its own. `int("42")` makes an `Int` and `decimal("4.50")` makes a `Decimal`, keeping the places typed. See [Built-ins](../built-ins/#basics).

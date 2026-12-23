@@ -44,6 +44,18 @@ describe("digits", () => {
     }
   });
 
+  it("can round halves away from zero instead", () => {
+    for (const [value, rounded] of [
+      [1249n, 12n],
+      [1250n, 13n],
+      [1350n, 14n],
+      [50n, 1n],
+    ]) {
+      expect(dropDigits(value, 2, "away"), `${value}`).toBe(rounded);
+      expect(dropDigits(-value, 2, "away"), `-${value}`).toBe(-rounded);
+    }
+  });
+
   it("divides rounding down, whatever the signs", () => {
     expect([divideDown(7n, 2n), divideDown(-7n, 2n), divideDown(7n, -2n), divideDown(-7n, -2n)]).toEqual([
       3n,
@@ -249,6 +261,15 @@ describe("the same answers as decimal.js", () => {
       const x = new Exact(a);
       return [d(a).remainder(d(b)).toText(), text(new Rounded(x.minus(x.div(b).floor().times(b))).plus(0))];
     }, true);
+  });
+
+  it("rounding to some decimal places, halves away from zero", () => {
+    for (const places of [0, 2, 10]) {
+      same((a) => [
+        d(a).roundedTo(places).toText(),
+        text(new Exact(a).toDecimalPlaces(places, Exact.ROUND_HALF_UP).plus(0)),
+      ]);
+    }
   });
 
   it("comparing, and dropping what's after the point", () => {

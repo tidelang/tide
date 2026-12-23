@@ -359,6 +359,31 @@ describe("what lists and maps hold", () => {
     quiet("f(xs, g) {\n  map(xs, g)\n  filter(xs, g)\n}");
   });
 
+  it("checks the function given to sort", () => {
+    const items = 'type Item { name }\nlet items = [Item("Tea")]\n';
+    expect(mistake(`${items}sort(items, by: i => i.nmae)`)).toBe("Item has no field 'nmae'.");
+    expect(mistake(`${items}sort(items, by: i => i)`)).toContain("The function given to sort must give a number");
+    expect(mistake(`${items}sort(items)`)).toContain("sort can only put numbers or Strings in order");
+    expect(mistake(`${items}sort(items, by: i => i.name)[1] + 1`)).toBe("Can't add an Item and an Int.");
+    quiet("f(xs, g, down) = sort(xs, by: g, largest_first: down)");
+    quiet("sort([], by: upper)");
+  });
+
+  it("knows what reverse, min, max and round give", () => {
+    expect(mistake('reverse([1])[1] + "a"')).toBe("Can't add an Int and a String.");
+    expect(mistake('max([1, 2]) + "a"')).toBe("Can't add an Int and a String.");
+    expect(mistake("let n: Int = round(2.5, 1)")).toContain("should be an Int");
+    quiet("let n: Int = round(2.5)");
+    quiet("f(xs) = min(xs) + 1\nvar ys = []\nys.add(1)\nmax(ys) + 1");
+  });
+
+  it("warns about none in contains only where it can't work", () => {
+    const missing = 'let ages = ["Sam": "ten"]\n';
+    quiet(`${missing}contains([1], ages["Kim"])`);
+    quiet(`${missing}f(x) = contains(x, ages["Kim"])`);
+    expect(warned(`${missing}contains("text", ages["Kim"])`)).toHaveLength(1);
+  });
+
   it("checks item types", () => {
     expect(mistake('let xs: List[Int] = [1, "2"]')).toContain('but item 2 is a String ("2").');
     expect(mistake('var xs: List[Int] = []\nxs.add("a")')).toContain("Each item in this List[Int] should be an Int");
@@ -780,6 +805,11 @@ describe("where it fits in", () => {
       ["lower", ['lower("a")']],
       ["sort", ["sort([2, 1])"]],
       ["sum", ["sum([])", "sum([1.5])"]],
+      ["reverse", ["reverse([1])"]],
+      ["min", ["min([1])"]],
+      ["max", ["max([])"]],
+      ["contains", ["contains([1], 1)"]],
+      ["round", ["round(1.5)", "round(1.5, 1)"]],
       ["map", ["map([1], x => x)"]],
       ["filter", ["filter([1], x => true)"]],
       ["fail", []], // never gives anything

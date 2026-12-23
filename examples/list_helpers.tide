@@ -1,0 +1,33 @@
+type Item { name, price, qty = 1 }
+
+let cart = [
+  Item(name: "Tea", price: 3.25, qty: 4),
+  Item(name: "Coffee", price: 4.50, qty: 2),
+  Item(name: "Cake", price: 4.50),
+]
+
+# sort can go by anything you can work out from an item.
+let by_name = sort(cart, by: item => item.name)
+print(map(by_name, item => item.name))
+
+# Items that are equal, like Coffee and Cake, keep their order.
+let by_price = cart then sort(by: item => item.price, largest_first: true)
+print(map(by_price, item => item.name))
+
+# min and max find the smallest and largest. An empty list has neither.
+let scores = [72, 95, 88, 61]
+print("From {min(scores)} to {max(scores)}")
+print(max([]) ?? "no scores yet")
+
+print(sort(scores, largest_first: true))
+print(reverse(scores))
+
+# contains looks for an item in a list, or for text inside text.
+print(contains(scores, 95))
+print(contains("sea glass", "glass"))
+
+# round gives a whole number, or the decimal places you ask for.
+let average = sum(map(cart, item => item.price)) / cart.length
+print(average)
+print(round(average, 2))
+print(round(average))

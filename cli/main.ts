@@ -4,6 +4,7 @@
 //   tide hello.tide        the same (this makes `#!/usr/bin/env tide` scripts work)
 //   tide test cart.tide    run a program, then its test blocks
 //   tide check hello.tide    find mistakes without running anything
+//   tide check --json hello.tide  the same, for other programs to read
 //   tide fmt cart.tide     tidy a program into the one official style
 //   tide explain cart.tide:4  what a line of code does, in English
 //   tide explain E201      the story behind an error code
@@ -75,6 +76,7 @@ Usage:
   tide <file.tide>       Run a program (same as tide run)
   tide test <file.tide>  Run a program, then its test blocks
   tide check <file.tide> Find mistakes without running the program
+  tide check --json <file.tide>  The same, as JSON for other programs to read
   tide fmt <file.tide>   Tidy a program into Tide's one style
   tide explain <file>    Say what code does in plain English: a whole file, or one line (cart.tide:4)
   tide explain E201      Explain an error code (tide explain lists them all)
@@ -124,12 +126,14 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     return testFile(rest[0], io);
   }
   if (command === "check") {
-    if (rest.length === 0) {
+    const paths = rest.filter((arg) => arg !== "--json");
+    if (paths.length === 0) {
       io.err("Which file should Tide check?\nFor example: tide check cart.tide");
       return 1;
     }
+    if (paths.length < rest.length) return checkAsJson(paths, io);
     let exitCode = 0;
-    for (const path of rest) exitCode = Math.max(exitCode, await checkFile(path, io));
+    for (const path of paths) exitCode = Math.max(exitCode, await checkFile(path, io));
     return exitCode;
   }
   if (command === "fmt") {
@@ -150,17 +154,23 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
   return 1;
 }
 
-/** The file's text, or null after saying it can't be opened. */
-async function readSource(path: string, io: CliIO): Promise<string | null> {
+/** The file's text, or null if it can't be opened. */
+async function openSource(path: string, io: CliIO): Promise<string | null> {
   try {
     // Some Windows editors start a file with an invisible mark (U+FEFF, the
     // "byte order mark"). It says how the file is stored and isn't part of the
     // code, so it goes here, before the lexer would call it a mistake.
     return (await io.readFile(path)).replace(/^\uFEFF/, "");
   } catch {
-    io.err(`Can't open the file '${path}'. Check the name and that the file exists.`);
     return null;
   }
+}
+
+/** The file's text, or null after saying it can't be opened. */
+async function readSource(path: string, io: CliIO): Promise<string | null> {
+  const source = await openSource(path, io);
+  if (source === null) io.err(`Can't open the file '${path}'. Check the name and that the file exists.`);
+  return source;
 }
 
 async function runFile(path: string, io: CliIO): Promise<number> {
@@ -212,15 +222,7 @@ async function testFile(path: string, io: CliIO): Promise<number> {
 async function checkFile(path: string, io: CliIO): Promise<number> {
   const source = await readSource(path, io);
   if (source === null) return 1;
-  let findings: Finding[];
-  try {
-    findings = check(parseSource(source), { tests: true });
-  } catch (error) {
-    // Code that can't be read stops at the first mistake: what's after it
-    // could mean anything.
-    if (!(error instanceof TideError)) throw error;
-    findings = [{ error, kind: "stops" }];
-  }
+  const findings = findMistakes(source);
   const warnings = findings.filter(({ kind }) => kind === "warning").length;
   const mistakes = findings.length - warnings;
   for (const { error, kind } of findings) {
@@ -234,6 +236,67 @@ async function checkFile(path: string, io: CliIO): Promise<number> {
   }
   io.err(`${count(mistakes, "mistake")} found in ${path}${also}.`);
   return 1;
+}
+
+/** Everything `tide check` finds in some code, in functions and test blocks too. */
+function findMistakes(source: string): Finding[] {
+  try {
+    return check(parseSource(source), { tests: true });
+  } catch (error) {
+    // Code that can't be read stops at the first mistake: what's after it
+    // could mean anything.
+    if (!(error instanceof TideError)) throw error;
+    return [{ error, kind: "stops" }];
+  }
+}
+
+/**
+ * The shape of `tide check --json`. Editors, scripts and AI agents rely on
+ * it, so it's a promise: adding a field is fine, but removing one or
+ * changing what one means needs a new `version`.
+ */
+export interface CheckReport {
+  version: 1;
+  /** True when the exit code is 0: every file could be read, and none has a mistake. Warnings are fine. */
+  ok: boolean;
+  findings: {
+    file: string;
+    severity: "error" | "warning";
+    code: string;
+    message: string;
+    hint: string | null;
+    /** Where it is, from 1. A column is a UTF-16 unit, as in JavaScript and VS Code, so most emoji take up two. */
+    line: number;
+    column: number;
+    length: number;
+  }[];
+  /** Files that couldn't be opened. */
+  unreadable: string[];
+}
+
+/**
+ * `tide check --json`: one JSON object for all the files, on standard
+ * output. A file that can't be opened is part of the answer too, so whoever
+ * reads it never has to make sense of a message meant for people.
+ */
+async function checkAsJson(paths: string[], io: CliIO): Promise<number> {
+  const report: CheckReport = { version: 1, ok: true, findings: [], unreadable: [] };
+  for (const file of paths) {
+    const source = await openSource(file, io);
+    if (source === null) {
+      report.unreadable.push(file);
+      continue;
+    }
+    for (const { error, kind } of findMistakes(source)) {
+      const { code, message, hint = null, span } = error;
+      const severity = kind === "warning" ? "warning" : "error";
+      const { line, column, length } = span;
+      report.findings.push({ file, severity, code, message, hint, line, column, length });
+    }
+  }
+  report.ok = report.unreadable.length === 0 && report.findings.every(({ severity }) => severity === "warning");
+  io.out(JSON.stringify(report, null, 2));
+  return report.ok ? 0 : 1;
 }
 
 /**

@@ -1,12 +1,12 @@
 # Tide for AI agents (planned)
 
-The idea: package Tide so an AI agent can load it as a skill and write correct Tide straight away. Nothing here is built yet. It needed the type checker first, which is now done.
+The idea: package Tide so an AI agent can load it as a skill and write correct Tide straight away. So far only `tide check --json` is built.
 
 ## Why Tide suits it
 
 - The language is small: the site's whole reference is about 42 KB, which an agent can read in one go.
 - The site's Tide examples are tested, so an agent doesn't learn from broken code.
-- An agent can check its own work: errors have hints and permanent codes (`tide explain E201`), and there's `tide check`, `tide test` and `tide fmt`.
+- An agent can check its own work: errors have hints and permanent codes (`tide explain E201`), and there's `tide check --json`, `tide test` and `tide fmt`.
 
 ## What makes it hard
 
@@ -19,7 +19,7 @@ The idea: package Tide so an AI agent can load it as a skill and write correct T
 
 1. **A Tide skill:** one short file with the rules, the common mistakes, the built-ins, and the loop to follow (write, `tide check`, `tide test`, fix).
 2. **`llms.txt` on the site:** a plain-text index of the docs, and the whole reference as one file. Generate both from the site's pages so they can't go out of date.
-3. **`tide check --json`:** errors (code, line, column, message, hint) in a form that tools can read reliably.
+3. **`tide check --json`** (built): mistakes and warnings (code, line, column, message, hint) in a form that tools can read reliably.
 4. **A scorecard:** about 30 small tasks for an agent that has only the skill, counting how many it gets right the first time and after fixes. Each failure shows what to improve in the docs or in Tide.
 
 Build the scorecard early: without it, there's no telling whether a change to the skill helped.

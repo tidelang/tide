@@ -145,6 +145,150 @@ describe("sort", () => {
   });
 });
 
+describe("sort with by and largest_first", () => {
+  const items = 'type Item { name, price }\nlet items = [Item("b", 2), Item("a", 2.0), Item("c", 1)]\n';
+  const names = (list: string) => output(`${items}print(map(${list}, i => i.name))`);
+
+  it("sorts by what a function gives, keeping equal items in order both ways", async () => {
+    expect(await names("sort(items, by: i => i.price)")).toBe('["c", "b", "a"]\n');
+    expect(await names("sort(items, i => i.price, true)")).toBe('["b", "a", "c"]\n');
+    expect(await names("sort(items, by: i => i.name, largest_first: false)")).toBe('["a", "b", "c"]\n');
+    expect(await names("items then sort(by: i => i.name, largest_first: true)")).toBe('["c", "b", "a"]\n');
+  });
+
+  it("turns the order around without by", async () => {
+    expect(await output("print(sort([1, 3, 2], largest_first: true))")).toBe("[3, 2, 1]\n");
+    expect(await output('print(sort(["a", "Z", "m"], largest_first: true))')).toBe('["Z", "m", "a"]\n');
+  });
+
+  it("takes any function, and runs it once for each item", async () => {
+    expect(await output('print(sort(["b", "A"], by: lower))')).toBe('["A", "b"]\n');
+    const program = 'let xs = sort([3, 1, 2], by: n => {\n  print("saw {n}")\n  -n\n})\nprint(xs)';
+    expect(await output(program)).toBe("saw 3\nsaw 1\nsaw 2\n[3, 2, 1]\n");
+    expect(await output("print(sort([], by: n => n))")).toBe("[]\n");
+  });
+
+  it("gives copies", async () => {
+    const program = "let grid = [[2], [1]]\nvar made = sort(grid, by: row => row[1])\nmade[1].add(5)\nprint(made)\n";
+    expect(await output(program + "print(grid)")).toBe("[[1, 5], [2]]\n[[2], [1]]\n");
+  });
+
+  it("explains misuse", async () => {
+    const text = await output('sort([1], by: "price")');
+    expect(text).toContain("sort needs a Function for 'by', but this is a String (\"price\").");
+    expect(text).toContain("Hint: For example: sort(items, by: item => item.price)");
+    expect(await output("sort([1], largest_first: 1)")).toContain("sort needs a Bool for 'largest_first'");
+    expect(await output("sort([1, none])")).toContain("use ??");
+    const key = await output("sort([1], by: n => [n])");
+    expect(key).toContain("The function given to sort must give a number or a String, but it gave a List");
+    expect(key).toContain("Hint: Give back what to sort by");
+    expect(await output("sort([1], by: n => none)")).toContain("use ??");
+    const mixed = await output('sort([1, 2], by: n => if n == 1 { "a" } else { 2 })');
+    expect(mixed).toContain("sort can't put numbers and Strings in order together.");
+    expect(mixed).toContain("Hint: The function must give all numbers or all Strings.");
+  });
+});
+
+describe("reverse", () => {
+  it("gives the items back to front, as copies", async () => {
+    const program = "let grid = [[1], [2]]\nvar made = reverse(grid)\nmade[1].add(5)\nprint(made)\nprint(grid)";
+    expect(await output(program)).toBe("[[2, 5], [1]]\n[[1], [2]]\n");
+    expect(await output("print(reverse([]))")).toBe("[]\n");
+  });
+
+  it("says how to turn text around", async () => {
+    expect(await output('reverse("abc")')).toContain("Hint: To turn text around, split it into characters: join(");
+    expect(await output('print(join(reverse(split("abc", ""))))')).toBe("cba\n");
+    expect(await output("reverse(5)")).not.toContain("Hint");
+  });
+});
+
+describe("min and max", () => {
+  it("find the smallest and largest, in the same order as <", async () => {
+    expect(await output("print(min([3, 1.5, 2]))\nprint(max([3, 1.5, 2]))")).toBe("1.5\n3\n");
+    expect(await output('print(min(["b", "A", "c"]))\nprint(max(["b", "A", "C"]))')).toBe("A\nC\n");
+    // The first wins a tie.
+    expect(await output("print(min([2.0, 2]))\nprint(max([2.0, 2]))")).toBe("2.0\n2.0\n");
+  });
+
+  it("give none for an empty list", async () => {
+    expect(await output("print(min([]))\nprint(max([]) ?? 0)")).toBe("none\n0\n");
+  });
+
+  it("explain misuse", async () => {
+    expect(await output("max(3, 5)")).toContain("Hint: For example: max([3, 1, 2])");
+    expect(await output("min(3)")).toContain("Hint: Put the values in a list: min([3, 1, 2])");
+    const map = await output('max([1, ["a": 1]])');
+    expect(map).toContain("max can only compare numbers or Strings, but item 2 is a Map.");
+    expect(map).toContain("Hint: Give it what to compare: max(map(items, item => item.price))");
+    expect(await output('min([1, "a"])')).toContain("Hint: A list to compare needs all numbers or all Strings.");
+  });
+});
+
+describe("contains", () => {
+  it("looks for an item as == does", async () => {
+    expect(await output("print(contains([1, 2], 2.0))\nprint(contains([1, 2], 3))")).toBe("true\nfalse\n");
+    expect(await output("print(contains([[1], [2]], [2]))\nprint(contains([1, none], none))")).toBe("true\ntrue\n");
+    expect(await output('print(contains([1], "1"))\nprint(contains(["Tea"], "tea"))')).toBe("false\nfalse\n");
+  });
+
+  it("looks for text inside text", async () => {
+    expect(await output('print(contains("sea glass", "a g"))\nprint(contains("Sea", "sea"))')).toBe("true\nfalse\n");
+    expect(await output('print(contains("sea", ""))')).toBe("true\n");
+  });
+
+  it("explains misuse", async () => {
+    expect(await output('contains("a1", 1)')).toContain("contains needs a String for 'item', but this is an Int (1).");
+    const map = await output('contains(["a": 1], "a")');
+    expect(map).toContain("contains looks inside a List or a String, but this is a Map.");
+    expect(map).toContain('Hint: To ask whether a Map has a key, use has: ages.has("Sam")');
+    expect(await output("contains(none, 1)")).toContain("use ??");
+    expect(await output("contains(5, 1)")).not.toContain("Hint");
+  });
+});
+
+describe("round", () => {
+  it("gives the nearest whole number as an Int", async () => {
+    for (const [number, rounded] of [
+      ["2.4", "2"],
+      ["2.5", "3"],
+      ["3.5", "4"],
+      ["-2.5", "-3"],
+      ["-0.4", "0"],
+      ["7", "7"],
+      ["0.00001", "0"],
+    ]) {
+      expect(await output(`let n: Int = round(${number})\nprint(n)`), number).toBe(`${rounded}\n`);
+    }
+  });
+
+  it("keeps the decimal places asked for, and always shows them", async () => {
+    for (const [call, rounded] of [
+      ["round(3.14159, 2)", "3.14"],
+      ["round(2.675, 2)", "2.68"], // 2.67 in languages whose decimals aren't exact
+      ["round(1 / 3, 4)", "0.3333"],
+      ["round(3, 2)", "3.00"],
+      ["round(4.5, 2)", "4.50"],
+      ["round(0.999, 2)", "1.00"],
+      ["round(2.6, 0)", "3"],
+      ["round(places: 1, number: 0.25)", "0.3"],
+      ["2.345 then round(2)", "2.35"],
+    ]) {
+      expect(await output(`let n: Decimal = ${call}\nprint(n)`), call).toBe(`${rounded}\n`);
+    }
+  });
+
+  it("explains misuse", async () => {
+    expect(await output('round("4.56")')).toContain("Hint: Turn text into a number first: round(decimal(");
+    expect(await output("round(none)")).toContain("use ??");
+    expect(await output("round([1])")).toContain("round needs a number, but this is a List.");
+    expect(await output("round(1.5, 1.0)")).toContain("round needs an Int for 'places', but this is a Decimal (1.0).");
+    const negative = await output("round(1234, -2)");
+    expect(negative).toContain("round can't keep -2 decimal places.");
+    expect(negative).toContain("Hint: Use 0 or more. To round to tens, divide first: round(n / 10) * 10");
+  });
+});
+
 describe("sum", () => {
   it("adds with the rules of +", async () => {
     expect(await output("print(sum([1, 2, 3]))")).toBe("6\n");

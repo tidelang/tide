@@ -29,14 +29,17 @@ export function countEndingZeros(value: bigint): number {
  * Exactly halfway goes to the even neighbour (1250 → 12, 1350 → 14).
  * That's "banker's rounding". Always rounding halves up would push a long
  * column of prices a little higher with every sum.
+ *
+ * With `halves` "away", halfway goes away from zero instead (1250 → 13,
+ * -1250 → -13), the way rounding is taught at school.
  */
-export function dropDigits(value: bigint, count: number): bigint {
+export function dropDigits(value: bigint, count: number, halves: "even" | "away" = "even"): bigint {
   const unit = powerOfTen(count);
   const kept = value / unit; // BigInt's / drops the remainder
   const rest = value % unit; // …and this is what it dropped, with value's sign
   const twice = 2n * (rest < 0n ? -rest : rest);
   const isOdd = kept % 2n !== 0n;
-  if (twice < unit || (twice === unit && !isOdd)) return kept;
+  if (twice < unit || (twice === unit && halves === "even" && !isOdd)) return kept;
   return value < 0n ? kept - 1n : kept + 1n;
 }
 

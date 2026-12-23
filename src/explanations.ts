@@ -324,7 +324,7 @@ export const EXPLANATIONS = [
   {
     code: "E212",
     title: "Not a function",
-    what: "Something that isn't a function is called with brackets, given to a `then` step, or given to `map` or `filter`.",
+    what: "Something that isn't a function is called with brackets, given to a `then` step, or given to `map`, `filter` or `sort`.",
     why: "Only functions can be called. If the name holds a value, use it without brackets.",
     broken: "let total = 5\nprint(total())",
     fixed: "let total = 5\nprint(total)",

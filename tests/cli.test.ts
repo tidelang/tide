@@ -1,7 +1,7 @@
 // The `tide` command. Most tests call `main()` in-process with fake I/O, so
 // they're fast and coverage can see them. The last group runs the real
 // command as a separate process, to check exit codes and the entry point.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -274,6 +274,89 @@ describe("tide command (in-process)", () => {
     expect(both.err.at(-1)).toBe("1 mistake found in b.tide (2 warnings).");
   });
 
+  describe("check --json", () => {
+    /** Runs it, and reads what it printed. Nothing may go to stderr. */
+    async function report(files: Record<string, string>, ...args: string[]) {
+      const { io, out, err } = fakeIO({ files });
+      const code = await main(["check", ...args], io);
+      expect(err).toEqual([]);
+      expect(out).toHaveLength(1);
+      return { code, report: JSON.parse(out[0]) };
+    }
+
+    it("gives every mistake and warning, with where it is", async () => {
+      const files = {
+        "a.tide": 'let ages = ["Sam": 30]\nprint(ages["Kim"] + 1)\nf() = nope\nprint(1, 2)',
+        "b.tide": "let = 5",
+      };
+      const { code, report: all } = await report(files, "--json", "a.tide", "b.tide");
+      expect(code).toBe(1);
+      expect(all.ok).toBe(false);
+      const where = all.findings.map((f: Record<string, unknown>) => [f.file, f.severity, f.code, f.line, f.column]);
+      expect(where).toEqual([
+        ["a.tide", "warning", "E202", 2, 19],
+        ["a.tide", "error", "E201", 3, 7],
+        ["a.tide", "error", "E208", 4, 1],
+        ["b.tide", "error", "E109", 1, 5],
+      ]);
+    });
+
+    it("keeps the exact shape other programs rely on", async () => {
+      // Changing this needs a new version number: see CheckReport.
+      expect(await report({ "a.tide": 'print("👋", 1)\nprint(lenght)\nlet length = 5' }, "a.tide", "--json")).toEqual({
+        code: 1,
+        report: {
+          version: 1,
+          ok: false,
+          findings: [
+            {
+              file: "a.tide",
+              severity: "error",
+              code: "E208",
+              message: "print takes exactly one value, but got 2.",
+              hint: 'Put several values in one string with interpolation: print("{a} and {b}")',
+              line: 1,
+              column: 1,
+              length: 14,
+            },
+            {
+              file: "a.tide",
+              severity: "error",
+              code: "E201",
+              message: "Unknown name 'lenght'.",
+              hint: null,
+              line: 2,
+              column: 7,
+              length: 6,
+            },
+          ],
+          unreadable: [],
+        },
+      });
+    });
+
+    it("passes when there's nothing worse than a warning", async () => {
+      const clean = { version: 1, ok: true, findings: [], unreadable: [] };
+      expect(await report({ "a.tide": "print(1)" }, "--json", "a.tide")).toEqual({ code: 0, report: clean });
+      const warning = await report({ "a.tide": 'print(["a": 1]["b"] + 1)' }, "--json", "a.tide");
+      expect(warning).toMatchObject({ code: 0, report: { ok: true, findings: [{ severity: "warning" }] } });
+    });
+
+    it("lists files it can't open, and still checks the others", async () => {
+      const result = await report({ "a.tide": "nope" }, "--json", "gone.tide", "a.tide");
+      expect(result).toMatchObject({ code: 1, report: { ok: false, unreadable: ["gone.tide"] } });
+      expect(result.report.findings).toHaveLength(1);
+      expect(await report({}, "--json", "gone.tide")).toMatchObject({ code: 1, report: { ok: false, findings: [] } });
+    });
+
+    it("still needs a file", async () => {
+      const { io, out, err } = fakeIO();
+      expect(await main(["check", "--json"], io)).toBe(1);
+      expect(out).toEqual([]);
+      expect(err.join()).toContain("Which file should Tide check?");
+    });
+  });
+
   it("says what's missing when there's nothing to check, and passes on a bug in the checker", async () => {
     const nothing = fakeIO();
     expect(await main(["check"], nothing.io)).toBe(1);
@@ -497,6 +580,34 @@ describe("tide command (real process)", { timeout: 30_000 }, () => {
     const result = tide(["repl"], "var x = 2\nx * 21\n");
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("> 42\n");
+  });
+
+  /** Runs a program, stops reading after its first output (as `| head -1` does), and waits for it to end. */
+  function readOnlyTheStart(source: string): Promise<{ code: number | null; stderr: string }> {
+    const file = join(scratch, "long.tide");
+    writeFileSync(file, source);
+    const child = spawn(process.execPath, ["--import", "tsx", "cli/tide.ts", "run", file], { cwd: root });
+    let stderr = "";
+    child.stderr.on("data", (text) => (stderr += text));
+    child.stdout.once("data", () => child.stdout.destroy());
+    const tooLong = setTimeout(() => child.kill(), 15_000);
+    return new Promise((resolve) =>
+      child.on("close", (code) => {
+        clearTimeout(tooLong);
+        resolve({ code, stderr });
+      }),
+    );
+  }
+
+  it("stops quietly when nobody reads the rest of its output", async () => {
+    // The wait makes sure the reader has gone before the second line.
+    const result = await readOnlyTheStart('print("first")\nwait(1)\nprint("second")\nwait(1)\nprint("third")\n');
+    expect(result).toEqual({ code: 141, stderr: "" });
+  });
+
+  // Windows may only report a closed pipe once the program pauses, and this one never does.
+  it.skipIf(process.platform === "win32")("stops an endless program when nobody reads its output", async () => {
+    expect(await readOnlyTheStart('while true {\n  print("again")\n}\n')).toEqual({ code: 141, stderr: "" });
   });
 
   it("prints the version", () => {

@@ -1,0 +1,8 @@
+Error E211 on line 2, column 13 in round_text.tide
+round needs a number, but this is a String ("4.567").
+
+  2 | print(round(price, 2))
+    |             ^^^^^
+
+Hint: Turn text into a number first: round(decimal("4.56"), 1)
+More: tide explain E211

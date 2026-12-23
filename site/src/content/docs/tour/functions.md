@@ -135,6 +135,19 @@ print(map(["sea", "glass"], upper))
 ["SEA", "GLASS"]
 ```
 
+`sort` can take a function too. It says what to sort each item by:
+
+```tide
+let words = ["seaweed", "fig", "coral"]
+print(sort(words, by: w => w.length))
+print(sort(words, by: w => w.length, largest_first: true))
+```
+
+```text title="Output"
+["fig", "coral", "seaweed"]
+["seaweed", "coral", "fig"]
+```
+
 ## Arguments are copies
 
 A function gets its own copy of every argument, so it can never change yours by accident. Parameters can't be reassigned either; make a `var` copy when you need to change one:

@@ -151,6 +151,16 @@ export class Decimal {
     return Decimal.result(a - b * divideDown(a, b), exponent);
   }
 
+  /** Rounded to at most `places` decimal places. Exactly halfway goes away from zero: 2.5 gives 3, and -2.5 gives -3. */
+  roundedTo(places: number): Decimal {
+    const extra = -this.exponent - places;
+    if (extra <= 0) return this;
+    // Not even a tenth of the last place that's kept. Working that out with
+    // `dropDigits` could take a number with a million digits.
+    if (extra > countDigits(this.digits)) return Decimal.make(0n, 0);
+    return Decimal.make(dropDigits(this.digits, extra, "away"), -places);
+  }
+
   // -------------------------------------------------------------------------
   // Comparing
   // -------------------------------------------------------------------------

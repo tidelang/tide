@@ -1,6 +1,7 @@
-// Built-in functions: print, input, int, decimal, json, fail, wait, fetch,
-// and the first part of the standard library, for text (split, join, trim,
-// upper, lower), lists (sort, sum, map, filter) and chance (random, pick).
+// Built-in functions: print, input, int, decimal, round, json, fail, wait,
+// fetch, and the first part of the standard library, for text (split, join,
+// trim, upper, lower), lists (sort, reverse, min, max, sum, contains, map,
+// filter) and chance (random, pick).
 //
 // Every built-in is an ordinary function taking the value it works on
 // first: `upper(name)`, `split(text, ",")`, `map(items, x => x * 2)`. That
@@ -16,7 +17,7 @@ import { TideError, TideFailure, countRange } from "./errors.js";
 import type { Host, NoAnswer } from "./host.js";
 import { JsonProblem, parseJson } from "./json.js";
 import { Decimal } from "./decimal/decimal.js";
-import { applyBinary } from "./operators.js";
+import { NONE_HINT, applyBinary } from "./operators.js";
 import {
   NONE,
   NOWHERE,
@@ -34,11 +35,13 @@ import {
   str,
   toDecimal,
   TYPE_NAMES,
+  valuesEqual,
   withArticle,
   isCallable,
   isNumber,
   bool,
   type Callable,
+  type IntValue,
   type ListValue,
   type StringValue,
   type TypeValue,
@@ -240,11 +243,22 @@ function checkEach(name: string, args: (Value | undefined)[], call: BuiltinSite)
   const example = name === "map" ? "map(numbers, n => n * 2)" : "filter(numbers, n => n > 2)";
   expectArgs(name, params, args, call, 2, example);
   need(name, params, args, 0, "list", call);
+  needFunction(name, params, args, call, example);
+}
+
+/** Checks that the second value is a function. `need` can't: a built-in and a type can be called too. */
+function needFunction(
+  name: string,
+  params: string[],
+  args: (Value | undefined)[],
+  call: BuiltinSite,
+  example: string,
+): void {
   const fn = args[1] as Value;
   if (isCallable(fn)) return;
   throw new TideError(
     "E212",
-    `${name} needs a Function for 'fn', but this is ${showValue(fn)}.`,
+    `${name} needs a Function for '${params[1]}', but this is ${showValue(fn)}.`,
     call.argSpans[1],
     `For example: ${example}`,
   );
@@ -261,12 +275,12 @@ export function requireAnswer(keep: Value, call: BuiltinSite): void {
   );
 }
 
-/** How the function given to map or filter is named in errors. */
+/** How the function given to map, filter or sort is named in errors. */
 export function eachWho(name: string, fn: Callable): string {
   return fn.name === null ? `The function given to ${name}` : `'${fn.name}'`;
 }
 
-/** Runs `fn` on every item, in order, for map and filter. */
+/** Runs the function given second on every item, in order, for map, filter and sort. */
 async function eachItem(
   name: string,
   args: Value[],
@@ -429,6 +443,54 @@ export const BUILTINS = new Map<string, Builtin>(
           call.argSpans[0],
           'Only numbers written with digits can be turned into a Decimal, like decimal("4.50").',
         );
+      },
+    },
+
+    // round gives the nearest whole number, or the nearest with some decimal
+    // places: round(2.6) is 3 and round(2.345, 2) is 2.35.
+    //
+    // Exactly halfway goes away from zero, as taught at school: round(2.5) is
+    // 3 and round(-2.5) is -3. (Sums that need more than 34 digits round
+    // halves to even; nobody sees those happen.) Without `places` it gives an
+    // Int. With it, a Decimal that shows exactly that many: round(3, 2) is
+    // 3.00, so a column of prices lines up.
+    round: {
+      kind: "builtin",
+      params: ["number", "places"],
+      gives: ["int", "decimal"],
+      check(args, call) {
+        const example = "round(3.14159, 2)";
+        expectArgs("round", this.params, args, call, 1, example);
+        const value = args[0] as Value;
+        if (!isNumber(value)) {
+          throw new TideError(
+            "E211",
+            `round needs a number, but this is ${showValue(value)}.`,
+            call.argSpans[0],
+            value.kind === "string"
+              ? 'Turn text into a number first: round(decimal("4.56"), 1)'
+              : value.kind === "none"
+                ? NONE_HINT
+                : `For example: ${example}`,
+          );
+        }
+        if (args[1]) need("round", this.params, args, 1, "int", call, `For example: ${example}`);
+      },
+      async run([value, places], call) {
+        const number = value as NumberValue;
+        if (places === undefined) return number.kind === "int" ? number : int(number.value.roundedTo(0).toInt());
+        const count = (places as IntValue).value;
+        if (count < 0n) {
+          throw new TideError(
+            "E211",
+            `round can't keep ${count} decimal places.`,
+            call.argSpans[1],
+            "Use 0 or more. To round to tens, divide first: round(n / 10) * 10",
+          );
+        }
+        // How many digits to keep is a count, not a Tide value, so a
+        // JavaScript number is right here.
+        return decimal(toDecimal(number).roundedTo(Number(count)), Number(count));
       },
     },
 
@@ -673,33 +735,91 @@ export const BUILTINS = new Map<string, Builtin>(
     // sort gives a new List, smallest first, in the same order as `<`: text
     // ignores case ("adam" before "Zoe"). The items must be all numbers or
     // all Strings. Equal items keep their order.
+    //
+    // `by` is a function that gives what to sort each item by, and
+    // `largest_first: true` turns the order around. Equal items keep their
+    // order either way, which `sort(items) then reverse` wouldn't do.
     sort: {
       kind: "builtin",
-      params: ["items"],
+      params: ["items", "by", "largest_first"],
       gives: ["list"],
       check(args, call) {
         expectArgs("sort", this.params, args, call, 1, "sort([3, 1, 2])");
         need("sort", this.params, args, 0, "list", call);
-        const items = itemsOf(args[0] as Value);
-        // Check every item before sorting, so a mistake is found the same
-        // way whatever order the items are in.
-        const kinds = new Set(items.map((item, i) => sortKind(item, i, call)));
-        if (kinds.size > 1) {
-          throw new TideError(
-            "E202",
-            "sort can't put numbers and Strings in order together.",
-            call.argSpans[0],
-            "A list to sort needs all numbers or all Strings.",
-          );
+        if (args[1]) needFunction("sort", this.params, args, call, "sort(items, by: item => item.price)");
+        else requireOrder("sort", itemsOf(args[0] as Value), call);
+        if (args[2]) {
+          need("sort", this.params, args, 2, "bool", call, "For example: sort(scores, largest_first: true)");
         }
       },
-      async run(args) {
+      async run(args, call) {
+        // Work out what to sort by just once for each item, before sorting.
+        const rows: { item: Value; key: Value }[] = [];
+        if (args[1]) {
+          await eachItem("sort", args, call, (item, key) => {
+            requireSortKey(key, call);
+            rows.push({ item, key });
+          });
+          const keys = rows.map(({ key }) => key);
+          requireOneKind("sort", keys, call.argSpans[1], "The function must give all numbers or all Strings.");
+        } else {
+          for (const item of itemsOf(args[0])) rows.push({ item, key: item });
+        }
+        const direction = args[2]?.kind === "bool" && args[2].value ? -1 : 1;
         // JavaScript's sort is stable: equal items stay in the order they were.
-        const sorted = [...itemsOf(args[0])].sort((a, b) => {
-          if (a.kind === "string" && b.kind === "string") return compareText(a.value, b.value);
-          return toDecimal(a as NumberValue).compare(toDecimal(b as NumberValue));
-        });
-        return list(sorted);
+        rows.sort((a, b) => direction * inOrder(a.key, b.key));
+        return list(rows.map(({ item }) => copyValue(item)));
+      },
+    },
+
+    reverse: {
+      kind: "builtin",
+      params: ["items"],
+      gives: ["list"],
+      check(args, call) {
+        expectArgs("reverse", this.params, args, call, 1, "reverse([1, 2, 3])");
+        const backwards = 'To turn text around, split it into characters: join(reverse(split(text, "")))';
+        need("reverse", this.params, args, 0, "list", call, args[0]?.kind === "string" ? backwards : undefined);
+      },
+      async run(args) {
+        return list(itemsOf(args[0]).map(copyValue).reverse());
+      },
+    },
+
+    // An empty list has no smallest or largest item, so they give none, as
+    // .first and .last do: max(scores) ?? 0.
+    min: extremeBuiltin("min", 1),
+    max: extremeBuiltin("max", -1),
+
+    // contains works on a List and on text, which everyday scripts need just
+    // as often: contains(line, "error"). It compares as == does, so capitals
+    // count, though < and sort ignore them.
+    contains: {
+      kind: "builtin",
+      params: ["value", "item"],
+      gives: ["bool"],
+      check(args, call) {
+        expectArgs("contains", this.params, args, call, 2, "contains([1, 2, 3], 2)");
+        const value = args[0] as Value;
+        if (value.kind === "list") return;
+        if (value.kind === "string") {
+          need("contains", this.params, args, 1, "string", call, TEXT_HINT);
+          return;
+        }
+        throw new TideError(
+          "E211",
+          `contains looks inside a List or a String, but this is ${showValue(value)}.`,
+          call.argSpans[0],
+          value.kind === "map"
+            ? 'To ask whether a Map has a key, use has: ages.has("Sam")'
+            : value.kind === "none"
+              ? NONE_HINT
+              : undefined,
+        );
+      },
+      async run([value, item]) {
+        if (value.kind === "string") return bool(value.value.includes(textOf(item)));
+        return bool(itemsOf(value).some((other) => valuesEqual(other, item)));
       },
     },
 
@@ -770,13 +890,72 @@ export const BUILTINS = new Map<string, Builtin>(
 
 type NumberValue = Extract<Value, { kind: "int" | "decimal" }>;
 
-/** Whether an item to sort is a number or text; anything else can't be sorted. */
-function sortKind(item: Value, i: number, call: BuiltinSite): "number" | "string" {
-  if (item.kind === "int" || item.kind === "decimal") return "number";
-  if (item.kind === "string") return "string";
+/** min or max: `direction` is 1 for the smallest item and -1 for the largest. The first wins a tie. */
+function extremeBuiltin(name: string, direction: 1 | -1): BuiltinBody {
+  return {
+    kind: "builtin",
+    params: ["items"],
+    gives: "any",
+    check(args, call) {
+      expectArgs(name, this.params, args, call, 1, `${name}([3, 1, 2])`);
+      need(name, this.params, args, 0, "list", call, `Put the values in a list: ${name}([3, 1, 2])`);
+      requireOrder(name, itemsOf(args[0] as Value), call);
+    },
+    async run(args) {
+      const [first = NONE, ...others] = itemsOf(args[0]);
+      return others.reduce((best, item) => (direction * inOrder(item, best) < 0 ? item : best), first);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Putting values in order, for sort, min and max
+// ---------------------------------------------------------------------------
+
+/** Below 0 if `a` comes first, 0 if they're equal, above 0 if `b` does: the same order as `<`. Both are numbers, or both Strings. */
+function inOrder(a: Value, b: Value): number {
+  if (a.kind === "string" && b.kind === "string") return compareText(a.value, b.value);
+  return toDecimal(a as NumberValue).compare(toDecimal(b as NumberValue));
+}
+
+const hasOrder = (value: Value) => isNumber(value) || value.kind === "string";
+
+/**
+ * Checks that a list's items can be put in order. Looking at every item
+ * first means a mistake is found the same way whatever order they're in.
+ */
+function requireOrder(name: string, items: Value[], call: BuiltinSite): void {
+  const wrong = items.findIndex((item) => !hasOrder(item));
+  if (wrong !== -1) {
+    const item = items[wrong];
+    const [works, instead] =
+      name === "sort"
+        ? ["put numbers or Strings in order", "To choose what to sort by, use by: sort(items, by: item => item.price)"]
+        : ["compare numbers or Strings", `Give it what to compare: ${name}(map(items, item => item.price))`];
+    throw new TideError(
+      "E211",
+      `${name} can only ${works}, but item ${wrong + 1} is ${showValue(item)}.`,
+      call.argSpans[0],
+      item.kind === "record" || item.kind === "map" ? instead : item.kind === "none" ? NONE_HINT : undefined,
+    );
+  }
+  const use = name === "sort" ? "sort" : "compare";
+  requireOneKind(name, items, call.argSpans[0], `A list to ${use} needs all numbers or all Strings.`);
+}
+
+/** Checks that values are all numbers or all Strings, since there's no order between the two. */
+function requireOneKind(name: string, values: Value[], span: Span, hint: string): void {
+  if (values.every(isNumber) || !values.some(isNumber)) return;
+  throw new TideError("E202", `${name} can't put numbers and Strings in order together.`, span, hint);
+}
+
+/** What the function given to sort gives for an item: something that has an order. */
+export function requireSortKey(key: Value, call: BuiltinSite): void {
+  if (hasOrder(key)) return;
   throw new TideError(
     "E211",
-    `sort can only put numbers or Strings in order, but item ${i + 1} is ${showValue(item)}.`,
-    call.argSpans[0],
+    `The function given to sort must give a number or a String, but it gave ${showValue(key)}.`,
+    call.argSpans[1],
+    key.kind === "none" ? NONE_HINT : "Give back what to sort by, like: sort(items, by: item => item.price)",
   );
 }
