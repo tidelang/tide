@@ -17,9 +17,11 @@ export const isHidden = (name: string) => name.startsWith(".");
 /**
  * A program can't write another program. If it could, it could save what it
  * read from your files inside one, which would send it away when it's run
- * (see `fetch` in hosts/node.ts). Windows ignores dots and spaces at the
- * end of a name, and what's after a colon isn't part of it.
+ * (see `fetch` in hosts/node.ts). It can't delete or rename one either, so a
+ * script that tidies up a folder never takes your code with it. Windows
+ * ignores dots and spaces at the end of a name, and what's after a colon
+ * isn't part of it.
  */
-export function refuseProgram(name: string): void {
-  if (/\.tide[. ]*(:|$)/i.test(name)) throw offLimits("a program can't write Tide programs");
+export function refuseProgram(name: string, change: "write" | "rename" | "delete" = "write"): void {
+  if (/\.tide[. ]*(:|$)/i.test(name)) throw offLimits(`a program can't ${change} Tide programs`);
 }

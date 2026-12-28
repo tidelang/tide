@@ -1,6 +1,6 @@
 # Implementation status
 
-Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-23 (version 0.4.0).
+Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-28 (version 0.4.0).
 
 **Roadmap position:** v0.1 · Foundations, v0.2 · Safety, v0.3 · Types and tools and v0.4 · Everyday scripts are complete; version 0.4.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. v0.4 · Everyday scripts is built (0.4.0): list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Next after it: v0.5 · Learning by doing, the Tour, Tidepool and extension items below.
 
@@ -59,9 +59,9 @@ Where the implementation stands against the spec. Update this with every change 
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
 | `sort` with `by` and `largest_first`, `min`, `max`, `reverse`, `contains` (lists and text) | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
 | `replace`, `starts_with`, `ends_with`, `slice` (lists and text), `find`; `.insert_at` and `.remove_at` on lists | ✅ | `examples/parts.tide`, `tests/builtins.test.ts` |
-| Hints for habits from other languages: `len(x)`, `"sea".upper()`, `n += 1`, `elif`, `const` (`src/habits.ts`) | ✅ | `tests/habits.test.ts`, `examples/errors/method_habit.tide` |
+| Hints for habits from other languages: `len(x)`, `"sea".upper()`, `n += 1`, `elif`, `const` (`src/habits.ts`), and for `{"a": 1}`, `items[1:3]`, `[x for x in items]`, `f"…"` and `{{…}}` (`src/parser.ts`) | ✅ | `tests/habits.test.ts`, `examples/errors/method_habit.tide` |
 | `round(number, places)`, halves away from zero | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
-| Files: `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder` (`E228`), limited to the folder `tide` is run from, without hidden files (`E229`); `fetch` limited after looking at files (`E230`); `arguments()` | ✅ | `examples/files.tide`, `examples/errors/file_outside.tide`, `tests/files.test.ts` |
+| Files: `read_file`, `write_file`, `append_file`, `rename_file`, `delete_file` (one file, never a folder, a link or a program), `list_folder` (`E228`), limited to the folder `tide` is run from, without hidden files (`E229`); `fetch` limited after looking at files (`E230`); `arguments()` | ✅ | `examples/files.tide`, `examples/errors/file_outside.tide`, `tests/files.test.ts` |
 | Data: `csv`, `to_csv`, `to_json`, `group_by` (`src/csv.ts`, `src/json.ts`; `E231`) | ✅ | `examples/csv_report.tide`, `examples/errors/csv_short_row.tide`, `tests/data.test.ts` |
 | Dates: `Date` and `DateTime` values with parts, `today`, `now`, `date`, `datetime`, `add_days`, `add_months`, `add_hours`, `add_minutes`, `add_seconds`, `days_between`, `seconds_between` (`src/dates.ts`; `E232`) | ✅ | `examples/dates.tide`, `examples/errors/date_plus_number.tide` |
 | Time zones: every DateTime has one; `in_zone`, `from_unix`, a `zone` for `today`, `now` and `datetime`, `disambiguation` for skipped and repeated hours (`src/zones.ts`; `E233`, `E234`) | ✅ | `examples/time_zones.tide`, `examples/errors/unknown_time_zone.tide`, `examples/errors/repeated_time.tide` |
@@ -78,7 +78,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide test file.tide`: runs the program, then its tests; exit code 1 if any fails. Changes to files stay in memory (`hosts/disk.ts`) | ✅ `tests/files.test.ts` |
 | `tide check file.tide …`: shows every mistake and warning found without running; exit code 1 if there are mistakes | ✅ `tests/cli.test.ts` |
 | `tide check --json file.tide …`: the same findings as JSON, in a versioned shape (`CheckReport` in `cli/main.ts`) | ✅ `tests/cli.test.ts` |
-| `tide fmt file.tide …`: tidies files in place, keeping their line breaks | ✅ `tests/format.test.ts` |
+| `tide fmt file.tide …`: tidies files in place, keeping their line breaks. `tide fmt --check` only says which aren't tidy | ✅ `tests/format.test.ts`, `tests/cli.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
 | Error codes (`E101`–`E125` while reading, `E201`–`E232` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | `tide agents`, `tide agents --global`: copies the guide for AI agents into a project or the home folder | ✅ `tests/agents.test.ts` |
@@ -107,7 +107,7 @@ Where the implementation stands against the spec. Update this with every change 
 - When nobody reads a program's output any more (`tide run long.tide | head -3`), it stops. On Windows that may only be noticed once the program pauses, so a loop that prints forever could need Ctrl+C (not tested there).
 - Times stop at whole seconds, and dates are only in the everyday (Gregorian) calendar, with English names for months and weekdays.
 - `fetch` only gets pages; it can't send data. Text patterns (regular expressions) aren't built.
-- There's no way to delete a file, make an empty folder, or keep Tidepool's pretend files after a program ends.
+- There's no way to delete a folder, make an empty one, or keep Tidepool's pretend files after a program ends.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - Tidepool's editor is a text box with colours behind it: no auto-indent or bracket matching.
 - In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.

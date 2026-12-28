@@ -1,0 +1,3 @@
+# Python and JavaScript put these in curly braces. In Tide those are for blocks.
+let ages = {"Sam": 30, "Ana": 28}
+print(ages["Sam"])

@@ -79,6 +79,8 @@ export interface Files {
   list(path: string): Promise<string[]>;
   /** Moves a file, but never over another. */
   rename(path: string, newPath: string): Promise<void>;
+  /** Deletes one file for good. Never a folder, a link or a Tide program. */
+  delete(path: string): Promise<void>;
 }
 
 /** Why something couldn't be done with a file. The message is the reason, said so it fits in a sentence. */

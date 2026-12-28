@@ -1,0 +1,4 @@
+# Tidying up a folder can't take a Tide program with it, even with an else.
+for name in ["old.txt", "game.tide"] {
+  delete_file(name) else { print("No {name} here") }
+}

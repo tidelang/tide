@@ -1,0 +1,7 @@
+No old.txt here
+Error E229 on line 3, column 3 in delete_program.tide
+delete_file couldn't use "game.tide": a program can't delete Tide programs.
+
+  3 |   delete_file(name) else { print("No {name} here") }
+    |   ^^^^^^^^^^^^^^^^^
+More: tide explain E229

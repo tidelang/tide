@@ -4,6 +4,10 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- `delete_file("draft.txt")` deletes a file for good. It takes one file at a time, and never a folder, a link, a file that's protected against changes, or a Tide program. In `tide test` it only pretends to.
+- A program can't rename a Tide program any more, as it already couldn't write one.
+- `tide fmt --check cart.tide` says whether a program is tidy without changing it, with exit code 1 if it isn't. `tide fmt` now stops at an option it doesn't know, before it changes anything.
+- More hints for habits from other languages: a map in curly braces (`{"Sam": 30}` or `{}`), `items[1:3]`, `[x * 2 for x in items]`, `f"…"` and `"{{name}}"`.
 - `tide agents` gives the AI agents you use the guide to writing Tide: run it in your project, or `tide agents --global` for all of them. Run it again after updating Tide. It asks before replacing a guide you edited.
 - `tide test` no longer changes files. The program still reads the real ones and sees what it wrote, but that stays in memory, so tests can run as often as you like. **If you used `tide test` to make a file, use `tide run`.**
 - A forgotten comma in a list, a map or a call over several lines gets a hint.

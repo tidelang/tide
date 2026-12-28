@@ -460,7 +460,7 @@ export const EXPLANATIONS = [
   {
     code: "E228",
     title: "A file that can't be used",
-    what: "A file or folder couldn't be read, written, listed or renamed: it isn't there, it isn't text, or the new name is already taken. The message says which. This is a failure, which `else` can handle.",
+    what: "A file or folder couldn't be read, written, listed, renamed or deleted. Maybe it isn't there, it isn't text, or the new name is already taken. The message says which. This is a failure, which `else` can handle.",
     why: "Files get moved, renamed and deleted while nobody is looking, so even a correct program can meet a missing one. Paths start in the folder you run `tide` from, not the one the program is in.",
     broken: 'print(read_file("missing.txt"))',
     fixed: 'print(read_file("missing.txt") else { "No notes yet" })',
@@ -468,7 +468,7 @@ export const EXPLANATIONS = [
   {
     code: "E229",
     title: "A file that's off limits",
-    what: "The program tried to use a file outside the folder you ran `tide` from, or a hidden one (its name starts with a dot), or to write a Tide program. An `else` doesn't handle this one: only the person running the program can allow it.",
+    what: "The program tried to use a file outside the folder you ran `tide` from, or a hidden one (its name starts with a dot), or to write, rename or delete a Tide program. An `else` doesn't handle this one: only the person running the program can allow it.",
     why: "A program shouldn't reach the rest of your computer unless you say so, whoever wrote it, and hidden files often hold passwords or settings that other tools obey. If you trust it with another folder or a hidden file, name it when you run the program: `tide run --allow <folder> <file.tide>`.",
     broken: 'write_file("../diary.txt", "Hello")',
     fixed: 'write_file("diary.txt", "Hello")',

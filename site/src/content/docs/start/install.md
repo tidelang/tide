@@ -91,6 +91,8 @@ tide check hello.tide
 tide fmt hello.tide
 ```
 
+To only find out whether a program is tidy, use `tide fmt --check hello.tide`.
+
 ## Try code line by line
 
 `tide repl` opens a prompt where each line runs as soon as you press Enter. Variables stay around between lines, and a line that opens a `{` waits until you close it. Type `exit` or press Ctrl+D to leave.
@@ -121,6 +123,7 @@ chmod +x hello.tide
 | `tide check cart.tide` | Finds mistakes without running the program (see [Checking before running](../../reference/checking/)) |
 | `tide check --json cart.tide` | The same, as JSON for [other programs to read](../../reference/checking/#for-other-programs) |
 | `tide fmt cart.tide` | Tidies a program into Tide's one style (see [Formatting](../../reference/formatting/)) |
+| `tide fmt --check cart.tide` | Says whether a program is tidy, without changing it |
 | `tide explain cart.tide:4` | Says what line 4 does in plain English; without `:4`, every line (see [Explaining code](../../reference/explain/)) |
 | `tide explain E201` | Explains an error code |
 | `tide agents` | Adds the guide for AI agents to your project (see [Tide with AI agents](../agents/)) |

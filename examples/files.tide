@@ -19,5 +19,11 @@ print(notes)
 rename_file("shopping/list.txt", "shopping/done.txt") else err { print(err.message) }
 print(list_folder("shopping"))
 
+# delete_file takes one file away for good, and never a folder.
+write_file("shopping/draft.txt", "tea?")
+delete_file("shopping/draft.txt")
+delete_file("shopping") else err { print(err.message) }
+print(list_folder("shopping"))
+
 # What's after the program's name: tide run files.tide june 2026
 print("Arguments: {arguments().length}")

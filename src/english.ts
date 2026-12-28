@@ -108,6 +108,7 @@ const DOES = new Map<string, (...values: string[]) => string>([
   ["append_file", (path, text) => `adds ${text} to the end of the file ${path}`],
   ["write_file", (path, text) => `writes ${text} to the file ${path}, replacing what was in it`],
   ["rename_file", (path, newPath) => `renames the file ${path} to ${newPath}`],
+  ["delete_file", (path) => `deletes the file ${path} for good`],
   ["list_folder", (path) => `lists what's in ${folder(path)}`],
   ["split", (text, by) => `splits ${text} ${by === '""' ? "into characters" : by ? `at each ${by}` : "into words"}`],
   ["join", (items, between) => `joins ${itemsOf(items)} together${between ? ` with ${between} in between` : ""}`],
@@ -172,7 +173,7 @@ const EACH_QUESTIONS = new Map<string, string>([
 const GIVES_SEVERAL = new Set(["split", "sort", "reverse", "map", "filter", "csv", "unique", "shuffle"]);
 
 /** Built-ins whose only use is what they do, not what they give. */
-const ONLY_DOES = new Set(["print", "wait", "fail", "write_file", "append_file", "rename_file"]);
+const ONLY_DOES = new Set(["print", "wait", "fail", "write_file", "append_file", "rename_file", "delete_file"]);
 
 const ARITHMETIC = new Map<string, string>([
   ["+", "plus"],

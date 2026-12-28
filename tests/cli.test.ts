@@ -110,6 +110,40 @@ describe("tide fmt", () => {
     }
   });
 
+  it("with --check, only says which files aren't tidy", async () => {
+    const files = { "messy.tide": "print( 1 )", "tidy.tide": "print(1)\n", "bad.tide": "let = 5" };
+    for (const [args, code, said, problems] of [
+      [["--check", "tidy.tide"], 0, ["tidy.tide is already tidy."], []],
+      [
+        ["messy.tide", "--check", "tidy.tide"],
+        1,
+        ["tidy.tide is already tidy."],
+        ["messy.tide isn't tidy. To tidy it, run: tide fmt messy.tide"],
+      ],
+      [["--check", "bad.tide"], 1, [], [expect.stringContaining("in bad.tide")]],
+      [["--check"], 1, [], ["Which file should Tide tidy?\nFor example: tide fmt cart.tide"]],
+    ] as [string[], number, string[], string[]][]) {
+      const { io, out, err, written } = fakeIO({ files });
+      expect(await main(["fmt", ...args], io)).toBe(code);
+      expect(out).toEqual(said);
+      expect(err).toEqual(problems);
+      expect(written.size).toBe(0);
+    }
+  });
+
+  it("changes nothing when it doesn't know an option, since --check may be misspelled", async () => {
+    for (const option of ["--chekc", "-c"]) {
+      const { io, err, written } = fakeIO({ files: { "a.tide": "print( 1 )" } });
+      expect(await main(["fmt", "a.tide", option], io)).toBe(1);
+      expect(err).toEqual([`Unknown option '${option}'.\nRun tide --help to see the options.`]);
+      expect(written.size).toBe(0);
+    }
+    // An odd name, but a file's.
+    const { io, written } = fakeIO({ files: { "-a.tide": "print( 1 )" } });
+    expect(await main(["fmt", "-a.tide"], io)).toBe(0);
+    expect([...written.keys()]).toEqual(["-a.tide"]);
+  });
+
   it("reports a bug in Tide as one, rather than as a mistake in the file", async () => {
     const { io, err } = fakeIO({ files: { "a.tide": "print(1)" } });
     const broken = vi.spyOn(String.prototype, "split").mockImplementationOnce(() => {
@@ -631,7 +665,7 @@ it("tide test keeps what a program writes in memory, and says so", async () => {
     expect(await main(["test", path])).toBe(0);
     expect(log.mock.calls.flat()).toEqual([
       '✅ "t"\n\nThe test passes.',
-      "\nNo files were changed: tide test doesn't save what a program writes. tide run does.",
+      "\nNo files were changed: tide test only pretends to change them. tide run really does.",
     ]);
   } finally {
     log.mockRestore();

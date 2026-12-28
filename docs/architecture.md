@@ -26,7 +26,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/rules.ts` | What each operation needs and the error when it gets something else, once, for both the checker and the interpreter |
 | `src/habits.ts` | Hints for habits from other languages (`len(items)`, `"sea".upper()`, `const`), by word. Used by the parser and `src/rules.ts`; they never change what is an error |
 | `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls, `return`, `break` and `continue`, and methods. Calls built-ins with each value in its parameter's place |
-| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder`, `arguments`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `slice`, `find`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), and the list of all of them. Each is split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
+| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `read_file`, `write_file`, `append_file`, `rename_file`, `delete_file`, `list_folder`, `arguments`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `slice`, `find`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), and the list of all of them. Each is split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
 | `src/builtins/shared.ts` | What a built-in is (`Builtin`), and what they share: checking the values given, running a function on each item, using files |
 | `src/builtins/order.ts` | Putting values in order, for `sort`, `min` and `max` |
 | `src/builtins/data.ts` | `csv`, `to_csv`, `to_json`, `group_by` |
@@ -51,7 +51,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/version.ts` | The version string (a test keeps it equal to `package.json`) |
 | `hosts/browser.ts` | `Host` for Tidepool: `WorkerHost` turns `print` and `input` into messages between the Web Worker and the page (the message types live here too), plus the share-link encoding (`#code=…`). No browser globals, so the tests drive it directly. The docs site bundles it; `tsconfig.build.json` leaves it out of the npm package |
 | `hosts/node-files.ts` | Real files for `NodeHost`, and the limit on them: every path is checked as written, then again with links followed |
-| `hosts/limits.ts` | What's off limits even inside the folder, for real and pretend files: hidden files, and writing programs |
+| `hosts/limits.ts` | What's off limits even inside the folder, for real and pretend files: hidden files, and changing programs |
 | `hosts/node-web.ts` | Which web addresses need `--allow-web`: those on this computer or its network |
 | `hosts/terminal.ts` | Takes the hidden codes out of text shown in a terminal |
 | `hosts/disk.ts` | Where `NodeFiles` puts changes: on the disk, or for `tide test` in memory on top of it |
@@ -125,7 +125,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 
 | Tide | Terminal | Tidepool |
 | --- | --- | --- |
-| `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`, `hosts/disk.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
+| `read_file`, `write_file`, `append_file`, `rename_file`, `delete_file`, `list_folder` | `node:fs/promises` and `node:path`, behind Tide's own folder limit (`hosts/node-files.ts`, `hosts/disk.ts`) | a pretend folder in memory (`hosts/memory-files.ts`) |
 | `print`, `input` | `process.stdout`, `node:readline` | messages to the page |
 | `fetch`, `wait` | Node's `fetch` and `setTimeout` (`hosts/web.ts`), and `node:dns` and `node:net` to refuse private addresses | the browser's own |
 | `today`, `now` and time zones | `Date.now`, and the zone rules in `Intl.DateTimeFormat` (`hosts/clock.ts`) | the browser's own, in the same file |

@@ -880,6 +880,7 @@ describe("where it fits in", () => {
       ["write_file", ['write_file("b.txt", "b")']],
       ["append_file", ['append_file("b.txt", "b")']],
       ["rename_file", ['rename_file("a.txt", "c.txt")']],
+      ["delete_file", ['delete_file("a.txt")']],
       ["list_folder", ["list_folder()", 'list_folder(".")']],
       ["arguments", ["arguments()"]],
       ["split", ['split("a b")', 'split("a", "")']],

@@ -8,6 +8,7 @@
 //   tide check hello.tide    find mistakes without running anything
 //   tide check --json hello.tide  the same, for other programs to read
 //   tide fmt cart.tide     tidy a program into the one official style
+//   tide fmt --check cart.tide  only say whether it's tidy
 //   tide explain cart.tide:4  what a line of code does, in English
 //   tide explain E201      the story behind an error code
 //   tide agents            give AI agents the guide to writing Tide
@@ -117,6 +118,7 @@ Usage:
   tide check <file.tide> Find mistakes without running the program
   tide check --json <file.tide>  The same, as JSON for other programs to read
   tide fmt <file.tide>   Tidy a program into Tide's one style
+  tide fmt --check <file.tide>  Only say whether it's tidy, and change nothing
   tide explain <file>    Say what code does in plain English: a whole file, or one line (cart.tide:4)
   tide explain E201      Explain an error code (tide explain lists them all)
   tide agents            Teach the AI agents you use in this project to write Tide
@@ -170,13 +172,21 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
     return exitCode;
   }
   if (command === "fmt") {
-    if (rest.length === 0) {
+    const paths = rest.filter((arg) => arg !== "--check");
+    // A misspelled --check must not end up changing the files it was meant to protect.
+    const unknown = paths.find((arg) => arg.startsWith("-") && !arg.endsWith(".tide"));
+    if (unknown !== undefined) {
+      io.err(`Unknown option '${unknown}'.\nRun tide --help to see the options.`);
+      return 1;
+    }
+    if (paths.length === 0) {
       io.err("Which file should Tide tidy?\nFor example: tide fmt cart.tide");
       return 1;
     }
+    const onlyCheck = paths.length < rest.length;
     // Every file gets its turn, even when one before it has a mistake.
     let exitCode = 0;
-    for (const path of rest) exitCode = Math.max(exitCode, await formatFile(path, io));
+    for (const path of paths) exitCode = Math.max(exitCode, await formatFile(path, onlyCheck, io));
     return exitCode;
   }
   if (command === "explain") return explainAnything(rest[0], io);
@@ -266,8 +276,8 @@ async function runFile(path: string, given: Given, io: CliIO): Promise<number> {
 /**
  * Runs the program (its output and input() work as usual), then its tests.
  * Exits with 1 if a test fails, the program has an error, or there are no
- * tests, so a script or CI job can rely on the exit code. Files the program
- * writes stay in memory, so testing never changes the real ones.
+ * tests, so a script or CI job can rely on the exit code. Changes the program
+ * makes to files stay in memory, so testing never changes the real ones.
  */
 async function testFile(path: string, given: Given, io: CliIO): Promise<number> {
   const source = await readSource(path, io);
@@ -283,7 +293,7 @@ async function testFile(path: string, given: Given, io: CliIO): Promise<number> 
     io.out(result.report);
     // The program may have just said it saved something.
     if (host.files.unsaved) {
-      io.out("\nNo files were changed: tide test doesn't save what a program writes. tide run does.");
+      io.out("\nNo files were changed: tide test only pretends to change them. tide run really does.");
     }
     return result.passed ? 0 : 1;
   } finally {
@@ -379,9 +389,11 @@ async function checkAsJson(paths: string[], io: CliIO): Promise<number> {
 
 /**
  * Rewrites a file in Tide's official style. A file with a mistake in it is
- * left exactly as it was, and the mistake is shown.
+ * left exactly as it was, and the mistake is shown. With `onlyCheck` every
+ * file is left alone, and an untidy one counts as a problem, so a script or
+ * CI job can rely on the exit code.
  */
-async function formatFile(path: string, io: CliIO): Promise<number> {
+async function formatFile(path: string, onlyCheck: boolean, io: CliIO): Promise<number> {
   const source = await readSource(path, io);
   if (source === null) return 1;
   // Reading a file that isn't UTF-8 turns what it can't read into this
@@ -402,6 +414,10 @@ async function formatFile(path: string, io: CliIO): Promise<number> {
   if (tidy === source) {
     io.out(`${path} is already tidy.`);
     return 0;
+  }
+  if (onlyCheck) {
+    io.err(`${path} isn't tidy. To tidy it, run: tide fmt ${path}`);
+    return 1;
   }
   try {
     await io.writeFile(path, tidy);

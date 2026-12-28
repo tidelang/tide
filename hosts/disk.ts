@@ -9,7 +9,18 @@
 // checked, with links followed. The limits live there, so both kinds of
 // disk have exactly the same ones.
 
-import { appendFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import {
+  access,
+  appendFile,
+  constants,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { FileProblem } from "../src/host.js";
 
@@ -29,6 +40,7 @@ export interface Disk {
   /** The names in a folder, each with whether it's a folder itself. */
   list(place: string): Promise<Map<string, boolean>>;
   rename(from: string, to: string): Promise<void>;
+  delete(place: string): Promise<void>;
   /** Makes a folder, and the ones it's in, unless they're there. */
   makeFolder(place: string): Promise<void>;
 }
@@ -67,6 +79,13 @@ export class RealDisk implements Disk {
     return rename(from, to);
   }
 
+  async delete(place: string): Promise<void> {
+    // Computers let you delete a file that's protected against changes, as
+    // long as its folder isn't. Someone protected it for a reason, so Tide doesn't.
+    await access(place, constants.W_OK);
+    await unlink(place);
+  }
+
   async makeFolder(place: string): Promise<void> {
     await mkdir(place, { recursive: true });
   }
@@ -85,7 +104,7 @@ const written = (text: string): Part => {
  * sees its own changes, and they're gone when it ends.
  */
 export class DraftDisk implements Disk {
-  /** The files that changed, in pieces so that adding to a long file stays quick. Null is one that was renamed away. */
+  /** The files that changed, in pieces so that adding to a long file stays quick. Null is one that was deleted or renamed away. */
   private readonly files = new Map<string, Part[] | null>();
   /** The folders that would have been made. */
   private readonly folders = new Set<string>();
@@ -137,6 +156,10 @@ export class DraftDisk implements Disk {
   async rename(from: string, to: string): Promise<void> {
     this.files.set(to, this.parts(from));
     this.files.set(from, null);
+  }
+
+  async delete(place: string): Promise<void> {
+    this.files.set(place, null);
   }
 
   async makeFolder(place: string): Promise<void> {

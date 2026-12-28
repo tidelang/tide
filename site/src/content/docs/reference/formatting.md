@@ -66,3 +66,18 @@ Give it as many files as you like: `tide fmt cart.tide shop.tide`. In most termi
 | --- | --- |
 | `0` | every file is tidy now |
 | `1` | a file couldn't be read, has a mistake in it, or couldn't be saved |
+
+## Only checking
+
+`tide fmt --check` changes nothing. It says which files aren't tidy, so a script can stop when one isn't:
+
+```sh
+tide fmt --check *.tide
+```
+
+```text
+cart.tide is already tidy.
+shop.tide isn't tidy. To tidy it, run: tide fmt shop.tide
+```
+
+The exit code is `0` if every file is tidy, and `1` if one isn't, couldn't be read or has a mistake in it.

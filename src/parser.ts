@@ -35,6 +35,10 @@ const NOT_YET: Record<string, string> = {
   use: "Imports with use are planned for later.",
 };
 
+/** The hint for `items[1:3]`, which starts at 0 and leaves out the end in Python. */
+const SLICE =
+  "To take part of a list or of text, use slice: slice(items, 1, 3). It counts from 1 and includes both ends.";
+
 const COMPARISONS = new Set(["==", "!=", "<", "<=", ">", ">="]);
 
 /** Operators that can't follow a `then` step without brackets (see parsePipe). */
@@ -995,7 +999,10 @@ class Parser {
       } else if (this.checkOp("[")) {
         this.advance();
         const index = this.parseExpression();
-        if (!this.checkOp("]")) throw this.error("E109", this.current(), "Expected ] after the index.");
+        if (!this.checkOp("]")) {
+          const hint = this.checkOp(":") ? SLICE : this.operatorHabit();
+          throw this.error("E109", this.current(), "Expected ] after the index.", hint);
+        }
         const close = this.advance();
         expr = { kind: "Index", target: expr, index, span: join(expr.span, spanOf(close)) };
       } else if (this.checkKeyword("with")) {
@@ -1047,7 +1054,7 @@ class Parser {
           this.advance();
           this.skipNewlines();
         } else if (!this.checkOp("}")) {
-          throw this.error("E109", this.current(), "Expected a comma or } after this change.", this.lineHabit());
+          throw this.error("E109", this.current(), "Expected a comma or } after this change.", this.commaHabit());
         }
       }
       return this.advance();
@@ -1115,7 +1122,9 @@ class Parser {
         if (token.text === "(") {
           this.advance();
           const inner = this.parseExpression();
-          if (!this.checkOp(")")) throw this.error("E109", this.current(), "Expected ) to close the (.");
+          if (!this.checkOp(")")) {
+            throw this.error("E109", this.current(), "Expected ) to close the (.", this.operatorHabit());
+          }
           this.advance();
           return inner;
         }
@@ -1138,18 +1147,49 @@ class Parser {
     }
 
     const shown = token.kind === "newline" ? "the end of the line" : `'${token.text}'`;
-    throw this.error("E109", token, `Expected a value here, but found ${shown}.`, this.doubledHabit());
+    throw this.error("E109", token, `Expected a value here, but found ${shown}.`, this.valueHabit());
   }
 
-  /** `in` or `?` where an expression should have ended: operators from other languages. */
+  /** `{"Sam": 30}`, `items[:3]` or `"{{name}}"`: a bracket or colon where a value should start. */
+  private valueHabit(): string | undefined {
+    const before = this.tokens[this.pos - 1];
+    if (this.checkOp(":") && isOpToken(before, "[")) return SLICE;
+    if (!this.checkOp("{")) return this.doubledHabit();
+    // The code in a string's {…} has a parser of its own, so with nothing before
+    // it, this { is the second of two. (A program that starts with a { has already
+    // been told about blocks.) Python doubles a brace to show one, and templates do
+    // it to show a value. The hint covers both.
+    if (!before) {
+      return 'To show a value, use one pair of braces: "{name}". For a brace in the text itself, write \\{';
+    }
+    // The lexer leaves out new lines right after a {, so these are the first words in it.
+    const [first, second] = [this.tokens[this.pos + 1], this.tokens[this.pos + 2]];
+    // An empty pair is a map only where a value was coming: in `if { }` it's a
+    // block, and the condition is what's missing.
+    const empty = isOpToken(first, "}") && (before.kind === "op" || before.text === "return");
+    if (!empty && !isOpToken(second, ":")) return undefined;
+    return 'Maps use square brackets: ["Sam": 30]. An empty one is [:]';
+  }
+
+  /** `in`, `?` or `f"…"` where an expression should have ended: ways of writing one from other languages. */
   private operatorHabit(): string | undefined {
+    const before = this.tokens[this.pos - 1];
+    // Python's f"…" reads as a name right up against a string.
+    const { kind, line, column } = this.current();
+    if (kind === "string" && before.text === "f" && before.line === line && before.column + 1 === column) {
+      return "Leave out the f: every string in Tide fills in its {…} parts.";
+    }
     if (this.checkKeyword("in")) return "To look for something in a list or in text, use contains: contains(items, x)";
     if (this.checkOp("?")) return 'To choose between two values, use if: if ready { "yes" } else { "no" }';
     return undefined;
   }
 
-  /** A hint for going to the next line instead of writing a comma, as a block of statements would. */
-  private lineHabit(): string | undefined {
+  /** Where a comma should be: a `for` (Python's `[x * 2 for x in items]`), or only a new line, as between statements. */
+  private commaHabit(): string | undefined {
+    // It can't be a real loop after a bracket nobody closed: the lexer has already found those.
+    if (this.checkKeyword("for")) {
+      return "To change every item, use map: map(items, x => x * 2). To keep some, use filter: filter(items, x => x > 5)";
+    }
     if (this.current().line === this.tokens[this.pos - 1].line) return undefined;
     return "Put a comma after each one, even when they're on lines of their own.";
   }
@@ -1356,7 +1396,7 @@ class Parser {
         "E109",
         this.current(),
         `Expected a comma or ${close} after this ${what}.`,
-        this.operatorHabit() ?? this.lineHabit(),
+        this.operatorHabit() ?? this.commaHabit(),
       );
     }
   }
@@ -1456,8 +1496,8 @@ function join(a: Span, b: Span): Span {
 }
 
 /** Whether a token (if there is one) is one of these operators. */
-function isOpToken(token: Token | null, ...texts: string[]): boolean {
-  return token !== null && token.kind === "op" && texts.includes(token.text);
+function isOpToken(token: Token | null | undefined, ...texts: string[]): boolean {
+  return token?.kind === "op" && texts.includes(token.text);
 }
 
 function binary(op: ast.BinaryOp, left: ast.Expr, right: ast.Expr, opToken: Token): ast.BinaryExpr {

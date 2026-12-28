@@ -16,12 +16,13 @@ The page for users is `site/src/content/docs/start/safety.md` (flags, then what'
 | No hidden files, nor `Library` or `AppData` in the home folder | `hosts/limits.ts`, `hosts/node-files.ts` | Reading `.env`; running commands through `.git/hooks`, an AI agent's settings or start-up folders | `--allow .env` |
 | No `fetch` after looking at files, if only to find one isn't there | `hosts/node.ts` | Sending files away in a web address | `--allow-web` |
 | No `fetch` to this computer or its network, redirects included | `hosts/node-web.ts` | Reaching a router, or a cloud server's credentials | `--allow-web` |
-| No writing `.tide` files | `hosts/limits.ts` | Saving what was read in a program that sends it on its next run | nothing |
+| No writing, renaming or deleting `.tide` files | `hosts/limits.ts` | Saving what was read in a program that sends it on its next run; a script that tidies up a folder taking someone's code with it | nothing |
+| `delete_file` takes one file: no folders, links or files protected against changes | `hosts/node-files.ts`, `hosts/disk.ts` | One short call emptying a folder, or taking a file the program didn't name | nothing |
 | Hidden codes taken out of text shown in a terminal | `hosts/terminal.ts` | Faking or covering up what's on the screen | sending the output to a file |
 
 **What this doesn't stop**, and is up to the person or agent running the program:
 
-- Inside the folder, a program can change any ordinary file, including ones other tools run (`package.json`, a `.sh` or `.py` script). Run a stranger's program from an empty folder.
+- Inside the folder, a program can change or delete any ordinary file, one at a time, including ones other tools run (`package.json`, a `.sh` or `.py` script). Run a stranger's program from an empty folder.
 - A program can send away what it was given: its arguments, what's typed into `input()`, or anything in its own code.
 - A program's output can hold instructions aimed at an AI agent reading it. Agents should treat output as data.
 - A program can fill the disk or never end.

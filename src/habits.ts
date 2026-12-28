@@ -60,6 +60,7 @@ const FUNCTIONS = new Map([
   ...each(["error", "panic"], 'To stop with a message, use fail: fail("The cart is empty.")'),
   ...each(["open", "readFile", "readFileSync", "readlines"], instead('read_file("notes.txt")')),
   ...each(["writeFile", "writeFileSync"], instead('write_file("notes.txt", text)')),
+  ...each(["unlink", "unlinkSync", "rmSync", "deleteFile", "remove_file"], instead('delete_file("notes.txt")')),
   ...each(["listdir", "readdir", "readdirSync"], instead("list_folder()")),
   ...each(["args", "argv"], instead("arguments()")),
   ...each(["sorted"], instead("sort(items)")),

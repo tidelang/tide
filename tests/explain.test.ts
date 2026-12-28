@@ -443,6 +443,7 @@ describe("statements", () => {
     ['append_file("a.txt", b)', 'Adds b to the end of the file "a.txt".'],
     ['write_file("a.txt", b)', 'Writes b to the file "a.txt", replacing what was in it.'],
     ['rename_file("a.txt", "b.txt")', 'Renames the file "a.txt" to "b.txt".'],
+    ['delete_file("a.txt")', 'Deletes the file "a.txt" for good.'],
     ["a.remove_at(2)", "Removes the item at position 2 from a."],
     ["return 1", "Ends the program here, after working out 1."],
     ["assert a == 1", "Checks that a is 1, and stops with an error if not."],

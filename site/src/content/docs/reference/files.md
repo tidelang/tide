@@ -1,6 +1,6 @@
 ---
 title: Files
-description: Reading, writing, renaming and listing files, what a program is allowed to use, and arguments.
+description: Reading, writing, renaming, deleting and listing files, what a program is allowed to use, and arguments.
 sidebar:
   order: 16
 ---
@@ -11,6 +11,7 @@ sidebar:
 | `write_file(path, text)` | puts `text` in a file, replacing what was there. Makes the file, and any folder on the way, if needed |
 | `append_file(path, text)` | adds `text` to the end of a file, making it if needed. It adds only what you give it, so end a line with `\n` |
 | `rename_file(path, new_path)` | renames a file, or moves it to another folder. It never replaces another file |
+| `delete_file(path)` | deletes one file for good. It doesn't go to the trash |
 | `list_folder(path)` | gives a list of the names in a folder, in order. A folder's name ends with `/`. Without `path`, it lists the folder you run `tide` from |
 | `arguments()` | gives the words after the program's name, as a list of `String`s |
 
@@ -35,6 +36,29 @@ print(read_file("trips/2026.txt") then split("\n"))
 - [`tide test`](../tests/#files-stay-as-they-are) never changes your files. What a program writes then is only kept in memory.
 - When a file can't be used, that's a failure `else` can handle ([E228](../../errors/e228/)): `read_file("notes.txt") else { "" }`.
 
+## Deleting a file
+
+`delete_file` can't be undone, so it only does the one thing you wrote:
+
+```tide
+write_file("draft.txt", "Dear Kim")
+write_file("letters/may.txt", "Dear Ana")
+delete_file("draft.txt")
+print(list_folder())
+
+delete_file("letters") else err { print(err.message) }
+```
+
+```text title="Output"
+["letters/"]
+delete_file couldn't use "letters": it's a folder, not a file.
+```
+
+- It takes one file at a time, never a folder with everything in it.
+- It doesn't delete a link, since the file it leads to has another name, or a file that's protected against changes. Like a missing file, these are failures `else` can handle.
+- It never deletes a Tide program, so a script that tidies up a folder can't take your code with it.
+- Try it with [`tide test`](../tests/#files-stay-as-they-are) first: there the file only seems to be gone.
+
 ## Which files a program can use
 
 A program can use the files in the folder you run `tide` from, and in the folders inside it. Anything else is an [error](../../errors/e229/), even through a link, and `else` doesn't hide it.
@@ -48,7 +72,7 @@ tide run --allow ~/Music --allow ~/Podcasts songs.tide
 Two kinds of files are off limits even inside the folder:
 
 - **Hidden files**, whose names start with a dot, like `.env`. They often hold passwords, or settings that other tools obey. `list_folder` leaves them out. To allow one, name it: `tide run --allow .env setup.tide`. The `Library` and `AppData` folders in your home folder count as hidden too.
-- **Writing Tide programs:** a program can read a `.tide` file, but not make or change one.
+- **Changing Tide programs:** a program can read a `.tide` file, but not make, change, rename or delete one.
 
 ## Files and the web
 

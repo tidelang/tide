@@ -34,7 +34,7 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 
 1. **Text and lists:** `split`, `join`, `trim`, `upper`, `lower`, `sort`, `filter`, `map`, `sum`. Both audiences need these first.
 2. **Random numbers and input:** enough for classic first programs like guess-the-number.
-3. **Files:** read and write text, list a folder, rename. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`. A program that has looked at files can't use the web after that without `--allow-web`, so it can't send them away. Tidepool gets a small pretend folder in the browser so lessons can use files too.
+3. **Files:** read and write text, list a folder, rename, delete. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`. A program that has looked at files can't use the web after that without `--allow-web`, so it can't send them away. Tidepool gets a small pretend folder in the browser so lessons can use files too.
 4. **CSV and JSON:** read and write rows and records.
 5. **Dates and times.**
 6. **Web requests:** `fetch`, arriving with async in v0.2.
@@ -88,11 +88,12 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 **Files and arguments**
 
 - **`read_file(path)` and `write_file(path, text)`** work with UTF-8 text. Reading turns Windows line endings into `\n`, so splitting into lines works everywhere. Writing replaces what was in the file, and makes the file and any missing folders. **`append_file(path, text)`** adds exactly `text` to the end instead.
-- **`rename_file(path, new_path)`** renames or moves a file, and fails if the new name is taken. Nothing deletes a file.
+- **`rename_file(path, new_path)`** renames or moves a file, and fails if the new name is taken.
+- **`delete_file(path)`** deletes one file for good: it doesn't go to the trash. It fails for a folder (one short call could take everything in it), for a link (it would take a file the program didn't name), and for a file that's protected against changes.
 - **`list_folder(path)`** gives the names in a folder in order, without hidden files. A folder's name ends with `/`. Without `path`, it lists the folder `tide` is run from.
 - **`arguments()`** gives the words after the program's name, as a List of Strings: `tide run report.tide june`. Options for `tide` itself come before the program's name, so a program's arguments can't give it more access.
-- **A file that can't be used** (missing, not text, a name that's taken) is an expected failure for `else err`.
-- **Off limits:** files outside the folders the program is allowed to use (links are followed before checking), hidden files not named with `--allow`, and writing `.tide` files. Other tools run what's in some hidden files, and a program that writes programs could get around the limit on the web.
+- **A file that can't be used** (missing, not text, a name that's taken, a folder to delete) is an expected failure for `else err`.
+- **Off limits:** files outside the folders the program is allowed to use (links are followed before checking), hidden files not named with `--allow`, and writing, renaming or deleting `.tide` files. Other tools run what's in some hidden files, a program that writes programs could get around the limit on the web, and a script that tidies up a folder should never take someone's code with it.
 - **The web after files:** in the terminal, `fetch` stops working once a program has looked at any file, and never reaches addresses on the computer or its network. `--allow-web` lifts both. Fetching first and saving after needs nothing.
 - **Going past a limit** is an error that `else` can't catch, so the person running the program always finds out.
 
@@ -287,13 +288,13 @@ These come after the core works; each is a small, satisfying feature to build.
 
 - **Where they go:** at the top level only, each with a different name in plain text.
 - **How they run:** `tide test` runs the program first, then each test in order. A test has its own block inside the program's, so it sees the program's names. A change it makes to a program `var` is seen by the tests after it. A test is found even after an early `return`, and a `return` inside a test ends it as passed.
-- **Files stay as they are:** `tide test` reads real files, but what the program and its tests write, add or rename is only kept in memory, so testing can be repeated safely. The program sees its own changes, and `tide test` says so if there were any.
+- **Files stay as they are:** `tide test` reads real files, but what the program and its tests write, add, rename or delete is only changed in memory, so testing can be repeated safely. The program sees its own changes, and `tide test` says so if there were any.
 - **Exit code:** 1 if a test fails, the program has an error or there are no tests.
 - **`assert`** needs a true or false. When a comparison fails, the message shows each side that isn't written out as a value: a call or pipeline "gave" its value, and anything else "is" it, as in `assert total(cart) == 9.00, but total(cart) gave 8.50.` Any other check says "but it was false". `assert` works outside tests too, where a failure stops the program.
 
 ## Formatting
 
-`tide fmt` keeps your line breaks, since a new line can end a statement, and fixes the space around things: two spaces per level, one space around operators, at most one blank line in a row, and comments on neighboring lines lined up. It has no settings. It doesn't split long lines, rename anything (that could break code using the name) or touch the inside of strings. It rewrites the files it's given, and leaves one with a mistake alone.
+`tide fmt` keeps your line breaks, since a new line can end a statement, and fixes the space around things: two spaces per level, one space around operators, at most one blank line in a row, and comments on neighboring lines lined up. It has no settings. It doesn't split long lines, rename anything (that could break code using the name) or touch the inside of strings. It rewrites the files it's given, and leaves one with a mistake alone. `tide fmt --check` changes nothing and only says which files aren't tidy, with exit code 1 if there are any. An option it doesn't know stops it before it changes a file.
 
 ## tide explain
 

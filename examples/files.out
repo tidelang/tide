@@ -4,4 +4,6 @@
 ["tea", "milk", "bread", "honey"]
 No notes yet
 ["done.txt"]
+delete_file couldn't use "shopping": it's a folder, not a file.
+["done.txt"]
 Arguments: 0

@@ -17,7 +17,8 @@ In your terminal, a program starts with these limits:
 | use hidden files, whose names start with a dot, or `Library` and `AppData` in your home folder | they hold passwords, and settings that other tools obey | `--allow <file or folder>` |
 | use `fetch` after looking at your files | a web address can carry what it read to someone else | `--allow-web` |
 | `fetch` from your own computer or network | it could reach your router, or a tool you're building | `--allow-web` |
-| make or change a `.tide` program | it could hide what it read in a program you run later | no flag allows this |
+| make, change, rename or delete a `.tide` program | it could hide what it read in a program you run later, or take your code away | no flag allows this |
+| delete a folder | one short line could take everything in it | no flag allows this |
 
 Tide also takes hidden codes out of text it shows in a terminal, so a program can't cover up or fake what's on your screen.
 
@@ -54,10 +55,10 @@ The limits make accidents and tricks harder. They can't tell whether a program i
 ### Before you run a program
 
 - **Read it first.** `tide explain program.tide` says what each line does in plain English, without running it.
-- **Run it from an empty folder** if you don't fully trust it. Inside the folder, a program can change any ordinary file, including scripts that other tools run. Don't use your home folder or a project.
+- **Run it from an empty folder** if you don't fully trust it. Inside the folder, a program can change or delete any ordinary file, including scripts that other tools run. Don't use your home folder or a project.
 - **Ask why it needs a flag.** Be careful when someone tells you to add one, whether that's a website, a message or an AI. Allow the smallest folder that works.
 - **Mind what you give it.** A program can send away what you type into it, its arguments, and anything written in its own code.
-- **Keep copies** of files that matter. `write_file` replaces what was there.
+- **Keep copies** of files that matter. `write_file` replaces what was there, and what `delete_file` deletes doesn't go to the trash.
 
 ### If you let an AI agent run commands
 

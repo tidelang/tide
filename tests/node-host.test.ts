@@ -186,6 +186,7 @@ describe("waiting and web requests (hosts/web.ts)", () => {
       "list_folder()",
       'read_file("b.txt") else { }',
       'rename_file("b.txt", "c.txt") else { }',
+      'delete_file("b.txt") else { }',
       'write_file("a.txt/b", "x") else { }',
       // The write in the other task succeeds later, and mustn't make Tide forget the read.
       'let t = start write_file("b.txt", "x")\nread_file("a.txt")\nt.result',

@@ -70,9 +70,17 @@ export class MemoryFiles implements Files {
 
   async rename(path: string, newPath: string): Promise<void> {
     const [from, to] = [this.locate(path), this.locate(newPath)];
+    refuseProgram(from, "rename");
     const text = await this.read(from);
     if (this.files.has(to) || this.isFolder(to)) throw new FileProblem("the new name is already taken");
     await this.write(to, text);
     this.files.delete(from);
+  }
+
+  async delete(path: string): Promise<void> {
+    const place = this.locate(path);
+    refuseProgram(place, "delete");
+    await this.read(place); // for its errors: a folder, or nothing there
+    this.files.delete(place);
   }
 }

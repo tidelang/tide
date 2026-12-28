@@ -12,7 +12,7 @@ A programming language can't open a file or read the clock by itself: it asks so
 | In your program | In your terminal, from Node | In Tidepool, from your browser |
 | --- | --- | --- |
 | `print`, `input` | the terminal window | the page |
-| `read_file`, `write_file`, `append_file`, `rename_file`, `list_folder` | your real files, within [Tide's limits](../safety/) | nothing: a pretend folder in memory, empty at the start of every run |
+| `read_file`, `write_file`, `append_file`, `rename_file`, `delete_file`, `list_folder` | your real files, within [Tide's limits](../safety/) | nothing: a pretend folder in memory, empty at the start of every run |
 | `fetch` | web requests | web requests, but only to sites that let browser pages read them |
 | `wait` | a timer | a timer |
 | `today`, `now`, and everything about time zones | your computer's clock, and Node's list of the world's time zones | the same clock, and the browser's list |

@@ -185,11 +185,29 @@ export class NodeFiles implements Files {
     return this.look(async () => {
       const from = await this.locate(path);
       const to = await this.locate(newPath);
+      refuseProgram(basename(from), "rename");
       refuseProgram(basename(to));
       await this.requireFile(from);
       if ((await this.disk.kind(to)) !== null) throw new FileProblem("the new name is already taken");
       await this.disk.makeFolder(dirname(to));
       await this.disk.rename(from, to);
+    });
+  }
+
+  /**
+   * Deletes one file, for good: it doesn't go to the trash. A folder is
+   * refused, since one short call could then take everything in it.
+   */
+  delete(path: string): Promise<void> {
+    return this.look(async () => {
+      const place = await this.locate(path);
+      refuseProgram(basename(place), "delete");
+      // `place` is where a link leads, so deleting it would take a file with
+      // a name the program never wrote.
+      const named = await lstat(resolve(this.folder, path)).catch(() => null);
+      if (named?.isSymbolicLink()) throw new FileProblem("it's a link to something else");
+      await this.requireFile(place);
+      await this.disk.delete(place);
     });
   }
 

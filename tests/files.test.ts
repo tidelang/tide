@@ -3,7 +3,7 @@
 // must never reach is tested on a real disk, with real links.
 import { spawnSync } from "node:child_process";
 import { Stats } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,12 @@ for (const [name, make] of [
       await files.rename("a.txt", "old/c.txt");
       expect(await files.read("old/c.txt")).toBe("new");
       expect((await problem(files.read("a.txt"))).message).toBe("there's nothing there with that name");
+      await files.delete("old/c.txt");
+      expect((await problem(files.read("old/c.txt"))).message).toBe("there's nothing there with that name");
+      expect(await files.read("b.txt")).toBe("two");
+      // The name is free again.
+      await files.append("old/c.txt", "fresh");
+      expect(await files.read("old/c.txt")).toBe("fresh");
     });
 
     it("adds to the end of a file, making it if needed", async () => {
@@ -86,11 +92,15 @@ for (const [name, make] of [
       expect((await problem(files.read("nope.txt"))).message).toBe(missing);
       expect((await problem(files.list("nope"))).message).toBe(missing);
       expect((await problem(files.rename("nope.txt", "b.txt"))).message).toBe(missing);
+      expect((await problem(files.delete("nope.txt"))).message).toBe(missing);
       const folder = "it's a folder, not a file";
       expect((await problem(files.read("notes"))).message).toBe(folder);
       expect((await problem(files.read(""))).message).toBe(folder);
       expect((await problem(files.write("notes", "x"))).message).toBe(folder);
       expect((await problem(files.rename("notes", "other"))).message).toBe(folder);
+      for (const path of ["notes", "notes/", ".", ""]) {
+        expect((await problem(files.delete(path))).message, path).toBe(folder);
+      }
       const taken = "the new name is already taken";
       expect((await problem(files.rename("a.txt", "notes/b.txt"))).message).toBe(taken);
       expect((await problem(files.rename("a.txt", "notes"))).message).toBe(taken);
@@ -113,6 +123,7 @@ for (const [name, make] of [
           () => files.list(path),
           () => files.rename(path, "b.txt"),
           () => files.rename("a.txt", path),
+          () => files.delete(path),
         ]) {
           const { outside, hint } = await problem(work);
           expect(outside, path).toBe(true);
@@ -141,6 +152,7 @@ for (const [name, make] of [
           () => files.append(path, "x"),
           () => files.list(path),
           () => files.rename("a.txt", path),
+          () => files.delete(path),
         ]) {
           const { outside, message } = await problem(work);
           expect([outside, message], path).toEqual([true, "hidden files are off limits"]);
@@ -158,6 +170,11 @@ for (const [name, make] of [
           "a program can't write Tide programs",
         );
         expect((await problem(() => files.rename("a.txt", path))).outside, path).toBe(true);
+        expect((await problem(() => files.delete(path))).message, path).toBe("a program can't delete Tide programs");
+        // Otherwise renaming it first would be a way to delete it.
+        expect((await problem(() => files.rename(path, "c.txt"))).message, path).toBe(
+          "a program can't rename Tide programs",
+        );
       }
       await files.write("b.tide.txt", "fine");
     });
@@ -219,6 +236,16 @@ describe("a draft of the real files", () => {
     expect(await onDisk()).toEqual(before);
   });
 
+  it("deletes real files in memory only", async () => {
+    const before = await onDisk();
+    const files = draft();
+    await files.delete("logs/run.txt");
+    expect(files.unsaved).toBe(true);
+    expect(await files.list("logs")).toEqual([]);
+    expect((await problem(files.delete("logs/run.txt"))).message).toBe("there's nothing there with that name");
+    expect(await onDisk()).toEqual(before);
+  });
+
   it("isn't saved by tide test, which says so, and is by tide run", async () => {
     const program =
       'write_file("total.txt", "5")\nprint(read_file("total.txt"))\ntest "t" { assert read_file("total.txt") == "5" }';
@@ -232,7 +259,7 @@ describe("a draft of the real files", () => {
     expect(tested.stderr).toBe("");
     expect(tested.stdout).toBe(
       '5\n✅ "t"\n\nThe test passes.\n\n' +
-        "No files were changed: tide test doesn't save what a program writes. tide run does.\n",
+        "No files were changed: tide test only pretends to change them. tide run really does.\n",
     );
     expect(await readdir(home)).not.toContain("total.txt");
     expect(tide("run").stdout).toBe("5\n");
@@ -258,6 +285,8 @@ describe("the limit on real files", () => {
       () => files.write("door/new/deep.txt", "x"),
       () => files.list("door"),
       () => files.rename("door/key.txt", "mine.txt"),
+      () => files.delete("door/key.txt"),
+      () => files.delete("door"),
     ]) {
       expect((await problem(work)).outside).toBe(true);
     }
@@ -276,6 +305,35 @@ describe("the limit on real files", () => {
     await files.write("notes/a.txt", "a");
     await link(join(home, "notes"), "same");
     expect(await files.read("same/a.txt")).toBe("a");
+  });
+
+  it("deletes only what a path names, never what a link leads to", async () => {
+    const files = new NodeFiles(home);
+    await files.write("notes/a.txt", "a");
+    await link(join(home, "notes"), "same");
+    const { message, outside } = await problem(files.delete("same"));
+    expect([message, outside]).toEqual(["it's a link to something else", false]);
+    // A folder on the way may be a link: the name at the end is still the file's own.
+    await files.delete("same/a.txt");
+    expect(await readdir(join(home, "notes"))).toEqual([]);
+  });
+
+  // Making a link to a file needs special rights on Windows.
+  it.skipIf(process.platform === "win32")("doesn't follow a link to a file to delete it", async () => {
+    const files = new NodeFiles(home);
+    await files.write("a.txt", "a");
+    await symlink(join(home, "a.txt"), join(home, "shortcut.txt"));
+    expect((await problem(files.delete("shortcut.txt"))).message).toBe("it's a link to something else");
+    expect((await readdir(home)).sort()).toEqual(["a.txt", "shortcut.txt"]);
+  });
+
+  it("doesn't delete a file that's protected against changes", async () => {
+    const path = join(home, "keep.txt");
+    await writeFile(path, "keep");
+    await chmod(path, 0o444);
+    expect((await problem(new NodeFiles(home).delete("keep.txt"))).message).toBe("your computer doesn't allow it");
+    expect(await readFile(path, "utf8")).toBe("keep");
+    await chmod(path, 0o644); // so that Windows can clean up
   });
 
   it("doesn't mistake a folder with a similar name for the same one", async () => {
@@ -378,6 +436,22 @@ describe("the file built-ins", () => {
       'print(write_file(text: "", path: "c.txt"))',
     ].join("\n");
     expect(await output(program)).toBe('["a.txt", "notes/"]\n["a.txt"]\n["one", "two"]\nnone');
+  });
+
+  it("delete_file takes one file away, and fails for anything else", async () => {
+    const files = new MemoryFiles({ "a.txt": "a", "notes/b.txt": "b", "c.tide": "print(1)" });
+    expect(await output('print(delete_file("a.txt"))\nprint(list_folder())', files)).toBe('none\n["c.tide", "notes/"]');
+    expect(await output('delete_file("a.txt")', files)).toContain(
+      `delete_file couldn't use "a.txt": there's nothing there with that name.`,
+    );
+    expect(await output('delete_file("notes") else err { print(err.message) }', files)).toBe(
+      `delete_file couldn't use "notes": it's a folder, not a file.`,
+    );
+    expect(await output('delete_file("c.tide") else { }', files)).toContain("Error E229");
+    expect(await output('delete_file("~/a.txt") else { }', files)).toContain("can't use ~ for your home folder");
+    expect(await output("delete_file(5)")).toContain('Hint: For example: delete_file("draft.txt")');
+    expect(await output("delete_file()")).toContain("delete_file takes 1 value, but got 0.");
+    expect(await files.list(".")).toEqual(["notes/", "c.tide"]);
   });
 
   it("append_file adds exactly what it's given", async () => {

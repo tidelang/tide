@@ -71,10 +71,10 @@ tide test cart.tide
 
 ### Files stay as they are
 
-`tide test` runs your whole program, so it can read your real files. But anything it writes, adds or renames is only kept in memory, and is gone at the end. The program and its tests see those changes as usual. That way you can test as often as you like, and nothing on your computer changes.
+`tide test` runs your whole program, so it can read your real files. But anything it writes, adds, renames or deletes only changes in memory, and is forgotten at the end. The program and its tests see those changes as usual. That way you can test as often as you like, and nothing on your computer changes.
 
 When there were changes, the report ends with a reminder:
 
 ```text
-No files were changed: tide test doesn't save what a program writes. tide run does.
+No files were changed: tide test only pretends to change them. tide run really does.
 ```

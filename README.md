@@ -26,6 +26,7 @@ tide run --allow-web a.tide      # let it use the web after looking at files
 tide test cart.tide              # run a program's test blocks
 tide check cart.tide             # find mistakes without running the program
 tide fmt cart.tide               # tidy a program into the one official style
+tide fmt --check cart.tide       # only say whether it's tidy
 tide explain cart.tide:4         # what a line of code does, in plain English
 tide explain E201                # the story behind an error code
 tide agents                      # teach the AI agents in this project to write Tide

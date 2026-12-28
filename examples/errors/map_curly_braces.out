@@ -1,0 +1,8 @@
+Error E109 on line 2, column 12 in map_curly_braces.tide
+Expected a value here, but found '{'.
+
+  2 | let ages = {"Sam": 30, "Ana": 28}
+    |            ^
+
+Hint: Maps use square brackets: ["Sam": 30]. An empty one is [:]
+More: tide explain E109

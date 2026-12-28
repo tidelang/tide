@@ -10,6 +10,14 @@ async function hint(source: string): Promise<string | undefined> {
   return /^Hint: (.*)$/m.exec(await runToText(source, "test.tide"))?.[1];
 }
 
+const MAPS = 'Maps use square brackets: ["Sam": 30]. An empty one is [:]';
+const SLICE =
+  "To take part of a list or of text, use slice: slice(items, 1, 3). It counts from 1 and includes both ends.";
+const COMPREHENSION =
+  "To change every item, use map: map(items, x => x * 2). To keep some, use filter: filter(items, x => x > 5)";
+const F_STRING = "Leave out the f: every string in Tide fills in its {…} parts.";
+const BRACES = 'To show a value, use one pair of braces: "{name}". For a brace in the text itself, write \\{';
+
 describe("hints for habits from other languages", () => {
   for (const [source, expected] of [
     // Functions
@@ -17,6 +25,7 @@ describe("hints for habits from other languages", () => {
     ["print(str(5))", 'To turn a value into text, put it in a string: "{value}"'],
     ["for i in range(5) { }", "To count, write a range: for i in 1 to 10 { … }"],
     ['toUpperCase("a")', "In Tide, that's upper(text)"],
+    ['unlink("a.txt")', 'In Tide, that\'s delete_file("notes.txt")'],
     // Names
     ['console.log("hi")', 'To show something, use print: print("Hello!")'],
     // Methods and properties that are functions in Tide
@@ -48,6 +57,32 @@ describe("hints for habits from other languages", () => {
     ["try {\n}", "Handle a failure where it happens: int(text) else err { … }"],
     ["let p = new Point(1)", "Leave out new: a type is called like a function, as in Point(1, 2)"],
     ["let a = 5 5", "Put each statement on its own line."],
+    // Maps in curly braces
+    ['let ages = {"Sam": 30}', MAPS],
+    ['let ages = {\n  "Sam": 30,\n}', MAPS],
+    ['let ages = {\n  # in years\n\n  "Sam": 30\n}', MAPS],
+    ["let ages = {Sam: 30}", MAPS],
+    ["let ages = {}", MAPS],
+    ["print({})", MAPS],
+    ["empty() { return {} }", MAPS],
+    ['print("{size({})}")', MAPS],
+    // Part of a list or of text
+    ["let xs = [1, 2]\nprint(xs[1:3])", SLICE],
+    ["let xs = [1, 2]\nprint(xs[1:])", SLICE],
+    ["let xs = [1, 2]\nprint(xs[:2])", SLICE],
+    ['print("tide"[::2])', SLICE],
+    // Lists made from other lists
+    ["print([x * 2 for x in [1, 2]])", COMPREHENSION],
+    ["print(sum(x * 2 for x in [1, 2]))", COMPREHENSION],
+    ["let ys = [\n  x * 2\n  for x in [1, 2]\n]", COMPREHENSION],
+    // Strings
+    ['print(f"hi {name}")', F_STRING],
+    ['let hi = f"hi"', F_STRING],
+    ['print("oh " + f"hi")', F_STRING],
+    ['print(["a": 1][f"a"])', F_STRING],
+    ['print((f"hi"))', F_STRING],
+    ['print("{{name}}")', BRACES],
+    ['print("""\n  {{}}\n  """)', BRACES],
     // Operators
     ["print(2 ** 8)", "Tide has no **. Use power instead: power(2, 8)"],
     ["var n = 1\nn += 2", "Write it out in full, like: count = count + 1"],
@@ -70,6 +105,15 @@ describe("hints for habits from other languages", () => {
     expect(await hint('print(uper("a"))'.replaceAll("\\", ""))).toBe("Did you mean 'upper'?");
     expect(await hint("print(= 5)")).toBeUndefined();
     expect(await hint('print("{1 2}")')).toBeUndefined();
+    // A { that isn't a map: a block with no condition.
+    for (const source of ["if {}", "while { print(1) }"]) {
+      expect(await hint(source), source).toBeUndefined();
+    }
+    // A real loop, after a bracket that was never closed.
+    expect(await hint("print(sum([1])\nfor x in [1] { print(x) }")).toBe("Add a matching ).");
+    // Only an f right up against the string is Python's.
+    expect(await hint('let f = 1\nprint(f "hi")')).toBeUndefined();
+    expect(await hint('let f = 1\nprint([f\n"hi"])')).toMatch(/^Put a comma/);
     // A function that doesn't work on this kind of value isn't suggested.
     expect(await hint("[1].upper()")).toBe("List methods: add, insert_at, remove_at.");
     expect(await hint("true.upper()")).toBeUndefined();

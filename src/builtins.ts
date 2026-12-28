@@ -593,6 +593,22 @@ export const BUILTINS = new Map<string, Builtin>(
       },
     },
 
+    // delete_file takes one file at a time, and never a folder. The host
+    // decides what's off limits (hosts/node-files.ts), since a deleted file
+    // is gone for good.
+    delete_file: {
+      kind: "builtin",
+      params: ["path"],
+      gives: ["none"],
+      check(args, call) {
+        checkTexts("delete_file", this.params, args, call, 'delete_file("draft.txt")');
+      },
+      async run([path], call) {
+        await useFiles("delete_file", [path], call, (files, at) => files.delete(at));
+        return NONE;
+      },
+    },
+
     // list_folder gives names in order, and a folder's name ends with "/".
     list_folder: {
       kind: "builtin",

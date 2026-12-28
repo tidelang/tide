@@ -65,5 +65,3 @@ Instead, the owner gave an agent a small project outside this repository, with T
 ### Later: other models
 
 For now it runs with the owner's own Claude. The guide is for any model, so it should be tried with other companies' models and at least one that runs locally. The folders from `npm run scorecard -- setup` already work for any agent: each has a START.md that says what to do. Other models may need a key and cost money. The owner starts those runs, sets a limit, and keeps the key out of the repository. Running outside this project would also keep `CLAUDE.md` out of view.
-
-Hints that are missing today, which weaker models may run into: `{"a": 1}` and `{}` for a map, `items[1:3]`, `[x for x in items]`, `f"…"`, and `{{` in text.

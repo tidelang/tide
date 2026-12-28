@@ -21,7 +21,7 @@ Built-in functions take the value they work on first, and never change it: `sort
 | `today()`, `now()`, `date(text)`, and more | Work with [dates, times and time zones](../dates/) |
 | `csv(text)`, `to_csv(rows)`, `to_json(value)` | Read and write [spreadsheets and data](../data/) |
 | `json(text)` | Turns JSON text into maps, lists and other values (see [Tasks and fetch](../tasks/#json)). Text that isn't JSON is a failure for `else err` |
-| `read_file(path)`, `write_file(path, text)`, `append_file(path, text)`, `rename_file(path, new_path)`, `list_folder(path)` | Read and change files (see [Files](../files/)) |
+| `read_file(path)`, `write_file(path, text)`, `append_file(path, text)`, `rename_file(path, new_path)`, `delete_file(path)`, `list_folder(path)` | Read and change files (see [Files](../files/)) |
 | `arguments()` | Gives the words after the program's name (see [Files](../files/#arguments)) |
 | `fetch(url)` | Gets a web page as a `Response` with `status`, `ok` and `text` (see [Tasks](../tasks/#fetch)) |
 
