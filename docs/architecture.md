@@ -63,7 +63,7 @@ A program can `use` other files: `src/files.ts` finds and parses them all before
 | `cli/main.ts` | The `tide` command's logic: `run`, `test`, `check`, `fmt`, `explain`, `agents`, `repl`, `--version`, `--help`, and `tide file.tide` for shebang scripts. All I/O goes through a `CliIO`, so tests run it in-process |
 | `cli/agents.ts` | `tide agents`: copies the guide for AI agents to where they look for it (`docs/agents.md`) |
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
-| `scripts/browser-check.ts` | `npm run browser:check`: runs every example, and what comes from the browser, in Tidepool in real Chrome (`docs/maintenance.md`) |
+| `scripts/browser-check.ts` | `npm run browser:check`: runs every example, in Tidepool and the Tour, in real Chrome (`docs/maintenance.md`) |
 | `scripts/scorecard.ts` | `npm run scorecard`: sets up the tasks in `scorecard/` for AI agents, and scores what they write (`docs/agents.md`) |
 | `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints a snippet's or file's tokens or tree |
 

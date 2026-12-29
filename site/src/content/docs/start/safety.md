@@ -85,8 +85,8 @@ Rules like these help, but an agent can get them wrong or be talked out of them.
 - Changes to ordinary files inside a folder it's allowed to use.
 - Anything done by other programs, or by an agent using something other than Tide.
 
-## In Tidepool
+## In Tidepool and the Tour
 
-[Tidepool](../../tidepool/) has no flags, because there's nothing to allow. A program there gets a small pretend folder and never touches your files, and a shared program doesn't start until you press Run. It's a good place to try something you're not sure about.
+[Tidepool](../../tidepool/), and the examples you can run in the Tour, have no flags, because there's nothing to allow. A program there gets a small pretend folder and never touches your files, and a shared program doesn't start until you press Run. It's a good place to try something you're not sure about.
 
 Found a way around a limit? Please [report it privately](https://github.com/tidelang/tide/security/policy).

@@ -83,4 +83,4 @@ while guess != secret {
 print(pick(["You got it!", "Well done!", "That's the one!"]))
 ```
 
-Try it in [Tidepool](../../tidepool/): the number is different every time.
+Press **Run** to play: the number is different every time.

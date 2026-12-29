@@ -1,5 +1,5 @@
 // The browser host: connects the Tide core to Tidepool, the playground on
-// the docs site.
+// the docs site, and to the examples in the Tour.
 //
 // Tidepool runs each program in a Web Worker, a background thread, so a
 // program that loops forever can't freeze the page: the Stop button just
@@ -26,7 +26,7 @@ import { FETCH_TIMEOUT_MS, fetchPage, randomFraction, sleep } from "./web.js";
 const BROWSER_NO_ANSWER: NoAnswer = Object.assign(
   new Error("the site doesn't let pages in a browser read it, or there's no connection"),
   {
-    hint: "Tidepool runs in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any public site.",
+    hint: "This page runs Tide in your browser, which can only fetch sites that allow it. tide run, in a terminal, can fetch any public site.",
   },
 );
 

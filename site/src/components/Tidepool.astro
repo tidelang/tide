@@ -1,38 +1,12 @@
 ---
-// Tidepool: write Tide and run it in the browser. The program runs in a Web
-// Worker (src/tidepool/worker.ts) so a loop that never ends can't freeze the
-// page, and Stop simply ends the worker. hosts/browser.ts defines the
-// messages the page and the worker send each other.
-//
-// The editor colours code as you type with two layers: a <pre> with the
-// coloured code, and on top of it the real text box, whose text is
-// invisible. You type into the box and see the colours through it. The
-// script keeps the two scrolled together, and the line numbers beside them.
-import { themeStyles, type Theme } from "../../../src/highlight.js";
-import darkTheme from "../../../syntax/tide-dark.json";
-import lightTheme from "../../../syntax/tide-light.json";
-
-// The colours come from the same theme files as the docs' code blocks, so
-// Tidepool and the docs always look alike. This becomes a small stylesheet.
-function colours(theme: Theme, root: string): string {
-  const styles = themeStyles(theme);
-  const rules = [
-    `${root} .tp-editor { background: ${theme.colors["editor.background"]}; }`,
-    `${root} .tp-layer { color: ${styles.plain.color}; }`,
-    `${root} .tp-editor textarea { caret-color: ${styles.plain.color}; }`,
-  ];
-  for (const [kind, style] of Object.entries(styles)) {
-    const declarations = [`color: ${style.color}`];
-    if (style.fontStyle?.includes("italic")) declarations.push("font-style: italic");
-    if (style.fontStyle?.includes("bold")) declarations.push("font-weight: bold");
-    rules.push(`${root} .tk-${kind} { ${declarations.join("; ")} }`);
-  }
-  return rules.join("\n");
-}
-const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTheme as Theme, ':root[data-theme="light"]');
+// Tidepool: write Tide and run it in the browser. This is the page's layout
+// and its buttons. The editor is tidepool/editor.ts, and running a program
+// and showing its output is tidepool/runner.ts; the Tour's examples
+// (TourExamples.astro) use the same two.
+import EditorStyles from "./EditorStyles.astro";
 ---
 
-<style is:inline set:html={stylesheet}></style>
+<EditorStyles />
 
 <div class="tidepool not-content">
   <div class="toolbar">
@@ -41,14 +15,14 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
       <select id="tp-examples" aria-label="Load an example"></select>
     </label>
     <div class="actions">
-      <span class="status" id="tp-status" role="status"></span>
-      <button type="button" class="quiet" id="tp-share">Share</button>
-      <button type="button" class="quiet" id="tp-explain" title="Say what the line you're on does, or the lines you've selected">
+      <span class="tp-status" id="tp-status" role="status"></span>
+      <button type="button" class="tp-button" id="tp-share">Share</button>
+      <button type="button" class="tp-button" id="tp-explain" title="Say what the line you're on does, or the lines you've selected">
         Explain
       </button>
-      <button type="button" class="quiet" id="tp-stop" disabled>Stop</button>
-      <button type="button" class="quiet" id="tp-test" title="Run the program, then its test blocks">Test</button>
-      <button type="button" class="run" id="tp-run">Run</button>
+      <button type="button" class="tp-button" id="tp-stop" disabled>Stop</button>
+      <button type="button" class="tp-button" id="tp-test" title="Run the program, then its test blocks">Test</button>
+      <button type="button" class="tp-button run" id="tp-run">Run</button>
     </div>
   </div>
   <div class="tp-editor">
@@ -66,22 +40,23 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
         rows="14"></textarea>
     </div>
   </div>
-  <div class="label">Output</div>
-  <pre class="output" id="tp-output" aria-live="polite"></pre>
-  <form id="tp-input" hidden>
+  <div class="tp-label">Output</div>
+  <pre class="tp-output" id="tp-output" aria-live="polite"></pre>
+  <form class="tp-question" id="tp-input" hidden>
     <label for="tp-answer" id="tp-prompt"></label>
     <!-- The data-*-ignore attributes keep password managers out of this box. -->
     <input id="tp-answer" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
-    <button type="submit" class="quiet">Enter</button>
+    <button type="submit" class="tp-button">Enter</button>
   </form>
-  <p class="hint">Press Ctrl+Enter (⌘+Enter on a Mac) to run.</p>
+  <p class="tp-label">Press Ctrl+Enter (⌘+Enter on a Mac) to run.</p>
 </div>
 
 <script>
-  import { programFromFragment, shareFragment, type ToPage, type ToWorker } from "../../../hosts/browser.js";
+  import { programFromFragment, shareFragment } from "../../../hosts/browser.js";
   import { TideError, formatError } from "../../../src/errors.js";
   import { explain, explainLine } from "../../../src/explain.js";
-  import { highlight } from "../../../src/highlight.js";
+  import { Editor } from "../tidepool/editor.js";
+  import { Runner } from "../tidepool/runner.js";
   // The examples are the programs in examples/, which the tests run, so
   // every one of them is known to work.
   import hello from "../../../examples/hello.tide?raw";
@@ -146,278 +121,54 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     ["Named arguments", namedArguments],
   ];
 
-  /** A program that prints forever is stopped after this many lines, so the page stays responsive. */
-  const MAX_LINES = 5_000;
-
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const code = byId<HTMLTextAreaElement>("tp-code");
-  const layer = byId<HTMLPreElement>("tp-layer");
-  const numbers = byId<HTMLPreElement>("tp-numbers");
-  const output = byId<HTMLPreElement>("tp-output");
   const status = byId<HTMLSpanElement>("tp-status");
-  const runButton = byId<HTMLButtonElement>("tp-run");
-  const testButton = byId<HTMLButtonElement>("tp-test");
-  const stopButton = byId<HTMLButtonElement>("tp-stop");
-  const explainButton = byId<HTMLButtonElement>("tp-explain");
-  const shareButton = byId<HTMLButtonElement>("tp-share");
   const examples = byId<HTMLSelectElement>("tp-examples");
-  const inputForm = byId<HTMLFormElement>("tp-input");
-  const promptLabel = byId<HTMLLabelElement>("tp-prompt");
-  const answer = byId<HTMLInputElement>("tp-answer");
 
-  let worker: Worker | null = null;
-  let lines = 0;
-
-  /** Redraws the coloured layer from what's in the text box. */
-  function paint() {
-    const pieces = document.createDocumentFragment();
-    for (const piece of highlight(code.value)) {
-      if (piece.kind === "plain") {
-        pieces.append(piece.text);
-      } else {
-        const span = document.createElement("span");
-        span.className = `tk-${piece.kind}`;
-        span.textContent = piece.text;
-        pieces.append(span);
-      }
-    }
-    // A <pre> gives an empty last line no height. This space gives it one,
-    // so the layer can scroll exactly as far as the text box.
-    pieces.append(" ");
-    layer.replaceChildren(pieces);
-    paintNumbers();
-    follow();
-  }
-
-  /** The number of the line that a position in the code is on. */
-  const lineAt = (position: number) => code.value.slice(0, position).split("\n").length;
-
-  /** One number per line of code. They only change when the number of lines does. */
-  function paintNumbers() {
-    const count = lineAt(code.value.length);
-    while (numbers.childElementCount > count) numbers.lastElementChild!.remove();
-    while (numbers.childElementCount < count) {
-      const number = document.createElement("div");
-      number.textContent = String(numbers.childElementCount + 1);
-      numbers.append(number);
-    }
-    markCurrentLines();
-  }
-
-  /** Brightens the numbers of the lines Explain would explain: the cursor's, or the selected ones. */
-  function markCurrentLines() {
-    const first = lineAt(code.selectionStart);
-    const last = lineAt(code.selectionEnd);
-    [...numbers.children].forEach((number, i) => number.classList.toggle("current", i + 1 >= first && i + 1 <= last));
-  }
-
-  /** Scrolls the coloured layer and the line numbers to wherever the text box is scrolled. */
-  function follow() {
-    layer.scrollTop = code.scrollTop;
-    layer.scrollLeft = code.scrollLeft;
-    numbers.scrollTop = code.scrollTop;
-  }
-
-  /** Puts a new program in the editor, scrolled to its start. */
-  function setCode(text: string) {
-    code.value = text;
-    code.setSelectionRange(0, 0);
-    code.scrollTop = 0;
-    code.scrollLeft = 0;
-    paint();
-  }
-
-  code.addEventListener("input", paint);
-  code.addEventListener("scroll", follow);
-  // Moving the cursor or selecting, by mouse, keyboard or touch. Firefox and
-  // Safari send this to the text box, and Chrome to the document.
-  document.addEventListener("selectionchange", markCurrentLines);
-  code.addEventListener("selectionchange", markCurrentLines);
-  // The layer covers the text box's inside, minus any scroll bars, so both
-  // can scroll the same distance. This keeps it that size when the box is
-  // resized or a scroll bar appears.
-  new ResizeObserver(() => {
-    layer.style.width = `${code.clientWidth}px`;
-    layer.style.height = `${code.clientHeight}px`;
-    numbers.style.height = `${code.clientHeight}px`;
-    follow();
-  }).observe(code);
-
-  // A program can print thousands of lines a second. Adding each one to the
-  // page separately would freeze it, so lines wait in `pending` and are
-  // added together once per frame (about 60 times a second).
-  let pending = document.createDocumentFragment();
-  let flushScheduled = false;
-
-  /** Where the error-code pages live: the site's base address, then errors/. */
-  const ERRORS_PAGE = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/errors/`;
-
-  /**
-   * Error text, with each error code (in "Error E201 on line …" and "More:
-   * tide explain E201") made a link to that code's page.
-   */
-  function withCodeLinks(text: string): DocumentFragment {
-    const pieces = document.createDocumentFragment();
-    let last = 0;
-    for (const match of text.matchAll(/(?<=Error |tide explain )E[123]\d\d\b/g)) {
-      pieces.append(text.slice(last, match.index));
-      const link = document.createElement("a");
-      link.href = ERRORS_PAGE + match[0].toLowerCase() + "/";
-      link.target = "_blank";
-      link.textContent = match[0];
-      pieces.append(link);
-      last = match.index + match[0].length;
-    }
-    pieces.append(text.slice(last));
-    return pieces;
-  }
-
-  /** Adds a line to the output. Always as text, never as HTML: a program's output is just text. */
-  function write(text: string, kind?: "error" | "note" | "echo") {
-    if (kind) {
-      const line = document.createElement("span");
-      line.append(kind === "error" ? withCodeLinks(text + "\n") : text + "\n");
-      line.className = kind;
-      pending.append(line);
-    } else {
-      pending.append(text + "\n");
-    }
-    if (!flushScheduled) {
-      flushScheduled = true;
-      requestAnimationFrame(flush);
-    }
-  }
-
-  function flush() {
-    flushScheduled = false;
-    output.append(pending);
-    pending = document.createDocumentFragment();
-    output.scrollTop = output.scrollHeight;
-  }
-
-  function clearOutput() {
-    output.replaceChildren();
-    pending = document.createDocumentFragment();
-  }
-
-  function send(message: ToWorker) {
-    worker?.postMessage(message);
-  }
-
-  function finish(note = "") {
-    worker?.terminate();
-    worker = null;
-    inputForm.hidden = true;
-    stopButton.disabled = true;
-    status.textContent = note;
-  }
-
-  /** Runs the program; with `tests`, its test blocks too, like `tide test`. */
-  function run(tests = false) {
-    finish();
-    clearOutput();
-    lines = 0;
-    const current = new Worker(new URL("../tidepool/worker.ts", import.meta.url), { type: "module" });
-    worker = current;
-    // Messages can still arrive from a worker that was just stopped; only
-    // the current one counts.
-    current.addEventListener("message", (event: MessageEvent<ToPage>) => {
-      if (worker === current) receive(event.data);
-    });
-    current.addEventListener("error", () => {
-      if (worker !== current) return;
-      write("Tidepool couldn't run the program. Try reloading the page.", "error");
-      finish();
-    });
-    stopButton.disabled = false;
-    status.textContent = "Running…";
-    send({ type: "run", source: code.value, tests });
-  }
-
-  function receive(message: ToPage) {
-    if (message.type === "print") {
-      lines++;
-      if (lines > MAX_LINES) {
-        finish();
-        write(`Stopped after ${MAX_LINES.toLocaleString("en")} lines of output.`, "note");
-      } else {
-        write(message.text);
-      }
-    } else if (message.type === "input") {
-      promptLabel.textContent = message.prompt;
-      answer.value = "";
-      inputForm.hidden = false;
-      status.textContent = "Waiting for your answer";
-      answer.focus();
-    } else if (!message.ok) {
-      write(message.message, "error");
-      finish();
-    } else if (message.report !== undefined) {
-      // A failing test's lines (its ❌ line and the indented error under
-      // it, blank lines included) are shown like an error; passing tests
-      // and the count are plain.
-      let failing = false;
-      for (const line of message.report.split("\n")) {
-        if (line.startsWith("❌")) failing = true;
-        else if (line !== "" && !line.startsWith("   ")) failing = false;
-        write(line, failing ? "error" : undefined);
-      }
-      finish(message.passed ? "Tests pass" : "Tests didn't all pass");
-    } else {
-      finish();
-    }
-  }
-
-  inputForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    write(promptLabel.textContent + answer.value, "echo");
-    inputForm.hidden = true;
-    status.textContent = "Running…";
-    send({ type: "answer", text: answer.value });
+  const runner = new Runner({
+    output: byId("tp-output"),
+    status,
+    stopButton: byId("tp-stop"),
+    inputForm: byId("tp-input"),
+    prompt: byId("tp-prompt"),
+    answer: byId("tp-answer"),
+  });
+  const editor = new Editor({
+    code: byId("tp-code"),
+    layer: byId("tp-layer"),
+    numbers: byId("tp-numbers"),
+    onRun: () => runner.run(editor.text),
   });
 
-  runButton.addEventListener("click", () => run());
-  testButton.addEventListener("click", () => run(true));
+  byId("tp-run").addEventListener("click", () => runner.run(editor.text));
+  byId("tp-test").addEventListener("click", () => runner.run(editor.text, true));
 
   /** Says what the selected lines do, or the one the cursor is on. */
   function explainSelection() {
-    finish();
-    clearOutput();
-    const first = lineAt(code.selectionStart);
-    const last = lineAt(code.selectionEnd);
+    runner.finish();
+    runner.clear();
+    const [first, last] = editor.selectedLines;
     try {
       const explanations =
         first === last
-          ? [explainLine(code.value, first)]
-          : explain(code.value).filter(({ line }) => line >= first && line <= last);
+          ? [explainLine(editor.text, first)]
+          : explain(editor.text).filter(({ line }) => line >= first && line <= last);
       for (const explanation of explanations) {
         // Null is the empty line after the program's last one.
         if (explanation === null) continue;
-        write(`Line ${explanation.line}: ${explanation.code}`, "echo");
-        write(explanation.sentences.join("\n") + "\n");
+        runner.write(`Line ${explanation.line}: ${explanation.code}`, "echo");
+        runner.write(explanation.sentences.join("\n") + "\n");
       }
       status.textContent = first === last ? `Line ${first}` : `Lines ${first} to ${last}`;
     } catch (error) {
       if (!(error instanceof TideError)) throw error;
-      write(formatError(error, code.value), "error");
+      runner.write(formatError(error, editor.text), "error");
     }
   }
-  explainButton.addEventListener("click", explainSelection);
+  byId("tp-explain").addEventListener("click", explainSelection);
 
-  stopButton.addEventListener("click", () => {
-    finish();
-    write("Stopped.", "note");
-  });
-
-  code.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      run();
-    }
-  });
-
-  shareButton.addEventListener("click", async () => {
-    const link = location.origin + location.pathname + shareFragment(code.value);
+  byId("tp-share").addEventListener("click", async () => {
+    const link = location.origin + location.pathname + shareFragment(editor.text);
     history.replaceState(null, "", link);
     try {
       await navigator.clipboard.writeText(link);
@@ -431,9 +182,9 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   examples.addEventListener("change", () => {
     const example = EXAMPLES.find(([name]) => name === examples.value);
     if (!example) return;
-    finish();
-    setCode(example[1]);
-    clearOutput();
+    runner.finish();
+    runner.clear();
+    editor.text = example[1];
     // The address no longer matches what's in the editor.
     history.replaceState(null, "", location.pathname);
   });
@@ -441,9 +192,9 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
   // A shared link opens with its program; otherwise start with the first example.
   const shared = programFromFragment(location.hash);
   if (shared === null) {
-    setCode(EXAMPLES[0][1]);
+    editor.text = EXAMPLES[0][1];
   } else {
-    setCode(shared);
+    editor.text = shared;
     examples.add(new Option("Shared program", "", true, true), 0);
   }
 </script>
@@ -471,61 +222,27 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     justify-content: flex-end;
     gap: 0.5rem;
   }
-  .status {
+  .tp-status {
     flex: 1;
     text-align: end;
-    color: var(--sl-color-gray-3);
-    font-size: var(--sl-text-sm);
   }
-  select,
-  .output,
-  input {
+  select {
     background: var(--sl-color-black);
     color: var(--sl-color-white);
     border: 1px solid var(--sl-color-gray-5);
     border-radius: 0.5rem;
-  }
-  select {
     padding: 0.4rem 0.6rem;
     font-size: var(--sl-text-sm);
   }
-  /* The text box and the coloured layer must lay text out identically, or
-     the colours drift away from the letters you type. */
-  textarea,
-  .tp-layer,
-  .tp-numbers,
-  .output {
-    font-family: var(--__sl-font-mono);
-    font-size: var(--sl-text-code);
-    line-height: 1.6;
-    letter-spacing: normal;
-    font-variant-ligatures: none;
-    padding: 0.75rem 1rem;
-    margin: 0;
-    tab-size: 2;
-  }
-  .tp-editor {
-    display: flex;
-    align-items: flex-start;
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: 0.5rem;
-    overflow: hidden;
-  }
-  .tp-editor:focus-within {
+  select:focus-visible {
     outline: 2px solid var(--sl-color-accent);
     outline-offset: 1px;
-  }
-  .tp-text {
-    position: relative;
-    flex: 1;
-    min-width: 0;
   }
   .tp-numbers {
     flex: none;
     /* Room for two digits, so most programs' code never shifts sideways.
        The height must match the text box's exactly, padding included, or
        the numbers drift from their lines at the bottom. */
-    box-sizing: border-box;
     min-width: calc(3ch + 0.75rem);
     padding-inline: 0.75rem 0;
     overflow: hidden;
@@ -540,60 +257,11 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     color: var(--sl-color-white);
     font-weight: 600;
   }
-  .tp-layer {
-    position: absolute;
-    top: 0;
-    left: 0;
-    overflow: hidden;
-    white-space: pre;
-    pointer-events: none;
-    border: 0;
-    background: transparent;
-  }
-  textarea {
-    position: relative;
-    display: block;
-    width: 100%;
-    resize: vertical;
-    white-space: pre;
-    overflow: auto;
-    border: 0;
-    outline: none;
-    appearance: none;
-    background: transparent;
-    color: transparent;
-  }
-  textarea::selection {
-    color: transparent;
-    background: color-mix(in srgb, var(--sl-color-accent) 35%, transparent);
-  }
-  .output {
+  .tp-output {
     min-height: 6rem;
-    max-height: 24rem;
-    overflow: auto;
-    white-space: pre-wrap;
   }
-  input:focus-visible,
-  select:focus-visible,
-  button:focus-visible {
-    outline: 2px solid var(--sl-color-accent);
-    outline-offset: 1px;
-  }
-  .label,
-  .hint {
-    color: var(--sl-color-gray-3);
-    font-size: var(--sl-text-sm);
-    margin: 0;
-  }
-  .label {
+  .tp-label:not(p) {
     margin-bottom: -0.5rem;
-  }
-  button {
-    font: inherit;
-    font-size: var(--sl-text-sm);
-    padding: 0.4rem 1rem;
-    border-radius: 999px;
-    cursor: pointer;
   }
   /* On a phone, narrower buttons fit on one row, with the status below
      them so they don't move when it changes. */
@@ -604,55 +272,9 @@ const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTh
     .actions button {
       padding-inline: 0.55rem;
     }
-    .status {
+    .tp-status {
       order: 1;
       flex: 1 0 100%;
     }
-  }
-  button:disabled {
-    cursor: default;
-    opacity: 0.5;
-  }
-  .run {
-    background: var(--sl-color-text-accent);
-    color: var(--sl-color-black);
-    border: 1px solid var(--sl-color-text-accent);
-    font-weight: 600;
-  }
-  .quiet {
-    background: transparent;
-    color: var(--sl-color-white);
-    border: 1px solid var(--sl-color-gray-5);
-  }
-  form {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-family: var(--__sl-font-mono);
-    font-size: var(--sl-text-code);
-  }
-  form[hidden] {
-    display: none;
-  }
-  input {
-    flex: 1;
-    padding: 0.35rem 0.6rem;
-    font: inherit;
-  }
-  /* :global, because these lines are made by the script, after Astro has
-     scoped this component's styles to the elements written above. */
-  .output :global(.error) {
-    color: var(--sl-color-red-high);
-  }
-  /* An error code links to its page, in the error's own colour. */
-  .output :global(.error a) {
-    color: inherit;
-  }
-  .output :global(.note) {
-    color: var(--sl-color-gray-3);
-    font-style: italic;
-  }
-  .output :global(.echo) {
-    color: var(--sl-color-gray-3);
   }
 </style>

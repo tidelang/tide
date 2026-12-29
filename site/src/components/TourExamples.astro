@@ -1,0 +1,188 @@
+---
+// Makes every Tide example in a Tour lesson one you can edit and run in place.
+//
+// The lessons stay plain Markdown, and the built page still holds each
+// example as an ordinary code block: that's what search engines see, and
+// anyone without JavaScript. The script below swaps the code in each block
+// for Tidepool's editor, and puts the buttons and the output under it, from
+// the two templates here. It keeps the block's frame and its Copy button.
+//
+// The lesson's own Output block stays, so you can compare it with what your
+// changed program prints.
+import EditorStyles from "./EditorStyles.astro";
+---
+
+<EditorStyles />
+
+<template id="tour-editor">
+  <div class="tp-editor tour-editor">
+    <div class="tp-text">
+      <pre class="tp-layer" aria-hidden="true"></pre>
+      <textarea spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" rows="1"></textarea>
+    </div>
+  </div>
+</template>
+
+<template id="tour-runner">
+  <div class="tour-runner not-content" role="group">
+    <div class="bar">
+      <button type="button" class="tp-button run" title="Ctrl+Enter, or ⌘+Enter on a Mac">Run</button>
+      <button type="button" class="tp-button reset" title="Put the lesson's code back" hidden>Reset</button>
+      <button type="button" class="tp-button stop" disabled>Stop</button>
+      <span class="tp-status" role="status"></span>
+    </div>
+    <div class="result" hidden>
+      <div class="tp-label">Your output</div>
+      <pre class="tp-output" aria-live="polite"></pre>
+      <form class="tp-question" hidden>
+        <label class="prompt"></label>
+        <!-- The data-*-ignore attributes keep password managers out of this box. -->
+        <input autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
+        <button type="submit" class="tp-button">Enter</button>
+      </form>
+    </div>
+  </div>
+</template>
+
+<script>
+  import { Editor } from "../tidepool/editor.js";
+  import { Runner } from "../tidepool/runner.js";
+
+  /** Makes one code block, the page's `number`th, an example to edit and run. */
+  function makeEditable(block: Element, number: number) {
+    // The Copy button holds the block's code, with a delete character
+    // (code 127) in place of each new line.
+    const copy = block.querySelector<HTMLElement>("button[data-code]")!;
+    const original = copy.dataset.code!.replaceAll("\u007f", "\n");
+    // A lesson about tests marks its blocks the way tests/site.test.ts
+    // reads them, with a comment on the line before.
+    const before = block.previousSibling?.textContent?.trim() === "" ? block.previousSibling.previousSibling : block.previousSibling;
+    const tests = before instanceof Comment && before.data.trim() === "tide: test";
+
+    const fresh = (id: string) =>
+      (document.getElementById(id) as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
+    const frame = fresh("tour-editor");
+    const under = fresh("tour-runner");
+    const part = <T extends HTMLElement>(selector: string) => under.querySelector<T>(selector)!;
+
+    const code = frame.querySelector("textarea")!;
+    const runButton = part<HTMLButtonElement>(".run");
+    const resetButton = part<HTMLButtonElement>(".reset");
+    const stopButton = part<HTMLButtonElement>(".stop");
+    const result = part(".result");
+    const label = part<HTMLLabelElement>(".prompt");
+    const answer = part<HTMLInputElement>("input");
+
+    // A page has several examples, so each part says which one it belongs
+    // to, for anyone who hears the page instead of seeing it.
+    under.ariaLabel = `Example ${number}`;
+    code.ariaLabel = `Tide code, example ${number}`;
+    for (const button of [runButton, resetButton, stopButton]) {
+      button.ariaLabel = `${button.textContent} example ${number}`;
+    }
+    answer.id = `tour-answer-${number}`;
+    label.htmlFor = answer.id;
+
+    const runner = new Runner({
+      output: part(".tp-output"),
+      status: part(".tp-status"),
+      stopButton,
+      inputForm: part("form"),
+      prompt: label,
+      answer,
+    });
+    const run = () => {
+      result.hidden = false;
+      runner.run(editor.text, tests);
+    };
+    const editor = new Editor({ code, layer: frame.querySelector("pre")!, onRun: run });
+    editor.text = original;
+
+    const changed = () => {
+      resetButton.hidden = editor.text === original;
+      copy.dataset.code = editor.text.replaceAll("\n", "\u007f");
+    };
+    code.addEventListener("input", changed);
+    runButton.addEventListener("click", run);
+    // Reset and Stop disappear once they're pressed. Moving to Run first
+    // keeps someone using the keyboard at the same place on the page.
+    resetButton.addEventListener("click", () => {
+      runButton.focus();
+      runner.finish();
+      runner.clear();
+      result.hidden = true;
+      editor.text = original;
+      changed();
+    });
+    stopButton.addEventListener("click", () => runButton.focus());
+
+    block.querySelector("pre")!.replaceWith(frame);
+    block.after(under);
+  }
+
+  document
+    .querySelectorAll('.expressive-code:has(pre[data-language="tide"])')
+    .forEach((block, i) => makeEditable(block, i + 1));
+</script>
+
+<style is:global>
+  /* The same line height, border and corners as the code block it replaces,
+     so nothing on the page moves when it does. */
+  .tour-editor {
+    --tp-line-height: var(--sl-line-height);
+  }
+  /* It's always as tall as its code, so there's nothing to resize. */
+  .tour-editor.tp-editor textarea {
+    resize: none;
+  }
+  .tour-runner {
+    --bar-height: 2rem;
+    margin-top: 0.5rem !important;
+  }
+  .tour-runner .bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: var(--bar-height);
+  }
+  /* On a phone, a long status takes two lines, which still fit. */
+  .tour-runner .tp-status {
+    line-height: 1.15;
+  }
+  .tour-runner .bar .tp-button {
+    padding: 0.2rem 0.9rem;
+  }
+  .tour-runner [hidden] {
+    display: none;
+  }
+  /* Most programs end at once, so Stop only appears for one that doesn't. */
+  .tour-runner .stop {
+    transition: visibility 0s 0.3s;
+  }
+  .tour-runner .stop:disabled {
+    visibility: hidden;
+    transition: none;
+  }
+  /* A program that starts with a question has no output to show yet. */
+  .tour-runner .tp-output:empty:has(+ form:not([hidden])) {
+    display: none;
+  }
+  .tour-runner .result {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+  }
+  .tour-runner .result[hidden] {
+    display: none;
+  }
+</style>
+
+<!-- Keeps the space for the buttons until the script puts them there. -->
+<style is:inline>
+  @media (scripting: enabled) {
+    .expressive-code:has(pre[data-language="tide"]) {
+      padding-bottom: 2.5rem;
+    }
+  }
+</style>

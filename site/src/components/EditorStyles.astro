@@ -1,0 +1,168 @@
+---
+// The look of the editor, output and buttons that Tidepool and the Tour's
+// examples share: the elements that tidepool/editor.ts and
+// tidepool/runner.ts work on. Everything here is global, with names that
+// start with tp-, because scripts make some of these elements.
+import { themeStyles, type Theme } from "../../../src/highlight.js";
+import darkTheme from "../../../syntax/tide-dark.json";
+import lightTheme from "../../../syntax/tide-light.json";
+
+// The colours come from the same theme files as the docs' code blocks, so
+// the editor and the docs always look alike. This becomes a small stylesheet.
+function colours(theme: Theme, root: string): string {
+  const styles = themeStyles(theme);
+  const rules = [
+    `${root} .tp-editor { background: ${theme.colors["editor.background"]}; }`,
+    `${root} .tp-layer { color: ${styles.plain.color}; }`,
+    `${root} .tp-editor textarea { caret-color: ${styles.plain.color}; }`,
+  ];
+  for (const [kind, style] of Object.entries(styles)) {
+    const declarations = [`color: ${style.color}`];
+    if (style.fontStyle?.includes("italic")) declarations.push("font-style: italic");
+    if (style.fontStyle?.includes("bold")) declarations.push("font-weight: bold");
+    rules.push(`${root} .tk-${kind} { ${declarations.join("; ")} }`);
+  }
+  return rules.join("\n");
+}
+const stylesheet = colours(darkTheme as Theme, ":root") + "\n" + colours(lightTheme as Theme, ':root[data-theme="light"]');
+---
+
+<style is:inline set:html={stylesheet}></style>
+
+<style is:global>
+  /* The text box and the coloured layer must lay text out identically, or
+     the colours drift away from the letters you type. */
+  .tp-editor textarea,
+  .tp-layer,
+  .tp-numbers,
+  .tp-output {
+    box-sizing: border-box;
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-code);
+    line-height: var(--tp-line-height, 1.6);
+    letter-spacing: normal;
+    font-variant-ligatures: none;
+    padding: 0.75rem 1rem;
+    margin: 0;
+    tab-size: 2;
+  }
+  .tp-editor {
+    display: flex;
+    align-items: flex-start;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+  .tp-editor:focus-within {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 1px;
+  }
+  .tp-text {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  pre.tp-layer {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    white-space: pre;
+    pointer-events: none;
+    border: 0;
+    background: transparent;
+  }
+  .tp-editor textarea {
+    position: relative;
+    display: block;
+    width: 100%;
+    resize: vertical;
+    white-space: pre;
+    overflow: auto;
+    border: 0;
+    outline: none;
+    appearance: none;
+    background: transparent;
+    color: transparent;
+  }
+  .tp-editor textarea::selection {
+    color: transparent;
+    background: color-mix(in srgb, var(--sl-color-accent) 35%, transparent);
+  }
+  .tp-output,
+  .tp-question input {
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+  }
+  .tp-output {
+    max-height: 24rem;
+    overflow: auto;
+    white-space: pre-wrap;
+  }
+  .tp-output .error {
+    color: var(--sl-color-red-high);
+  }
+  /* An error code links to its page, in the error's own colour. */
+  .tp-output .error a {
+    color: inherit;
+  }
+  .tp-output .note {
+    color: var(--sl-color-gray-3);
+    font-style: italic;
+  }
+  .tp-output .echo {
+    color: var(--sl-color-gray-3);
+  }
+  .tp-label,
+  .tp-status {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+    margin: 0;
+  }
+  /* After a long question, the box for the answer goes on its own line. */
+  .tp-question {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-code);
+  }
+  .tp-question[hidden] {
+    display: none;
+  }
+  .tp-question input {
+    flex: 1;
+    min-width: 6rem;
+    padding: 0.35rem 0.6rem;
+    font: inherit;
+  }
+  .tp-button {
+    font: inherit;
+    font-size: var(--sl-text-sm);
+    padding: 0.4rem 1rem;
+    border-radius: 999px;
+    cursor: pointer;
+    background: transparent;
+    color: var(--sl-color-white);
+    border: 1px solid var(--sl-color-gray-5);
+  }
+  .tp-button.run {
+    background: var(--sl-color-text-accent);
+    color: var(--sl-color-black);
+    border-color: var(--sl-color-text-accent);
+    font-weight: 600;
+  }
+  .tp-button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .tp-button:focus-visible,
+  .tp-question input:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 1px;
+  }
+</style>

@@ -43,7 +43,7 @@ In Tidepool there are no real files, a shared link never runs by itself, and the
 | Dependabot waits 7 days before suggesting a version | `.github/dependabot.yml` | Fresh malicious versions, which are usually caught and pulled within days |
 | No runtime dependencies, no install scripts in the package, a `files` allowlist | `package.json`, checked by the tests | Running code on users' machines at install; publishing stray files like `.env` |
 | The docs site is a separate `private` package with its own lockfile and `.npmrc`, under the same rules (registry-only lockfile, install scripts off, Dependabot cooldown, `npm audit signatures`) | `site/`, checked by the tests | Site dependencies reaching the npm package; publishing the site by accident |
-| Tidepool runs a visitor's program (maybe from someone else's share link) in a Web Worker, and shows its output as text only, never as HTML | `site/src/components/Tidepool.astro` | A shared program freezing the page, or its output running as script on the site |
+| Tidepool and the Tour run a visitor's program (maybe from someone else's share link) in a Web Worker, and show its output as text only, never as HTML | `site/src/tidepool/runner.ts` | A shared program freezing the page, or its output running as script on the site |
 
 When a package deep in the site's tree has a security problem and no normal update fixes it, `overrides` picks a safe version. Each one is explained in `docs/overrides.md`.
 

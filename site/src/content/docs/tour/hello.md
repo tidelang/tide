@@ -17,6 +17,8 @@ Hello, Tide!
 42
 ```
 
+Every example in this Tour is yours to change: click in the code, edit it and press **Run**. **Reset** puts the lesson's code back.
+
 ## Values inside text
 
 Put any value inside a string with `{ }`. Tide works out what's inside the braces and puts it in the text:

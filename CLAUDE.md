@@ -49,7 +49,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 - `npm run dev -- fmt examples/<name>.tide` tidies an example. Tests require it for all of them except `errors/` and the spec's tour
 - `npm link` then `tide run examples/hello.tide` runs Tide from anywhere
 - `npm run site:dev` / `site:build` / `site:preview` run the docs site from the root, after installing it once with `cd site && npm ci`. Its Tide code blocks are tested by `npm test`
-- `npm run browser:check` builds the site and tests Tidepool in real Chrome. Run it after changing `hosts/browser.ts`, `hosts/web.ts`, `hosts/memory-files.ts` or Tidepool; it isn't in `npm run check`
+- `npm run browser:check` builds the site and tests Tidepool and the Tour's examples in real Chrome. Run it after changing `hosts/browser.ts`, `hosts/web.ts`, `hosts/memory-files.ts`, `site/src/components/` or `site/src/tidepool/`; it isn't in `npm run check`
 - `npm run scorecard -- setup` / `grade <folder>` prepares and scores tasks for AI agents (`/scorecard`, before a release). It starts no agents itself; its free checks are in `npm test`
 - Debugging: `.vscode/launch.json` runs the CLI or vitest from source via `node --import tsx`, so breakpoints in `src/*.ts` work without a build. Keep it working when changing the CLI's arguments or the test setup.
 

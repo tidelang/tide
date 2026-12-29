@@ -33,6 +33,8 @@ Options go after `--`, as with any npm script: `npm run site:dev -- --port 4330`
 | `site/ec.config.mjs` | Code-block settings (Expressive Code): the Tide grammar and themes and the quiet frames. In their own file because the `<Code>` component on the error pages can only read them from there |
 | `site/public/data/` | Small text files that the `fetch` examples get from the live site |
 | `site/src/content/docs/tidepool.mdx` | The Tidepool page; the playground itself is `site/src/components/Tidepool.astro` |
+| `site/src/components/MarkdownContent.astro`, `TourExamples.astro` | Make the Tour's examples editable (see "The Tour's examples") |
+| `site/src/components/EditorStyles.astro`, `site/src/tidepool/` | The editor and the runner that Tidepool and the Tour share |
 | `site/src/styles/tide.css` | The ocean palette for the site's light and dark modes, one accent color for cards, and a simpler home page on phones |
 | `site/src/assets/tide-mark.svg`, `site/public/favicon.svg` | The logo (copies of `docs/images/tide-mark.svg`) |
 | `syntax/tide.tmLanguage.json` | The TextMate grammar for highlighting Tide, shared with the VS Code extension (`docs/vscode.md`) |
@@ -44,7 +46,9 @@ The changelog page (`site/src/content/docs/changelog.md`) is generated and not c
 
 Tidepool runs the real interpreter in the browser. The pieces:
 
-- `site/src/components/Tidepool.astro`: the editor, the Run, Test, Stop, Explain and Share buttons (Explain calls `src/explain.ts` right on the page, since it never runs the program), the output, the answer box for `input()`, and the examples menu, which loads files from `examples/` (add one by importing it at the top of the script).
+- `site/src/components/Tidepool.astro`: the page's layout, its Run, Test, Stop, Explain and Share buttons (Explain calls `src/explain.ts` right on the page, since it never runs the program), and the examples menu, which loads files from `examples/` (add one by importing it at the top of the script).
+- `site/src/tidepool/editor.ts`: the editor (see "Colours while typing"). `EditorStyles.astro` has its styles.
+- `site/src/tidepool/runner.ts`: runs a program, shows its output and asks its `input()` questions.
 - `site/src/tidepool/worker.ts`: the Web Worker each run gets. It only connects messages to `WorkerHost`.
 - `src/highlight.ts`: colours the code as you type (see below).
 - `hosts/browser.ts`: `WorkerHost` (the `Host` that turns `print` and `input` into messages), the message types, and the share-link encoding. All the logic lives here so `tests/browser-host.test.ts` can test it without a browser. `npm run browser:check` tests the finished page in real Chrome (`docs/maintenance.md`).
@@ -55,6 +59,14 @@ Run starts a fresh worker; Stop (or a new Run) ends it, so a program that never 
 
 The Vite settings in `astro.config.mjs` let the site read files outside `site/`. Because the site bundles `src/`, `hosts/` and `examples/`, `site.yml` also runs when `src/`, `hosts/` or `examples/` change.
 
+## The Tour's examples
+
+Every ```` ```tide ```` block in `tour/` becomes an editor with Run, Stop and Reset. Lessons stay plain Markdown: nothing in them says so, except the `<!-- tide: test -->` comment below, which also makes Run run the block's tests. `MarkdownContent.astro` replaces Starlight's component of that name and adds `TourExamples.astro` to the Tour's pages. Its script swaps the code in each finished block for Tidepool's editor, and keeps the block's frame and Copy button. So the built page still holds ordinary code blocks, for search engines and for anyone without JavaScript.
+
+- **Light:** a lesson loads the editor (about 18 KB) and not the interpreter, which arrives with the worker on the first Run. So `runner.ts` may import only types from `hosts/browser.ts`.
+- **Nothing jumps:** the editor has the code block's exact size, and a style keeps room for the buttons until the script adds them.
+- **It leans on Expressive Code's HTML** (the `data-language` and `data-code` attributes), which an update could change. `npm run browser:check` opens every lesson, compares each editor with the Markdown, and runs it.
+
 ## Tide code on the site is tested
 
 `tests/site.test.ts` (part of `npm test`) runs every ```` ```tide ```` block on every page as a whole program named `main.tide`:
@@ -62,7 +74,7 @@ The Vite settings in `astro.config.mjs` let the site read files outside `site/`.
 - If the next block is ```` ```text title="Output" ````, the program must print exactly that, error message included. Write it by hand from what Tide should print, as with `examples/*.out`.
 - Without an Output block, the program must run without an error.
 - `<!-- tide: input Sam | 30 -->` on the line before a block answers `input()` with "Sam", then "30".
-- `<!-- tide: skip -->` on the line before a block doesn't run it. Use it only for syntax Tide doesn't support yet.
+- `<!-- tide: skip -->` on the line before a block doesn't run it. Use it only for a program whose output depends on chance, or for syntax Tide doesn't support yet.
 - `<!-- tide: test -->` on the line before a block runs it the way `tide test` does: its Output block holds the program's output, then the test report.
 
 A line like `# shapes.tide` in a block starts another file, for showing `use`: what's after it is that file.

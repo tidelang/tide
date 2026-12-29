@@ -4,6 +4,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- **Every example in the Tour can be changed and run right in the lesson**, on the docs site, with Stop and Reset. The lesson's own output stays beside yours to compare.
 - **Programs in several files:** `use "./shapes.tide"` runs another file and gives you what it makes as `shapes.area(2)`, types included: `shapes.Circle`. Names that start with `_` stay private to their file. A missing file stops the program before it starts, and errors say which file they're in (new codes `E127`, `E128` and `E235`). It works in the terminal, not yet in Tidepool.
 - **A `match` case can take a record apart:** `Circle(r) => r * r` fits a `Circle` and names its field. Fields can go by name, and patterns inside each other: `Line(Point(x, _), end)` (new code `E126`). **If a case compared with a new record made from a name, like `Point(x, 0)`, `x` is now a new name.** Compare in the case's block instead.
 - Hints for `import`, `from`, `require` and `export`.

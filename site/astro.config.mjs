@@ -29,6 +29,8 @@ export default defineConfig({
       social: [{ icon: "github", label: "GitHub", href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/site/` },
       customCss: ["./src/styles/tide.css"],
+      // Makes the Tour's examples editable (see the file).
+      components: { MarkdownContent: "./src/components/MarkdownContent.astro" },
       sidebar: [
         {
           label: "Start here",

@@ -1,4 +1,5 @@
-// Runs Tidepool in a real browser and checks that it works there.
+// Runs Tidepool and the Tour's examples in a real browser and checks that
+// they work there.
 //
 //   npm run browser:check
 //
@@ -7,6 +8,8 @@
 // Chrome (without a window), presses the real buttons, and compares every
 // example with its .out file. Then it tries what comes from the browser
 // itself: the clock, chance, waiting, web requests, and stopping a program.
+// Last, it opens every lesson of the Tour and runs each of its examples in
+// place, comparing what they print with the lesson's Output blocks.
 //
 // It needs no package: Chrome takes orders over a WebSocket (the "Chrome
 // DevTools Protocol"), and Node has one built in. Chrome gets a new, empty
@@ -15,15 +18,17 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXAMPLES_DIR, listExamples } from "../tests/run.js";
+import { findSnippets, type Snippet } from "../tests/snippets.js";
 
 const SITE = fileURLToPath(new URL("../site/dist/", import.meta.url));
+const TOUR = fileURLToPath(new URL("../site/src/content/docs/tour/", import.meta.url));
 
 /** Where Chrome usually is. Set CHROME to use another one (Edge works too: it's built from the same code). */
 const BROWSERS = [
@@ -137,6 +142,42 @@ async function inChrome<T>(path: string, zone: string, use: (tab: Tab) => Promis
 
 type Reply = { id?: number; method?: string; params?: any; result?: any; error?: { message: string } };
 
+/** Where a program is typed and run on a page. Each part is JavaScript that finds it. */
+interface Editor {
+  code: string;
+  run: string;
+  test: string;
+  stop: string;
+  form: string;
+  answer: string;
+  output: string;
+}
+
+const TIDEPOOL: Editor = {
+  code: `document.getElementById("tp-code")`,
+  run: `document.getElementById("tp-run")`,
+  test: `document.getElementById("tp-test")`,
+  stop: `document.getElementById("tp-stop")`,
+  form: `document.getElementById("tp-input")`,
+  answer: `document.getElementById("tp-answer")`,
+  output: `document.getElementById("tp-output")`,
+};
+
+/** One example in a Tour lesson, counting from 0. Its Run button runs its tests too, if it's about tests. */
+function tourExample(index: number): Editor {
+  const under = (selector: string) =>
+    `document.querySelectorAll(".tour-runner")[${index}].querySelector("${selector}")`;
+  return {
+    code: `document.querySelectorAll(".tour-editor textarea")[${index}]`,
+    run: under(".run"),
+    test: under(".run"),
+    stop: under(".stop"),
+    form: under("form"),
+    answer: under("input"),
+    output: under(".tp-output"),
+  };
+}
+
 /** One browser tab, driven from here. */
 class Tab {
   /** Mistakes the page itself reported, which there should be none of. */
@@ -189,15 +230,12 @@ class Tab {
     return reply.result.value as T;
   }
 
-  /** Opens Tidepool afresh, and waits until its script has filled the list of examples. */
-  async visit(url: string): Promise<void> {
+  /** Opens a page afresh, and waits for what its script adds: in Tidepool, the list of examples. */
+  async visit(url: string, ready = "#tp-examples option"): Promise<void> {
     // A new address that differs only after the # wouldn't load the page again.
     await this.order("Page.navigate", { url: "about:blank" });
     await this.order("Page.navigate", { url });
-    await until(
-      () => this.run<boolean>(`document.querySelectorAll("#tp-examples option").length > 0`),
-      "Tidepool didn't load",
-    );
+    await until(() => this.run<boolean>(`document.querySelector("${ready}") !== null`), "the page didn't load");
   }
 
   /**
@@ -205,34 +243,42 @@ class Tab {
    * asks for, and gives what's in the output box when it ends (without the
    * lines that repeat a question and its answer, which .out files leave out).
    */
-  async play(source: string, { button = "run", answers = [] as string[] } = {}): Promise<string> {
-    await this.run(`{
-      const code = document.getElementById("tp-code");
-      code.value = ${JSON.stringify(source)};
-      code.dispatchEvent(new Event("input"));
-      document.getElementById("tp-${button}").click();
-    }`);
+  async play(
+    source: string,
+    { button = "run" as "run" | "test", answers = [] as string[], editor = TIDEPOOL } = {},
+  ): Promise<string> {
+    await this.type(source, editor);
+    await this.run(`${editor[button]}.click()`);
     const left = [...answers];
     await until(async () => {
       const state = await this.run<string>(
-        `!document.getElementById("tp-input").hidden ? "asking" : document.getElementById("tp-stop").disabled ? "ended" : "running"`,
+        `!${editor.form}.hidden ? "asking" : ${editor.stop}.disabled ? "ended" : "running"`,
       );
       if (state === "asking") {
         if (left.length === 0) throw new Error("it asks for more answers than there are");
         await this.run(`{
-          document.getElementById("tp-answer").value = ${JSON.stringify(left.shift())};
-          document.getElementById("tp-input").requestSubmit();
+          ${editor.answer}.value = ${JSON.stringify(left.shift())};
+          ${editor.form}.requestSubmit();
         }`);
       }
       return state === "ended";
     }, "it never ended");
-    return this.output();
+    return this.output(editor);
+  }
+
+  /** Replaces the code in an editor, as if it had been typed. */
+  async type(source: string, editor = TIDEPOOL): Promise<void> {
+    await this.run(`{
+      const code = ${editor.code};
+      code.value = ${JSON.stringify(source)};
+      code.dispatchEvent(new Event("input"));
+    }`);
   }
 
   /** The output box's text. It's filled once a frame, so wait for two frames first. */
-  output(): Promise<string> {
+  output(editor = TIDEPOOL): Promise<string> {
     return this.run(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
-      const box = document.getElementById("tp-output").cloneNode(true);
+      const box = ${editor.output}.cloneNode(true);
       box.querySelectorAll(".echo").forEach((line) => line.remove());
       resolve(box.textContent);
     })))`);
@@ -281,6 +327,68 @@ async function runExample(tab: Tab, example: string): Promise<void> {
   // Every program in Tidepool is called main.tide.
   const wanted = (await read(".out")).replaceAll(basename(example), "main.tide");
   same(output, wanted.replaceAll(UNREACHABLE, UNREACHABLE_HERE));
+}
+
+/** Runs every example in one lesson of the Tour, as a reader would: unchanged, right on the page. */
+async function runLesson(tab: Tab, page: string, snippets: Snippet[]): Promise<void> {
+  await tab.visit(page, ".tour-runner");
+  same(await tab.run(`document.querySelectorAll(".tour-editor").length`), snippets.length);
+  for (const [i, { code, output, answers, skip, line }] of snippets.entries()) {
+    const editor = tourExample(i);
+    same(await tab.run(`${editor.code}.value`), code);
+    if (skip) continue; // it needs a person: the output depends on chance
+    const said = await tab.play(code, { answers, editor });
+    if (output === undefined) {
+      if (/^Error E/m.test(said)) throw new Error(`the example on line ${line} stopped: ${said}`);
+    } else {
+      same(said, `${output}\n`.replaceAll(UNREACHABLE, UNREACHABLE_HERE));
+    }
+  }
+}
+
+/** What a reader can do with an example in the Tour besides running it as it is. */
+function tourChecks(tab: Tab, page: string): [string, () => Promise<void>][] {
+  const [first, second] = [tourExample(0), tourExample(1)];
+  const button = (name: string) => `document.querySelector(".tour-runner .${name}")`;
+  const copied = `document.querySelector(".expressive-code:has(.tour-editor) button[data-code]").dataset.code`;
+  return [
+    [
+      "a Tour example can be changed, run, copied and reset",
+      async () => {
+        await tab.visit(page, ".tour-runner");
+        const original = await tab.run<string>(`${first.code}.value`);
+        same(await tab.run(`${button("reset")}.hidden`), true);
+        same(await tab.play('print("mine")\nprint(2)', { editor: first }), "mine\n2\n");
+        same(await tab.run(copied), 'print("mine")\u007fprint(2)');
+        same(await tab.run(`${button("reset")}.hidden`), false);
+        await tab.run(`${button("reset")}.click()`);
+        same(await tab.run(`${first.code}.value`), original);
+        same(await tab.run(copied), original.replaceAll("\n", "\u007f"));
+        same(await tab.output(first), "");
+      },
+    ],
+    [
+      "a Tour example that never ends can be stopped, while another runs",
+      async () => {
+        await tab.visit(page, ".tour-runner");
+        const running = tab.play("print(1)\nwhile true { }", { editor: first });
+        await until(async () => (await tab.output(first)) === "1\n", "it never started");
+        same(await tab.play("print(2)", { editor: second }), "2\n");
+        await tab.run(`${first.stop}.click()`);
+        await running;
+        same(await tab.output(first), "1\nStopped.\n");
+      },
+    ],
+    [
+      "Ctrl+Enter runs a Tour example",
+      async () => {
+        await tab.visit(page, ".tour-runner");
+        await tab.type("print(3)", first);
+        await tab.run(`${first.code}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }))`);
+        await until(async () => (await tab.output(first)) === "3\n", "it didn't run");
+      },
+    ],
+  ];
 }
 
 /** What the browser itself does for Tide: each check has a name for the report. */
@@ -413,6 +521,8 @@ async function runChecks(tab: Tab, page: string, other: string, browser: string)
   console.log(`Tidepool in ${await tab.run<string>("navigator.userAgent.match(/Chrome\\/[0-9.]+/)[0]")}`);
 
   const examples = (await listExamples()).filter((example) => !BY_CHANCE.includes(example));
+  const lessons = (await readdir(TOUR)).sort();
+  const lessonPage = (lesson: string) => new URL(`../tour/${basename(lesson, ".md")}/`, page).href;
   const checks: [string, () => Promise<void>][] = [
     ...examples.map((example): [string, () => Promise<void>] => [example, () => runExample(tab, example)]),
     ...browserChecks(tab, page, other),
@@ -424,6 +534,11 @@ async function runChecks(tab: Tab, page: string, other: string, browser: string)
           same(await there.play(ZONE_PROGRAM), wanted);
         }),
     ]),
+    ...lessons.map((lesson): [string, () => Promise<void>] => [
+      `every example in the Tour's ${lesson} runs in place`,
+      async () => runLesson(tab, lessonPage(lesson), findSnippets(lesson, await readFile(join(TOUR, lesson), "utf8"))),
+    ]),
+    ...tourChecks(tab, lessonPage("hello.md")),
   ];
   let failed = 0;
   for (const [name, check] of checks) {

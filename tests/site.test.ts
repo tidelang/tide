@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { KEYWORDS } from "../src/lexer.js";
+import { splitFiles } from "./run.js";
 import { checkSnippet, findSnippets, type Snippet } from "./snippets.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -44,6 +45,30 @@ describe("the docs site's Tide code", () => {
   for (const snippet of snippets) {
     it.skipIf(snippet.skip)(`${snippet.page}:${snippet.line}`, () => checkSnippet(snippet));
   }
+});
+
+// Every example in the Tour is an editor the reader can run it in (see
+// "The Tour's examples" in docs/site.md). npm run browser:check runs them
+// all in Chrome; these notice a lesson that couldn't work there.
+describe("the Tour's examples", () => {
+  const inTour = snippets.filter((snippet) => snippet.page.startsWith("tour/"));
+
+  it("has one to run in every lesson", async () => {
+    const lessons = (await readdir(join(PAGES_DIR, "tour"))).map((lesson) => `tour/${lesson}`);
+    expect(lessons.length).toBeGreaterThan(20);
+    expect([...new Set(inTour.map((snippet) => snippet.page))]).toEqual(lessons.sort());
+  });
+
+  // On the site, that comment is what makes Run run the tests too.
+  it("marks a block that has tests with <!-- tide: test -->", () => {
+    const unmarked = inTour.filter((snippet) => /^test "/m.test(snippet.code) && !snippet.test);
+    expect(unmarked.map((snippet) => `${snippet.page}:${snippet.line}`)).toEqual([]);
+  });
+
+  it("never needs a second file, which a program in the browser can't have", () => {
+    const several = inTour.filter((snippet) => splitFiles(snippet.code).source !== snippet.code);
+    expect(several.map((snippet) => `${snippet.page}:${snippet.line}`)).toEqual([]);
+  });
 });
 
 describe("finding code blocks", () => {
