@@ -1,0 +1,26 @@
+## How long is the movie?
+## Someone types a length like `1:45`, meaning 1 hour and 45 minutes. Make `minutes(typed)` give it in minutes, as a number.
+##
+## `split` can cut the text at the `:`. Remember that both pieces are still text.
+
+minutes(typed) {
+  0
+}
+
+print("{minutes("1:45")} minutes")
+
+test "1:45 is 105 minutes" {
+  assert minutes("1:45") == 105
+}
+
+test "0:30 is 30 minutes" {
+  assert minutes("0:30") == 30
+}
+
+test "2:05 is 125 minutes" {
+  assert minutes("2:05") == 125
+}
+
+test "10:00 is 600 minutes" {
+  assert minutes("10:00") == 600
+}

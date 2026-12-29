@@ -1,0 +1,5 @@
+pay(price, count) {
+  decimal(price) * int(count)
+}
+
+print("Please pay {pay("4.50", "3")}")

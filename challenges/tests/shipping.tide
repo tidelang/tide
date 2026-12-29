@@ -1,0 +1,27 @@
+## Let the tests guide you
+## Someone changed `shipping(total)`, and now its answers are wrong. Nobody wrote the rules down, except in the tests. Press Check, read what each failing test expected and what it got, and fix the function until they all pass.
+
+shipping(total) {
+  if total > 50 { 0 } else { 5 }
+}
+
+print("Shipping for 30 costs {shipping(30)}")
+
+test "an order under 20 pays 5" {
+  assert shipping(12) == 5
+  assert shipping(19.99) == 5
+}
+
+test "from 20, an order pays 3" {
+  assert shipping(20) == 3
+  assert shipping(49.99) == 3
+}
+
+test "from 50, shipping is free" {
+  assert shipping(50) == 0
+  assert shipping(120) == 0
+}
+
+test "an empty order has nothing to ship" {
+  assert shipping(0) == 0
+}

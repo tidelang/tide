@@ -1,0 +1,13 @@
+countdown(now, trip) {
+  let days = days_between(now, trip)
+  match days {
+    0 => "Have a good trip!"
+    1 => "1 day to go"
+    _ => "{days} days to go"
+  }
+}
+
+let trip = date("2026-12-31")
+print(countdown(date("2026-12-23"), trip))
+print(countdown(date("2026-12-30"), trip))
+print(countdown(trip, trip))

@@ -1,0 +1,22 @@
+## Price tags
+## Most tags need only an item and a price, but this function insists on all four values. Give `sign` and `sale` default values, so that a tag starts with `$` and isn't on sale unless a call says so.
+
+price_tag(item, price, sign, sale) {
+  let tag = "{item}: {sign}{price}"
+  if sale { "{tag} SALE" } else { tag }
+}
+
+print(price_tag("Tea", 3.50))
+print(price_tag("Mug", 8.00, sale: true))
+
+test "an item and a price are enough" {
+  assert price_tag("Tea", 3.50) == "Tea: $3.50"
+}
+
+test "a call can put it on sale" {
+  assert price_tag("Mug", 8.00, sale: true) == "Mug: $8.00 SALE"
+}
+
+test "a call can use another sign" {
+  assert price_tag("Hat", 12, sign: "€") == "Hat: €12"
+}

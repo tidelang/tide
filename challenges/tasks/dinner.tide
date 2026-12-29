@@ -1,0 +1,24 @@
+## Dinner at the same time
+## The toast waits until the soup is done. Cook them at the same time instead, so the toast is ready first. `dinner` should still say `soup and toast`.
+
+var ready = []
+cook(dish, seconds) {
+  wait(seconds)
+  print("{dish} is ready")
+  ready.add(dish)
+  dish
+}
+
+let soup = cook("soup", 1)
+let toast = cook("toast", 0.5)
+let dinner = "{soup} and {toast}"
+
+print("Dinner: {dinner}")
+
+test "the toast is ready before the soup" {
+  assert ready == ["toast", "soup"]
+}
+
+test "dinner has both" {
+  assert dinner == "soup and toast"
+}

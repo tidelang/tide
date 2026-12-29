@@ -1300,10 +1300,20 @@ export function tooBigError(error: RangeError, span: Span): Error {
   return error;
 }
 
-/** True for a value written out in the code, like `5`, `"hi"` or `true`: showing what it "is" would just repeat it. */
+/** True for a value written out in the code, like `-5`, `"hi"` or `[1, 2]`: showing what it "is" would just repeat it. */
 function isWrittenValue(expr: ast.Expr): boolean {
-  if (expr.kind === "String") return expr.parts.every((part) => typeof part === "string");
-  return ["Int", "Decimal", "Bool", "None"].includes(expr.kind);
+  switch (expr.kind) {
+    case "String":
+      return expr.parts.every((part) => typeof part === "string");
+    case "Unary":
+      return expr.op === "-" && isWrittenValue(expr.operand);
+    case "List":
+      return expr.items.every(isWrittenValue);
+    case "Map":
+      return expr.entries.every(({ key, value }) => isWrittenValue(key) && isWrittenValue(value));
+    default:
+      return ["Int", "Decimal", "Bool", "None"].includes(expr.kind);
+  }
 }
 
 /** The record types that can be seen from `env`. */

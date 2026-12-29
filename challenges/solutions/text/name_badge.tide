@@ -1,0 +1,7 @@
+let typed = "  Ada Lovelace "
+
+let badge = upper(trim(typed))
+let letters = badge.length
+
+print("[{badge}]")
+print("{letters} characters")

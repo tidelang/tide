@@ -1,0 +1,25 @@
+## Fill the basket
+## Make `cost(basket, prices)` add up what's in the basket. `basket` is a list of names, and `prices` is a map from a name to its price. Something without a price is free.
+
+cost(basket, prices) {
+  0
+}
+
+let prices = ["tea": 3, "cake": 5, "jam": 4]
+print(cost(["tea", "cake"], prices))
+
+test "adds up the prices" {
+  assert cost(["tea", "cake"], ["tea": 3, "cake": 5]) == 8
+}
+
+test "counts something each time it's in the basket" {
+  assert cost(["tea", "tea", "tea"], ["tea": 3]) == 9
+}
+
+test "something without a price is free" {
+  assert cost(["tea", "leaflet"], ["tea": 3]) == 3
+}
+
+test "an empty basket costs nothing" {
+  assert cost([], ["tea": 3]) == 0
+}

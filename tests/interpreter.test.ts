@@ -1283,6 +1283,22 @@ describe("test blocks and assert", () => {
     expect(await report('test "only" {\n  assert false\n}')).toContain("0 of 1 test passes.");
   });
 
+  it("doesn't repeat a value that's written out in the assert", async () => {
+    const failing = async (check: string) =>
+      /^assert .*$/m.exec(await output(`let n = 1\nlet items = [n]\nassert ${check}`))![0];
+    expect(await failing('items == [2, -3.5, "a", [true, none]]')).toBe(
+      'assert items == [2, -3.5, "a", [true, none]], but items is [1].',
+    );
+    expect(await failing("n == -1")).toBe("assert n == -1, but n is 1.");
+    expect(await failing('["a": 1] == ["a": 2]')).toBe('assert ["a": 1] == ["a": 2], but it was false.');
+    // These need working out, so what they are is worth saying.
+    expect(await failing("items == [n + 1]")).toBe("assert items == [n + 1], but items is [1] and [n + 1] is [2].");
+    expect(await failing('["a": n] == ["a": 2]')).toBe('assert ["a": n] == ["a": 2], but ["a": n] is ["a": 1].');
+    expect(await failing('[n: 1] == ["a": 2]')).toBe('assert [n: 1] == ["a": 2], but [n: 1] is [1: 1].');
+    expect(await failing("(not true) == true")).toBe("assert (not true) == true, but (not true) is false.");
+    expect(await failing("n == -n")).toBe("assert n == -n, but n is 1 and -n is -1.");
+  });
+
   it("explains an assert of something that isn't a Bool", async () => {
     const text = await output("assert 5");
     expect(text).toContain("What assert checks must be true or false, but this is an Int (5).");

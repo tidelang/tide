@@ -1,0 +1,19 @@
+## Tidy the tags
+## People type tags like `Sun, sea ,SAND`. Finish the pipeline in `tidy(text)` so it gives a neat list: small letters, no spaces around the words, and in alphabetical order.
+
+tidy(text) = text
+  then split(",")
+
+print(tidy("Sun, sea ,SAND"))
+
+test "tidies a list of tags" {
+  assert tidy("Sun, sea ,SAND") == ["sand", "sea", "sun"]
+}
+
+test "keeps a space inside a tag" {
+  assert tidy("Low Tide,boats") == ["boats", "low tide"]
+}
+
+test "works with a single tag" {
+  assert tidy("  Fish ") == ["fish"]
+}

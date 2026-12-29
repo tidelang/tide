@@ -1,0 +1,6 @@
+shout_long(words, least) {
+  let long = filter(words, w => w.length >= least)
+  map(long, upper)
+}
+
+print(shout_long(["sea", "seaweed", "fig", "coral"], 5))

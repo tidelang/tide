@@ -31,6 +31,8 @@ export default defineConfig({
       customCss: ["./src/styles/tide.css"],
       // Makes the Tour's examples editable (see the file).
       components: { MarkdownContent: "./src/components/MarkdownContent.astro" },
+      // Lists each lesson's challenges in its "On this page" menu.
+      routeMiddleware: "./src/route-data.ts",
       sidebar: [
         {
           label: "Start here",

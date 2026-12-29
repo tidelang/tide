@@ -1,0 +1,22 @@
+## At the checkout
+## A shop asks for a price and how many. Both arrive as text, because that's what `input` gives. Make `pay(price, count)` turn them into numbers and give what to pay.
+##
+## The tests hand your function what someone typed, so you don't need `input` to pass. To try it for real, ask for the price and the count with `input` in the last line.
+
+pay(price, count) {
+  0
+}
+
+print("Please pay {pay("4.50", "3")}")
+
+test "three at 4.50 cost 13.50" {
+  assert pay("4.50", "3") == 13.50
+}
+
+test "a price can be a whole number" {
+  assert pay("12", "2") == 24
+}
+
+test "extra spaces don't matter" {
+  assert pay(" 2.25 ", " 2 ") == 4.50
+}

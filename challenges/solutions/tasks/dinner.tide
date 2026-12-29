@@ -1,0 +1,13 @@
+var ready = []
+cook(dish, seconds) {
+  wait(seconds)
+  print("{dish} is ready")
+  ready.add(dish)
+  dish
+}
+
+let soup = start cook("soup", 1)
+let toast = start cook("toast", 0.5)
+let dinner = "{soup.result} and {toast.result}"
+
+print("Dinner: {dinner}")

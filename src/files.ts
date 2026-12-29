@@ -91,7 +91,7 @@ class Reader {
 }
 
 /** Parses a used file, so that everything in it, and any mistake, knows which file it's from. */
-function parseFile(file: SourceFile): ast.Program {
+export function parseFile(file: SourceFile): ast.Program {
   try {
     const program = parseSource(file.source);
     markSpans(program, file);

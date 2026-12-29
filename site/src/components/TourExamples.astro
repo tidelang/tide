@@ -9,6 +9,9 @@
 //
 // The lesson's own Output block stays, so you can compare it with what your
 // changed program prints.
+//
+// A challenge (Challenges.astro) becomes an editor the same way. It also
+// gets a Check button, and keeps the learner's code (tidepool/progress.ts).
 import EditorStyles from "./EditorStyles.astro";
 ---
 
@@ -27,6 +30,7 @@ import EditorStyles from "./EditorStyles.astro";
   <div class="tour-runner not-content" role="group">
     <div class="bar">
       <button type="button" class="tp-button run" title="Ctrl+Enter, or ⌘+Enter on a Mac">Run</button>
+      <button type="button" class="tp-button check" hidden>Check</button>
       <button type="button" class="tp-button reset" title="Put the lesson's code back" hidden>Reset</button>
       <button type="button" class="tp-button stop" disabled>Stop</button>
       <span class="tp-status" role="status"></span>
@@ -46,9 +50,10 @@ import EditorStyles from "./EditorStyles.astro";
 
 <script>
   import { Editor } from "../tidepool/editor.js";
+  import { Progress } from "../tidepool/progress.js";
   import { Runner } from "../tidepool/runner.js";
 
-  /** Makes one code block, the page's `number`th, an example to edit and run. */
+  /** Makes one code block, the page's `number`th, an example or a challenge to edit and run. */
   function makeEditable(block: Element, number: number) {
     // The Copy button holds the block's code, with a delete character
     // (code 127) in place of each new line.
@@ -67,18 +72,25 @@ import EditorStyles from "./EditorStyles.astro";
 
     const code = frame.querySelector("textarea")!;
     const runButton = part<HTMLButtonElement>(".run");
+    const checkButton = part<HTMLButtonElement>(".check");
     const resetButton = part<HTMLButtonElement>(".reset");
     const stopButton = part<HTMLButtonElement>(".stop");
     const result = part(".result");
     const label = part<HTMLLabelElement>(".prompt");
     const answer = part<HTMLInputElement>("input");
 
+    const challenge = block.closest<HTMLElement>("[data-challenge]");
+    const progress = challenge && new Progress(() => localStorage, challenge.dataset.challenge!);
+    const showSolved = () => (challenge!.querySelector<HTMLElement>(".solved")!.hidden = false);
+    if (progress?.solved) showSolved();
+
     // A page has several examples, so each part says which one it belongs
     // to, for anyone who hears the page instead of seeing it.
-    under.ariaLabel = `Example ${number}`;
-    code.ariaLabel = `Tide code, example ${number}`;
-    for (const button of [runButton, resetButton, stopButton]) {
-      button.ariaLabel = `${button.textContent} example ${number}`;
+    const name = challenge ? `challenge: ${challenge.dataset.title}` : `example ${number}`;
+    under.ariaLabel = name;
+    code.ariaLabel = `Tide code, ${name}`;
+    for (const button of [runButton, checkButton, resetButton, stopButton]) {
+      button.ariaLabel = `${button.textContent} ${name}`;
     }
     answer.id = `tour-answer-${number}`;
     label.htmlFor = answer.id;
@@ -90,20 +102,35 @@ import EditorStyles from "./EditorStyles.astro";
       inputForm: part("form"),
       prompt: label,
       answer,
+      onSolved: () => {
+        progress!.saveSolved();
+        showSolved();
+      },
     });
     const run = () => {
       result.hidden = false;
       runner.run(editor.text, tests);
     };
     const editor = new Editor({ code, layer: frame.querySelector("pre")!, onRun: run });
-    editor.text = original;
 
     const changed = () => {
       resetButton.hidden = editor.text === original;
       copy.dataset.code = editor.text.replaceAll("\n", "\u007f");
     };
-    code.addEventListener("input", changed);
+    editor.text = progress?.code ?? original;
+    changed();
+    code.addEventListener("input", () => {
+      changed();
+      progress?.saveCode(editor.text === original ? null : editor.text);
+    });
     runButton.addEventListener("click", run);
+    if (challenge) {
+      checkButton.hidden = false;
+      checkButton.addEventListener("click", () => {
+        result.hidden = false;
+        runner.check(editor.text, challenge.dataset.tests!);
+      });
+    }
     // Reset and Stop disappear once they're pressed. Moving to Run first
     // keeps someone using the keyboard at the same place on the page.
     resetButton.addEventListener("click", () => {
@@ -113,6 +140,7 @@ import EditorStyles from "./EditorStyles.astro";
       result.hidden = true;
       editor.text = original;
       changed();
+      progress?.saveCode(null);
     });
     stopButton.addEventListener("click", () => runButton.focus());
 
@@ -151,6 +179,12 @@ import EditorStyles from "./EditorStyles.astro";
   }
   .tour-runner .bar .tp-button {
     padding: 0.2rem 0.9rem;
+  }
+  /* A challenge has one more button, so on a phone the status goes below them. */
+  .tour-challenge .bar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--bar-height);
   }
   .tour-runner [hidden] {
     display: none;

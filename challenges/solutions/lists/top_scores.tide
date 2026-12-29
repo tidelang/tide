@@ -1,0 +1,7 @@
+let scores = [72, 95, 61, 88]
+
+let total = sum(scores)
+let best = sort(scores)[-1]
+let lowest = sort(scores)[1]
+
+print("Total {total}, best {best}, lowest {lowest}")

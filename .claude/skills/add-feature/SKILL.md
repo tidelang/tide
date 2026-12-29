@@ -49,7 +49,7 @@ Then write the syntax badly spaced, and over several lines, in a scratch file, a
 
 - `examples/<feature>.tide` with a hand-written `examples/<feature>.out`, using the feature the way a learner would. Add `examples/errors/<feature>_<mistake>.tide` + `.out` for the most likely mistakes.
 - Write `.out` files from what the spec says should print, then compare. If you use `npm run examples:update`, review every `.out` it changes.
-- Unit tests for every edge case and every error path you added, in the matching `tests/*.test.ts` file (the table in `docs/architecture.md` says which file covers what). CLI changes go in `tests/cli.test.ts`.
+- Unit tests for every edge case and every error path you added, in the matching `tests/*.test.ts` file (the table in `docs/architecture/tests.md` says which file covers what). CLI changes go in `tests/cli.test.ts`.
 - Use all of the new syntax in the example: `tests/format.test.ts` checks that `tide fmt` leaves every example outside `errors/` as it is, so that is what catches a formatter that spaces it wrongly. If it fails, decide which one is wrong before running `tide fmt` on the example.
 - `npm run inspect -- ast "<snippet>"` to check the tree has the intended shape.
 - `npm run coverage` must stay at 100% of statements, branches, functions and lines. Open `coverage/index.html` to find what's missing. Never lower the thresholds; see "Testing" in CLAUDE.md for the rare unreachable-code case.

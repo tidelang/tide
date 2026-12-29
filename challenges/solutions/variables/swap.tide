@@ -1,0 +1,10 @@
+var left = "tea"
+var right = "coffee"
+
+# Swap them here
+let spare = left
+left = right
+right = spare
+
+print("Left: {left}")
+print("Right: {right}")

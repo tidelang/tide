@@ -1,0 +1,20 @@
+## Nothing to divide by
+## This report stops at Kim, who has no scores yet. Read the error and the calls listed under it, then change `average` so that an empty list has an average of 0.
+
+average(scores) = sum(scores) / scores.length
+
+report(name, scores) {
+  print("{name}: {average(scores)}")
+}
+
+report("Ana", [80, 91])
+report("Kim", [])
+
+test "an empty list has an average of 0" {
+  assert average([]) == 0
+}
+
+test "other averages stay the same" {
+  assert average([80, 91]) == 85.5
+  assert average([7]) == 7
+}

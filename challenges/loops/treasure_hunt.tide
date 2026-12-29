@@ -1,0 +1,19 @@
+## Treasure hunt
+## Walk along `path` with a loop, and set `found` to the position of the first `"treasure"`. Positions count from 1.
+##
+## There's more than one treasure, so stop looking once you've found the first.
+
+let path = ["sand", "shell", "treasure", "crab", "treasure"]
+var found = 0
+
+# Write your loop here
+
+print("Dig at number {found}")
+
+test "finds the first treasure" {
+  assert found == 3
+}
+
+test "leaves the path as it was" {
+  assert path.length == 5
+}

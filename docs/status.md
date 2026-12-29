@@ -2,7 +2,7 @@
 
 Where the implementation stands against the spec. Update this with every change that adds, removes or changes a feature. **Last updated:** 2026-12-28 (version 0.4.0).
 
-**Roadmap position:** v0.1 · Foundations, v0.2 · Safety, v0.3 · Types and tools and v0.4 · Everyday scripts are complete; version 0.4.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. v0.4 · Everyday scripts is built (0.4.0): list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Next after it: v0.5 · Learning by doing. Its Tour examples are built (unreleased); the extension and challenges are below.
+**Roadmap position:** v0.1 · Foundations, v0.2 · Safety, v0.3 · Types and tools and v0.4 · Everyday scripts are complete; version 0.4.0 is the current release of `@tidelang/tide` on npm (the `tide` command; `docs/releasing.md`). v0.1's done-line "FizzBuzz and loops run" ✅ (`examples/loops.tide`). The docs site is built and deployed (`site/`, see `docs/site.md`), with Tidepool. v0.4 · Everyday scripts is built (0.4.0): list and text helpers, `break` and `continue`, files, CSV and JSON, dates. Its done-line "a script turns a CSV file into a report" ✅ (`examples/csv_report.tide`). Next after it: v0.5 · Learning by doing. Its Tour examples and first challenges are built (unreleased); the extension and the other challenges are below.
 
 **v0.2 · Safety** is built (0.2.0): `then`, `match`, maps with `?` and `??`, records with `with`, `else err`, `test` blocks with `tide test`, `start` / `together` with `wait` and `fetch`, and error codes with `tide explain`. Done-line "the tour program runs" ✅ (`examples/tests/tour.tide`, the spec's tour run with its test).
 
@@ -86,7 +86,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide agents`, `tide agents --global`: copies the guide for AI agents into a project or the home folder | ✅ `tests/agents.test.ts` |
 | For AI agents (`docs/agents.md`): the guide `skills/tide/SKILL.md`, and `llms.txt` and `llms-full.txt` on the site | ✅ `tests/skill.test.ts` |
 | Scorecard for AI agents (`/scorecard`, `scripts/scorecard.ts`): ten tasks for fresh agents that have only the guide, before each release | ✅ with Claude, `tests/scorecard.test.ts`; ❌ other models |
-| `npm run browser:check`: Tidepool in real Chrome, every example and what the browser provides, and every example in the Tour (`docs/maintenance.md`). By hand, not in CI | ✅ |
+| `npm run browser:check`: Tidepool in real Chrome, every example and what the browser provides, and every example and challenge in the Tour (`docs/maintenance.md`). By hand, not in CI | ✅ |
 | Dev tooling: `npm run inspect` (tokens / tree), VS Code debug configurations, Prettier | ✅ |
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
@@ -101,7 +101,8 @@ Where the implementation stands against the spec. Update this with every change 
 | Every Tour example can be edited and run in its lesson, with Stop and Reset (`site/src/components/TourExamples.astro`) | ✅ `npm run browser:check`, `tests/site.test.ts` |
 | Tidepool's Test button runs a program's `test` blocks and shows the report | ✅ `tests/browser-host.test.ts` |
 | Tidepool links an error's code to its docs page | ✅ |
-| Challenges in Tidepool: exercises checked by hidden `test` blocks | ❌ v0.5 |
+| Challenges at the end of every Tour lesson: Check runs hidden tests, and the browser remembers your code and what you solved (`docs/challenges.md`) | ✅ `tests/challenges.test.ts`, `npm run browser:check` |
+| A page listing every challenge, links that open one in Tidepool | ❌ v0.5 |
 
 ## Known limitations
 
@@ -115,7 +116,7 @@ Where the implementation stands against the spec. Update this with every change 
 - Only records can be taken apart in a `match` case, not lists or maps.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - The editor in Tidepool and the Tour is a text box with colours behind it: no auto-indent or bracket matching. That would need a real editor (CodeMirror, as the spec suggests), and the owner's OK as a dependency.
-- Changes to a Tour example are gone when you leave the page. Explain and Share are only in Tidepool.
+- Changes to a Tour example are gone when you leave the page. Changes to a challenge stay, but only in that browser. Explain and Share are only in Tidepool.
 - In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.
 - In Tidepool, `fetch` only gets sites that let browser pages read them (most don't). A browser reports that the same way as no connection, so the error names both.
 
@@ -134,5 +135,5 @@ In order; the first item is next.
 
 1. **v0.5 · Learning by doing** (the spec's Roadmap), in this order:
    1. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
-   2. Challenges: exercises checked by hidden `test` blocks, in Tidepool and at the end of each Tour lesson.
+   2. A Challenges page with ticks, and links a teacher can share (`docs/challenges.md`).
 2. **Later:** `use math` for libraries, and running the scorecard with other companies' models and a local one (`docs/agents.md`).

@@ -1,0 +1,7 @@
+is_open(hour, holiday) {
+  hour >= 9 and hour < 17 and not holiday
+}
+
+print(is_open(12, false))
+print(is_open(12, true))
+print(is_open(20, false))

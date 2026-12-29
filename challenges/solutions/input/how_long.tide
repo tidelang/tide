@@ -1,0 +1,6 @@
+minutes(typed) {
+  let parts = split(typed, ":")
+  int(parts[1]) * 60 + int(parts[2])
+}
+
+print("{minutes("1:45")} minutes")

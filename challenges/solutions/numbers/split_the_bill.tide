@@ -1,0 +1,9 @@
+let bill = 47.50
+let tip = 6.00
+let friends = 3
+
+let total = bill + tip
+let each = round(total / friends, 2)
+
+print("Total: {total}")
+print("Each pays {each}")

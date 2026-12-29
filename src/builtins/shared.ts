@@ -148,6 +148,8 @@ export function requireNumbers(name: "sum" | "average", items: Value[], call: Bu
   const wrong = items.findIndex((item) => !isNumber(item));
   if (wrong === -1) return;
   const item = items[wrong];
+  // int stops at text like "3.50", so one price in the list means decimal.
+  const convert = items.some((each) => each.kind === "string" && each.value.includes(".")) ? "decimal" : "int";
   throw new TideError(
     "E211",
     `${name} can only add numbers, but item ${wrong + 1} is ${showValue(item)}.`,
@@ -156,7 +158,7 @@ export function requireNumbers(name: "sum" | "average", items: Value[], call: Bu
       ? undefined
       : // Text from split or input that holds a number is the likeliest mistake.
         NUMBER_TEXT.test(item.value)
-        ? `These look like numbers written as text. Turn them into numbers first: ${name}(map(items, x => int(x)))`
+        ? `These look like numbers written as text. Turn them into numbers first: ${name}(map(items, x => ${convert}(x)))`
         : 'To put text together, use join: join(items, "")',
   );
 }

@@ -1,0 +1,29 @@
+## Hand out the awards
+## Use `match` in `award(place)` to give `"gold"` for place 1, `"silver"` for 2, `"bronze"` for 3, `"finalist"` for places 4 to 10, and `"thank you"` for everyone else.
+
+award(place) {
+  "thank you"
+}
+
+print(award(1))
+print(award(7))
+print(award(25))
+
+test "first gets gold" {
+  assert award(1) == "gold"
+}
+
+test "second gets silver, and third gets bronze" {
+  assert award(2) == "silver"
+  assert award(3) == "bronze"
+}
+
+test "4 to 10 are finalists" {
+  assert award(4) == "finalist"
+  assert award(10) == "finalist"
+}
+
+test "everyone after that gets a thank you" {
+  assert award(11) == "thank you"
+  assert award(500) == "thank you"
+}

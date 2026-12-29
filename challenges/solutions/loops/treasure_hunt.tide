@@ -1,0 +1,11 @@
+let path = ["sand", "shell", "treasure", "crab", "treasure"]
+var found = 0
+
+for place, n in path {
+  if place == "treasure" {
+    found = n
+    break
+  }
+}
+
+print("Dig at number {found}")

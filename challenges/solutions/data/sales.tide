@@ -1,0 +1,12 @@
+sales_of(rows, item) = rows
+  then filter(row => row["item"] == item)
+  then map(row => decimal(row["price"]))
+  then sum
+
+let rows = csv("""
+  item,price
+  Tea,3.50
+  Cake,4.25
+  Tea,3.75
+  """)
+print("Tea: {sales_of(rows, "Tea")}")

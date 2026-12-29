@@ -1,0 +1,18 @@
+## A name badge
+## Someone typed their name with extra spaces. Make `badge` the same name without the spaces at the ends, in capital letters. Then make `letters` the number of characters on the badge.
+
+let typed = "  Ada Lovelace "
+
+let badge = typed
+let letters = 0
+
+print("[{badge}]")
+print("{letters} characters")
+
+test "the badge is tidy and in capitals" {
+  assert badge == "ADA LOVELACE"
+}
+
+test "counts what's on the badge" {
+  assert letters == 12
+}

@@ -58,7 +58,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 Full test coverage is required: 100% of statements, branches, functions and lines, enforced by `npm run check` (thresholds in `vitest.config.ts`). Every change comes with tests for every path it adds, error paths included.
 
 - Behavior a user would see: an example in `examples/` (or `examples/errors/`) with a hand-written `.out`. A `.in` beside it answers `input()`; examples in `examples/tests/` run as `tide test` does.
-- Edge cases and error paths: unit tests in the matching `tests/*.test.ts` file (see the table in `docs/architecture.md`).
+- Edge cases and error paths: unit tests in the matching `tests/*.test.ts` file (see the table in `docs/architecture/tests.md`).
 - The CLI: `tests/cli.test.ts`, through `main()` with fake I/O; real-process tests only for exit codes and the entry point.
 - Never lower the thresholds. If code truly can't be reached, prefer restructuring it so it doesn't exist (for example, narrower types). Otherwise mark it `/* v8 ignore next */` with a comment explaining why.
 - Tests must pass on Linux and Windows (CI runs both): use `path.join`, don't assume `/`, and keep `.out` files LF. CI's computers are also set to UTC and up to ten times slower: run `TZ=UTC npm test` after changing anything about time, and give a test that takes over 3 seconds here a longer `timeout` than the 30 seconds in `vitest.config.ts`.
@@ -101,6 +101,7 @@ The docs describe the code as it is now, so you don't have to rediscover it:
 - `docs/agents.md`: the guide that teaches AI agents Tide (`skills/tide/SKILL.md`), `llms.txt`, and the scorecard that tests the guide.
 - `docs/vscode.md`: the VS Code extension in `vscode/`: trying it, installing it locally, what publishing needs.
 - `docs/maintenance.md`: what Tide relies on from Node, browsers and JavaScript, what notices a change, and what to do.
+- `docs/challenges.md`: the exercises at the end of Tour lessons (`challenges/`), and how to write one.
 - `docs/site.md`: the docs site in `site/`: pages, tested code blocks, highlighting, deploying.
 - `CHANGELOG.md`: what changed, newest first.
 
@@ -121,6 +122,7 @@ Docs are part of every change, not a follow-up. Before calling a task done, upda
 | Add or settle a `// SPEC-GAP:` | `docs/decisions.md` (add or delete the row) |
 | Learn something non-obvious a future session would need (a trap, a convention) | This file, in the relevant section |
 | Use something new from Node, the browser or JavaScript | `docs/maintenance.md`, and the site's `start/under-the-hood.md` if a user would notice |
+| Change what a Tour lesson teaches, or add a challenge | Its challenges in `challenges/` (`docs/challenges.md`) |
 | Add or remove an npm `overrides` entry | `docs/overrides.md` (a row and its reason) |
 | Bump the version | `package.json`, `src/version.ts`, and rename **Unreleased** in `CHANGELOG.md` |
 

@@ -1,0 +1,12 @@
+type Square { side }
+type Rect { width, height }
+type Triangle { base, height }
+
+area(shape) = match shape {
+  Square(s) => s * s
+  Rect(w, h) => w * h
+  Triangle(b, h) => b * h / 2
+}
+
+print(area(Square(3)))
+print(area(Triangle(base: 6, height: 4)))

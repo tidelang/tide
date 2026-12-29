@@ -1,0 +1,10 @@
+var songs = ["Low Tide", "Harbor", "Drift"]
+
+# Change the list here
+songs[1] = "High Tide"
+songs.add("Lighthouse")
+
+let count = songs.length
+
+print(songs)
+print("{count} songs")

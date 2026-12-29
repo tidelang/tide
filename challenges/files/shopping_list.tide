@@ -1,0 +1,33 @@
+## A list that stays
+## Keep a shopping list in the file `shopping.txt`, with one item on each line. `add_item(item)` should add a line to the end of the file. `items()` should give a list of the lines, or an empty list when there's no file yet.
+
+add_item(item) {
+  write_file("shopping.txt", item)
+}
+
+items() {
+  []
+}
+
+add_item("tea")
+add_item("milk")
+print(items())
+
+test "gives every item, in order" {
+  delete_file("shopping.txt") else { none }
+  add_item("tea")
+  add_item("milk")
+  add_item("dark chocolate")
+  assert items() == ["tea", "milk", "dark chocolate"]
+}
+
+test "a single item is still a list" {
+  delete_file("shopping.txt") else { none }
+  add_item("bread")
+  assert items() == ["bread"]
+}
+
+test "gives an empty list when there's no file" {
+  delete_file("shopping.txt") else { none }
+  assert items() == []
+}

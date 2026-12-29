@@ -1,0 +1,18 @@
+## Sharing cookies
+## Six friends share 20 cookies. Nobody wants a broken one, so work out how many whole cookies `each` friend gets, and how many are `left_over`.
+
+let cookies = 20
+let friends = 6
+
+let each = 0
+let left_over = 0
+
+print("{each} each, and {left_over} left over")
+
+test "how many each friend gets" {
+  assert each == 3
+}
+
+test "how many are left over" {
+  assert left_over == 2
+}

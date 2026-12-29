@@ -1,0 +1,9 @@
+var score = 0
+
+# Won the first round
+score = score + 10
+
+# Found the treasure
+score = score + 5
+
+print("Final score: {score}")

@@ -1,0 +1,23 @@
+## Fix the party
+## This program has three mistakes. Press Run, read the error, fix that one, and run it again for the next. `first` should be the first guest, `last` the last one, and `sign` should say `Guests: 3`.
+
+let guests = ["Ana", "Ben", "Kim"]
+
+let first = guests[0]
+let last = gests[-1]
+let sign = "Guests: " + guests.length
+
+print("{first} came first, and {last} came last")
+print(sign)
+
+test "finds the first guest" {
+  assert first == "Ana"
+}
+
+test "finds the last guest" {
+  assert last == "Kim"
+}
+
+test "the sign counts the guests" {
+  assert sign == "Guests: 3"
+}

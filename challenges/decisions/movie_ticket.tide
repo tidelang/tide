@@ -1,0 +1,28 @@
+## A movie ticket
+## Children under 5 get in free, so their ticket costs `0`. Anyone else under 18 pays `6`, and adults pay `10`. Change the code inside `price(age) { … }` to give the right price for any age.
+##
+## `price(age) { … }` is a function: code that can run again and again, each time with a different `age`. You'll make your own soon. For now, only change what's between its braces.
+
+price(age) {
+  10
+}
+
+print("Age 3 pays {price(3)}")
+print("Age 12 pays {price(12)}")
+print("Age 40 pays {price(40)}")
+
+test "a small child gets in free" {
+  assert price(3) == 0
+}
+
+test "from the day you turn 5, you pay 6" {
+  assert price(5) == 6
+}
+
+test "a 17-year-old still pays 6" {
+  assert price(17) == 6
+}
+
+test "from 18, you pay 10" {
+  assert price(18) == 10
+}

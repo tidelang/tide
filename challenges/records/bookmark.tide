@@ -1,0 +1,39 @@
+## A bookmark
+## Finish two things. `left()` should give the number of pages still to read. `read_more(book, count)` should give a copy of the book with `count` more pages read, but never more pages than the book has.
+
+type Book {
+  title, pages, read = 0
+  left() = 0
+}
+
+read_more(book, count) {
+  book
+}
+
+let story = Book(title: "The Tide", pages: 200, read: 50)
+print("{story.left()} pages left")
+print(read_more(story, 30))
+
+test "knows how many pages are left" {
+  assert Book(title: "The Tide", pages: 200, read: 50).left() == 150
+}
+
+test "a new book has every page left" {
+  assert Book(title: "Shells", pages: 90).left() == 90
+}
+
+test "reading more moves the bookmark" {
+  let book = Book(title: "Shells", pages: 90, read: 10)
+  assert read_more(book, 20).read == 30
+}
+
+test "the bookmark stops at the last page" {
+  let book = Book(title: "Shells", pages: 90, read: 80)
+  assert read_more(book, 25).read == 90
+}
+
+test "the title and the pages stay the same" {
+  let book = read_more(Book(title: "Shells", pages: 90), 5)
+  assert book.title == "Shells"
+  assert book.pages == 90
+}

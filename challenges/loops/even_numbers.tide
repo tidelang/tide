@@ -1,0 +1,15 @@
+## Only the even ones
+## This loop adds up every number from 1 to 20. Change it so that `total` adds up only the even numbers: 2, 4, 6 and so on.
+##
+## An even number has nothing left over when you divide it by 2.
+
+var total = 0
+for n in 1 to 20 {
+  total = total + n
+}
+
+print("Total: {total}")
+
+test "adds up the even numbers from 1 to 20" {
+  assert total == 110
+}

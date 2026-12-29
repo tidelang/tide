@@ -1,0 +1,8 @@
+let guests = ["Ana", "Ben", "Kim"]
+
+let first = guests[1]
+let last = guests[-1]
+let sign = "Guests: {guests.length}"
+
+print("{first} came first, and {last} came last")
+print(sign)

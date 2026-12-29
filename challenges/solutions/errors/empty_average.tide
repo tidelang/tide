@@ -1,0 +1,8 @@
+average(scores) = if scores.is_empty { 0 } else { sum(scores) / scores.length }
+
+report(name, scores) {
+  print("{name}: {average(scores)}")
+}
+
+report("Ana", [80, 91])
+report("Kim", [])

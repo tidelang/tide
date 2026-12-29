@@ -22,11 +22,14 @@ export interface RunnerParts {
   inputForm: HTMLFormElement;
   prompt: HTMLElement;
   answer: HTMLInputElement;
+  /** Called when a challenge passes all of its tests. */
+  onSolved?: () => void;
 }
 
 export class Runner {
   private worker: Worker | null = null;
   private lines = 0;
+  private checking = false;
 
   // A program can print thousands of lines a second. Adding each one to the
   // page separately would freeze it, so lines wait in `pending` and are
@@ -51,6 +54,16 @@ export class Runner {
 
   /** Runs a program; with `tests`, its test blocks too, like `tide test`. */
   run(source: string, tests = false): void {
+    this.start({ type: "run", source, tests });
+  }
+
+  /** Checks a challenge: runs the learner's code, then the challenge's own tests. */
+  check(source: string, tests: string): void {
+    this.start({ type: "check", source, tests });
+  }
+
+  private start(message: ToWorker): void {
+    this.checking = message.type === "check";
     this.finish();
     this.clear();
     this.lines = 0;
@@ -68,7 +81,7 @@ export class Runner {
     });
     this.parts.stopButton.disabled = false;
     this.parts.status.textContent = "Running…";
-    this.send({ type: "run", source, tests });
+    this.send(message);
   }
 
   /** Ends the program, if one is running. */
@@ -107,7 +120,8 @@ export class Runner {
     this.flushScheduled = false;
     output.append(this.pending);
     this.pending = document.createDocumentFragment();
-    output.scrollTop = output.scrollHeight;
+    // Follow what's being printed, except in a challenge's report, which reads from the top.
+    if (!this.checking) output.scrollTop = output.scrollHeight;
   }
 
   private send(message: ToWorker): void {
@@ -143,7 +157,12 @@ export class Runner {
         else if (line !== "" && !line.startsWith("   ")) failing = false;
         this.write(line, failing ? "error" : undefined);
       }
-      this.finish(message.passed ? "Tests pass" : "Tests didn't all pass");
+      if (message.passed && this.checking) {
+        this.finish("Solved!");
+        this.parts.onSolved?.();
+      } else {
+        this.finish(message.passed ? "Tests pass" : this.checking ? "Not yet" : "Tests didn't all pass");
+      }
     } else {
       this.finish();
     }

@@ -1,0 +1,7 @@
+let cookies = 20
+let friends = 6
+
+let each = cookies // friends
+let left_over = cookies % friends
+
+print("{each} each, and {left_over} left over")

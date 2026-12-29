@@ -397,6 +397,8 @@ describe("sum", () => {
     const numbers = await output('sum(["1", " 2.5 "])');
     expect(numbers).toContain('sum can only add numbers, but item 1 is a String ("1").');
     expect(numbers).toContain("These look like numbers written as text.");
+    expect(numbers).toContain("sum(map(items, x => decimal(x)))");
+    expect(await output('average([1, "2"])')).toContain("average(map(items, x => int(x)))");
     const words = await output('sum([1, "two"])');
     expect(words).toContain('sum can only add numbers, but item 2 is a String ("two").');
     expect(words).toContain('Hint: To put text together, use join: join(items, "")');

@@ -1,0 +1,8 @@
+var total = 0
+for n in 1 to 20 {
+  if n % 2 == 0 {
+    total = total + n
+  }
+}
+
+print("Total: {total}")

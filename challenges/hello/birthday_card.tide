@@ -1,0 +1,19 @@
+## A birthday card
+## Use `{ }` to put `name` and `age` into the text. `card` should say `Happy birthday, Ana! You are 12.` and `next_year` should say `Next year you will be 13.`
+
+let name = "Ana"
+let age = 12
+
+let card = "Happy birthday!"
+let next_year = "Next year you will be older."
+
+print(card)
+print(next_year)
+
+test "the card has the name and the age" {
+  assert card == "Happy birthday, Ana! You are 12."
+}
+
+test "next year adds one to the age" {
+  assert next_year == "Next year you will be 13."
+}

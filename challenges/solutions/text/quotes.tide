@@ -1,0 +1,5 @@
+let sign = "Try our \"fresh\" bread"
+let lesson = "Write \{name} in a string"
+
+print(sign)
+print(lesson)

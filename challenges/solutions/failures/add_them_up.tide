@@ -1,0 +1,9 @@
+add_up(texts) {
+  var total = 0
+  for text in texts {
+    total = total + (int(text) else { 0 })
+  }
+  total
+}
+
+print(add_up(["4", "two", "6"]))

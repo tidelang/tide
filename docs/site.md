@@ -57,7 +57,7 @@ Run starts a fresh worker; Stop (or a new Run) ends it, so a program that never 
 
 **Colours while typing.** The editor is two layers: a `<pre>` holding the coloured code, and on top of it the real text box with invisible text, so typing, selecting, undo and phone keyboards all work as in any text box. Line numbers sit in a third element beside them, with the number of the line the cursor is on (the one Explain uses) brighter. Both layers must lay text out identically (same font, size, padding, no wrapping), and the script keeps them scrolled together. `src/highlight.ts` does the colouring instead of the lexer, because the lexer stops at the first mistake and code being typed is rarely finished; `tests/highlight.test.ts` checks the two agree on every finished program. The colours come from `syntax/tide-dark.json` and `syntax/tide-light.json` at build time, the same files the docs' code blocks use.
 
-The Vite settings in `astro.config.mjs` let the site read files outside `site/`. Because the site bundles `src/`, `hosts/` and `examples/`, `site.yml` also runs when `src/`, `hosts/` or `examples/` change.
+The Vite settings in `astro.config.mjs` let the site read files outside `site/`. Because the site bundles `src/`, `hosts/`, `examples/` and `challenges/`, `site.yml` also runs when those change.
 
 ## The Tour's examples
 
@@ -66,6 +66,8 @@ Every ```` ```tide ```` block in `tour/` becomes an editor with Run, Stop and Re
 - **Light:** a lesson loads the editor (about 18 KB) and not the interpreter, which arrives with the worker on the first Run. So `runner.ts` may import only types from `hosts/browser.ts`.
 - **Nothing jumps:** the editor has the code block's exact size, and a style keeps room for the buttons until the script adds them.
 - **It leans on Expressive Code's HTML** (the `data-language` and `data-code` attributes), which an update could change. `npm run browser:check` opens every lesson, compares each editor with the Markdown, and runs it.
+
+Lessons can end with challenges, which use the same editor: see `docs/challenges.md`.
 
 ## Tide code on the site is tested
 
@@ -91,4 +93,4 @@ Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh `
 
 ## Deploying
 
-`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/`, `skills/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, removing `/tide` from the home page's links (`index.mdx`; they include it so they work at `/tide` without the last slash, and `tests/site.test.ts` checks them), and setting the domain in the same Pages settings.
+`.github/workflows/site.yml` builds the site on every pull request that touches `site/`, `syntax/`, `src/`, `hosts/`, `examples/`, `challenges/`, `skills/` or `CHANGELOG.md`, and on `main` deploys it to GitHub Pages. The owner turns this on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Moving to a custom domain later means changing `site` and removing `base` in `site/astro.config.mjs`, removing `/tide` from the home page's links (`index.mdx`; they include it so they work at `/tide` without the last slash, and `tests/site.test.ts` checks them), and setting the domain in the same Pages settings.

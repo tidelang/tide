@@ -1,0 +1,24 @@
+## Top scores
+## Use what you know about lists to work out three things from `scores`: the `total` of them all, the `best` score, and the `lowest`.
+##
+## Once they're in order, where are the best and the lowest?
+
+let scores = [72, 95, 61, 88]
+
+let total = 0
+let best = 0
+let lowest = 0
+
+print("Total {total}, best {best}, lowest {lowest}")
+
+test "adds up the scores" {
+  assert total == 316
+}
+
+test "finds the best score" {
+  assert best == 95
+}
+
+test "finds the lowest score" {
+  assert lowest == 61
+}

@@ -1,0 +1,15 @@
+## Keep score
+## Press Run: this game stops with an error. Fix it, then give the player 5 more points for finding the treasure, so that `score` ends at 15.
+
+let score = 0
+
+# Won the first round
+score = score + 10
+
+# Found the treasure
+
+print("Final score: {score}")
+
+test "the score ends at 15" {
+  assert score == 15
+}

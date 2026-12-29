@@ -5,6 +5,7 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 ## Unreleased
 
 - **Every example in the Tour can be changed and run right in the lesson**, on the docs site, with Stop and Reset. The lesson's own output stays beside yours to compare.
+- **Challenges:** every Tour lesson ends with short exercises. **Check** tells you which of the challenge's tests your code passes, and your browser remembers your code and what you've solved.
 - **Programs in several files:** `use "./shapes.tide"` runs another file and gives you what it makes as `shapes.area(2)`, types included: `shapes.Circle`. Names that start with `_` stay private to their file. A missing file stops the program before it starts, and errors say which file they're in (new codes `E127`, `E128` and `E235`). It works in the terminal, not yet in Tidepool.
 - **A `match` case can take a record apart:** `Circle(r) => r * r` fits a `Circle` and names its field. Fields can go by name, and patterns inside each other: `Line(Point(x, _), end)` (new code `E126`). **If a case compared with a new record made from a name, like `Point(x, 0)`, `x` is now a new name.** Compare in the case's block instead.
 - Hints for `import`, `from`, `require` and `export`.
@@ -14,6 +15,8 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 - More hints for habits from other languages: a map in curly braces (`{"Sam": 30}` or `{}`), `items[1:3]`, `[x * 2 for x in items]`, `f"…"` and `"{{name}}"`.
 - `tide agents` gives the AI agents you use the guide to writing Tide: run it in your project, or `tide agents --global` for all of them. Run it again after updating Tide. It asks before replacing a guide you edited.
 - `tide test` no longer changes files. The program still reads the real ones and sees what it wrote, but that stays in memory, so tests can run as often as you like. **If you used `tide test` to make a file, use `tide run`.**
+- A failed `assert` no longer repeats a list, a map or a negative number that's written out in it: `items is [1] and [2] is [2]` is now `items is [1]`.
+- `sum` and `average` suggest `decimal`, not `int`, for text like `"3.50"`.
 - A forgotten comma in a list, a map or a call over several lines gets a hint.
 - The guide and the docs say what to type when Tide is installed inside a project: `npx @tidelang/tide`.
 - The guide answers what an agent had to guess in its first real project: commas in long lists, `else` blocks with several lines, `Date?`, comparing lists, and what `tide test` runs.

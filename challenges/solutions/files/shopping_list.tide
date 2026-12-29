@@ -1,0 +1,12 @@
+add_item(item) {
+  append_file("shopping.txt", "{item}\n")
+}
+
+items() {
+  let text = read_file("shopping.txt") else { return [] }
+  text then trim then split("\n")
+}
+
+add_item("tea")
+add_item("milk")
+print(items())

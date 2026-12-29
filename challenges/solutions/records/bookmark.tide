@@ -1,0 +1,13 @@
+type Book {
+  title, pages, read = 0
+  left() = self.pages - self.read
+}
+
+read_more(book, count) {
+  let page = book.read + count
+  book with { read: if page > book.pages { book.pages } else { page } }
+}
+
+let story = Book(title: "The Tide", pages: 200, read: 50)
+print("{story.left()} pages left")
+print(read_more(story, 30))

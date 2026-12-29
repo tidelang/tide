@@ -1,0 +1,7 @@
+tidy(text) = text
+  then lower
+  then split(",")
+  then map(trim)
+  then sort
+
+print(tidy("Sun, sea ,SAND"))

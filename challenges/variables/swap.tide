@@ -1,0 +1,20 @@
+## Swap the cups
+## Someone mixed up the drinks. Add code in the middle so that `left` holds what was in `right`, and `right` holds what was in `left`.
+##
+## If you pour one straight into the other, the first drink is gone. What could hold it for a moment?
+
+var left = "tea"
+var right = "coffee"
+
+# Swap them here
+
+print("Left: {left}")
+print("Right: {right}")
+
+test "the coffee is on the left" {
+  assert left == "coffee"
+}
+
+test "the tea is on the right" {
+  assert right == "tea"
+}

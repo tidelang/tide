@@ -1,0 +1,16 @@
+winner(votes) {
+  var counts: Map = [:]
+  for name in votes {
+    counts[name] = (counts[name] ?? 0) + 1
+  }
+
+  var best = ""
+  for name, count in counts {
+    if count > (counts[best] ?? 0) {
+      best = name
+    }
+  }
+  best
+}
+
+print(winner(["Kim", "Ana", "Kim", "Sam"]))

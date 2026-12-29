@@ -1,0 +1,29 @@
+## Add up the sales
+## Make `sales_of(rows, item)` add up the prices of every row for that item. The rows come from a spreadsheet, so each one is a map, and its price is still text.
+
+sales_of(rows, item) {
+  0
+}
+
+let rows = csv("""
+  item,price
+  Tea,3.50
+  Cake,4.25
+  Tea,3.75
+  """)
+print("Tea: {sales_of(rows, "Tea")}")
+
+test "adds up the rows for one item" {
+  let rows = csv("item,price\nTea,3.50\nCake,4.25\nTea,3.75")
+  assert sales_of(rows, "Tea") == 7.25
+}
+
+test "one row is enough" {
+  let rows = csv("item,price\nTea,3.50\nCake,4.25")
+  assert sales_of(rows, "Cake") == 4.25
+}
+
+test "something nobody bought gives 0" {
+  let rows = csv("item,price\nTea,3.50")
+  assert sales_of(rows, "Soup") == 0
+}

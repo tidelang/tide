@@ -12,6 +12,7 @@
 // also how the tests drive this file without a browser.
 
 import type { Host, NoAnswer, WebPage } from "../src/host.js";
+import { checkChallenge } from "../src/challenge.js";
 import { run, runTests } from "../src/index.js";
 import { MemoryFiles } from "./memory-files.js";
 import { systemClock } from "./clock.js";
@@ -34,6 +35,8 @@ const BROWSER_NO_ANSWER: NoAnswer = Object.assign(
 export type ToWorker =
   /** Run a program; with `tests`, run its test blocks afterwards, like `tide test`. */
   | { type: "run"; source: string; tests?: boolean }
+  /** Check a challenge: run the learner's code, then the challenge's own `tests`, which they don't see. */
+  | { type: "check"; source: string; tests: string }
   /** The reply to an `input` request: what was typed, or null for "no more input". */
   | { type: "answer"; text: string | null };
 
@@ -97,7 +100,9 @@ export class WorkerHost implements Host {
     }
     const options = { host: this, fileName: "main.tide" };
     if (message.tests) {
-      const result = await runTests(message.source, options);
+      const result = await (message.type === "check"
+        ? checkChallenge(message.source, message.tests, options)
+        : runTests(message.source, options));
       this.send(
         result.ok
           ? { type: "done", ok: true, report: result.report, passed: result.passed }

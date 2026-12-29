@@ -1,0 +1,6 @@
+let customer: String = "Ana"
+let price: Decimal = 4.50
+
+cost(price: Decimal, qty: Decimal): Decimal = price * qty
+
+print("{customer} pays {cost(price, 3)}")

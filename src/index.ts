@@ -112,14 +112,12 @@ export function formatTestResults(results: TestResult[], source: string, fileNam
       for (const line of formatError(error, source, fileName).split("\n")) lines.push(line === "" ? "" : "   " + line);
     }
   }
-  const passed = results.filter((r) => r.error === null).length;
-  const total = results.length;
-  const summary =
-    passed === total
-      ? total === 1
-        ? "The test passes."
-        : `All ${total} tests pass.`
-      : `${passed} of ${total} ${total === 1 ? "test passes" : "tests pass"}.`;
-  lines.push("", summary);
+  lines.push("", countPassed(results.filter((r) => r.error === null).length, results.length));
   return lines.join("\n");
+}
+
+/** The last line of a report: "All 4 tests pass." or "2 of 4 tests pass." */
+export function countPassed(passed: number, total: number): string {
+  if (passed < total) return `${passed} of ${total} ${total === 1 ? "test passes" : "tests pass"}.`;
+  return total === 1 ? "The test passes." : `All ${total} tests pass.`;
 }

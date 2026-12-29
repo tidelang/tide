@@ -1,0 +1,56 @@
+---
+// The challenges at the end of a Tour lesson, from the files in challenges/.
+//
+// This writes each one's title, task and starting code into the page, with
+// its tests beside them for the script in TourExamples.astro, which turns
+// the code into an editor with a Check button. "Hidden" tests only means
+// not shown: anyone curious can find them in the page or on GitHub, and
+// that's fine. The solutions aren't on the site at all.
+import { Code } from "@astrojs/starlight/components";
+import { challengesTitle, type LessonChallenge } from "../challenges.js";
+
+interface Props {
+  challenges: LessonChallenge[];
+}
+const { challenges } = Astro.props;
+
+// A task marks code with `backticks`: every other piece is code. The rest
+// gets the curly apostrophes that Markdown pages have.
+const pieces = (text: string) =>
+  text.split("`").map((piece, i) => (i % 2 === 1 ? { piece, code: true } : { piece: piece.replaceAll("'", "’"), code: false }));
+---
+
+<h2 id="challenges">{challengesTitle(challenges)}</h2>
+<p>
+  Your turn. <strong>Run</strong> shows what your code does, and <strong>Check</strong> tests whether it’s right. Your code
+  is kept in this browser, so you can come back to it.
+</p>
+{
+  challenges.map(({ id, anchor, title, task, starter, tests }) => (
+    <section class="tour-challenge" data-challenge={id} data-title={title} data-tests={tests}>
+      <h3 id={anchor}>
+        {title}
+        <span class="solved" hidden>
+          ✓ Solved
+        </span>
+      </h3>
+      {task.map((paragraph) => (
+        <p>{pieces(paragraph).map(({ piece, code }) => (code ? <code>{piece}</code> : piece))}</p>
+      ))}
+      <Code code={starter} lang="tide" />
+    </section>
+  ))
+}
+
+<style is:global>
+  .tour-challenge .solved {
+    margin-inline-start: 0.5rem;
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+    font-size: var(--sl-text-xs);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+</style>

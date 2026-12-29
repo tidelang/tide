@@ -1,0 +1,14 @@
+withdraw(balance, amount) {
+  if amount > balance {
+    fail("Not enough money.")
+  }
+  balance - amount
+}
+
+for amount in [20, 80] {
+  let left = withdraw(50, amount) else err {
+    print("Can't take out {amount}: {err}")
+    continue
+  }
+  print("Took out {amount}, {left} left")
+}

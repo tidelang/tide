@@ -1,0 +1,9 @@
+days_in(month) {
+  match month {
+    "Feb" => 28
+    "Apr", "Jun", "Sep", "Nov" => 30
+    _ => 31
+  }
+}
+
+print("June has {days_in("Jun")} days")

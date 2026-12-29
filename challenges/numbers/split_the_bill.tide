@@ -1,0 +1,20 @@
+## Split the bill
+## Three friends share a bill of 47.50 and add a tip of 6.00. Work out the `total`, then what `each` friend pays, rounded to 2 decimal places.
+
+let bill = 47.50
+let tip = 6.00
+let friends = 3
+
+let total = 0
+let each = 0
+
+print("Total: {total}")
+print("Each pays {each}")
+
+test "the total is the bill and the tip" {
+  assert total == 53.50
+}
+
+test "each friend pays a third, rounded" {
+  assert each == 17.83
+}

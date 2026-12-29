@@ -1,0 +1,12 @@
+make_stepper(step) {
+  var count = 0
+  () => {
+    count = count + step
+    count
+  }
+}
+
+let by_five = make_stepper(5)
+print(by_five())
+print(by_five())
+print(by_five())

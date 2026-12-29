@@ -1,0 +1,26 @@
+## Days in a month
+## Make `days_in(month)` give the number of days: 28 for `"Feb"`, 30 for `"Apr"`, `"Jun"`, `"Sep"` and `"Nov"`, and 31 for the rest. Don't worry about leap years.
+##
+## Months that share an answer can share a case.
+
+days_in(month) {
+  31
+}
+
+print("June has {days_in("Jun")} days")
+
+test "February is short" {
+  assert days_in("Feb") == 28
+}
+
+test "four months have 30 days" {
+  assert days_in("Apr") == 30
+  assert days_in("Jun") == 30
+  assert days_in("Sep") == 30
+  assert days_in("Nov") == 30
+}
+
+test "the others have 31" {
+  assert days_in("Jan") == 31
+  assert days_in("Dec") == 31
+}

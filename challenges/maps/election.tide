@@ -1,0 +1,27 @@
+## Count the votes
+## Make `winner(votes)` give the name with the most votes. `votes` is a list with one name for each vote, and there's never a tie.
+##
+## Count the votes in a map first. Then go through the map, and keep the name with the most so far.
+
+winner(votes) {
+  var counts: Map = [:]
+  "nobody"
+}
+
+print(winner(["Kim", "Ana", "Kim", "Sam"]))
+
+test "finds the name with the most votes" {
+  assert winner(["Kim", "Ana", "Kim", "Sam"]) == "Kim"
+}
+
+test "the winner can come last" {
+  assert winner(["Sam", "Ana", "Kim", "Ana", "Kim", "Kim"]) == "Kim"
+}
+
+test "the winner can come first" {
+  assert winner(["Ana", "Ana", "Ana", "Sam", "Sam", "Kim"]) == "Ana"
+}
+
+test "one vote is enough" {
+  assert winner(["Sam"]) == "Sam"
+}

@@ -1,0 +1,27 @@
+## Fix the playlist
+## Change the first song to `"High Tide"`, and add `"Lighthouse"` to the end. Then use the finished list to set `count` to the number of songs.
+
+var songs = ["Low Tide", "Harbor", "Drift"]
+
+# Change the list here
+
+let count = 0
+
+print(songs)
+print("{count} songs")
+
+test "the first song is new" {
+  assert songs.first == "High Tide"
+}
+
+test "the new song is at the end" {
+  assert songs.last == "Lighthouse"
+}
+
+test "the other songs are still there" {
+  assert slice(songs, 2, 3) == ["Harbor", "Drift"]
+}
+
+test "counts the songs" {
+  assert count == 4
+}

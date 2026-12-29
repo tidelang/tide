@@ -1,0 +1,7 @@
+price_tag(item, price, sign = "$", sale = false) {
+  let tag = "{item}: {sign}{price}"
+  if sale { "{tag} SALE" } else { tag }
+}
+
+print(price_tag("Tea", 3.50))
+print(price_tag("Mug", 8.00, sale: true))

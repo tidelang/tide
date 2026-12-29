@@ -1,0 +1,8 @@
+let name = "Ana"
+let age = 12
+
+let card = "Happy birthday, {name}! You are {age}."
+let next_year = "Next year you will be {age + 1}."
+
+print(card)
+print(next_year)

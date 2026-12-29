@@ -1,0 +1,32 @@
+## Counting in steps
+## `make_stepper(step)` should give back a function that counts in steps. With a step of 5, calling it gives `5`, then `10`, then `15`. Each stepper keeps its own count.
+
+make_stepper(step) {
+  () => step
+}
+
+let by_five = make_stepper(5)
+print(by_five())
+print(by_five())
+print(by_five())
+
+test "the first call gives one step" {
+  let next = make_stepper(5)
+  assert next() == 5
+}
+
+test "each call goes one step further" {
+  let next = make_stepper(5)
+  next()
+  next()
+  assert next() == 15
+}
+
+test "two steppers don't share a count" {
+  let twos = make_stepper(2)
+  let tens = make_stepper(10)
+  twos()
+  tens()
+  assert twos() == 4
+  assert tens() == 20
+}

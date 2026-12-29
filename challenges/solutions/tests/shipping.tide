@@ -1,0 +1,5 @@
+shipping(total) {
+  if total == 0 or total >= 50 { 0 } else if total >= 20 { 3 } else { 5 }
+}
+
+print("Shipping for 30 costs {shipping(30)}")

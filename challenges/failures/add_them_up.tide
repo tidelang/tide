@@ -1,0 +1,24 @@
+## Skip what isn't a number
+## `add_up(texts)` adds up numbers that people typed, but it stops at the first thing that isn't a whole number. Make it count those as `0` and carry on.
+
+add_up(texts) {
+  var total = 0
+  for text in texts {
+    total = total + int(text)
+  }
+  total
+}
+
+print(add_up(["4", "two", "6"]))
+
+test "skips a word" {
+  assert add_up(["4", "two", "6"]) == 10
+}
+
+test "still adds up plain numbers" {
+  assert add_up(["1", "2", "3"]) == 6
+}
+
+test "gives 0 when nothing is a number" {
+  assert add_up(["", "?"]) == 0
+}

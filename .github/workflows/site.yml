@@ -1,9 +1,9 @@
 # Builds the docs site (site/) on every pull request that touches it, and
 # deploys it to GitHub Pages when it changes on main. Tidepool, the
-# playground, bundles the interpreter (src/, hosts/) and examples/, so a
-# change there rebuilds the site too. The Tide code on the
-# site is tested by the CI workflow (tests/site.test.ts); this one only
-# checks that the site builds, then publishes it.
+# playground, bundles the interpreter (src/, hosts/) and examples/, and the
+# Tour shows challenges/, so a change there rebuilds the site too. The Tide
+# code on the site is tested by the CI workflow (tests/site.test.ts); this
+# one only checks that the site builds, then publishes it.
 #
 # Security: the same rules as ci.yml. Actions are pinned to full commit SHAs
 # with the version in a comment for Dependabot, and the workflow can only
@@ -21,6 +21,7 @@ on:
         "src/**",
         "hosts/**",
         "examples/**",
+        "challenges/**",
         "skills/**",
         "CHANGELOG.md",
         ".github/workflows/site.yml",
@@ -33,6 +34,7 @@ on:
         "src/**",
         "hosts/**",
         "examples/**",
+        "challenges/**",
         "skills/**",
         "CHANGELOG.md",
         ".github/workflows/site.yml",

@@ -1,0 +1,3 @@
+to_fahrenheit(celsius) = celsius * 9 / 5 + 32
+
+print("20 degrees is {to_fahrenheit(20)} in Fahrenheit")

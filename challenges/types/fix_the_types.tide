@@ -1,0 +1,21 @@
+## Fix the types
+## The values and the sums here are right, but some of the types are wrong, so Tide won't start the program. Press Run, read the error, fix that type, and go again until it works.
+
+let customer: Int = "Ana"
+let price: Int = 4.50
+
+cost(price: Decimal, qty: Decimal): Int = price * qty
+
+print("{customer} pays {cost(price, 3)}")
+
+test "the customer is still Ana" {
+  assert customer == "Ana"
+}
+
+test "the price is still 4.50" {
+  assert price == 4.50
+}
+
+test "three cost 13.50" {
+  assert cost(4.50, 3) == 13.50
+}

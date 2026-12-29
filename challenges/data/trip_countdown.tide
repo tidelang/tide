@@ -1,0 +1,29 @@
+## Countdown to a trip
+## Make `countdown(now, trip)` say how long there is to wait: `8 days to go`, or `1 day to go` when it's tomorrow. On the day itself it says `Have a good trip!`
+##
+## Both values are dates. The trip is never in the past.
+
+countdown(now, trip) {
+  "?"
+}
+
+let trip = date("2026-12-31")
+print(countdown(date("2026-12-23"), trip))
+print(countdown(date("2026-12-30"), trip))
+print(countdown(trip, trip))
+
+test "counts the days" {
+  assert countdown(date("2026-12-23"), date("2026-12-31")) == "8 days to go"
+}
+
+test "counts into a new year" {
+  assert countdown(date("2026-12-30"), date("2027-01-02")) == "3 days to go"
+}
+
+test "says day, not days, when it's tomorrow" {
+  assert countdown(date("2026-12-30"), date("2026-12-31")) == "1 day to go"
+}
+
+test "has something to say on the day" {
+  assert countdown(date("2026-12-31"), date("2026-12-31")) == "Have a good trip!"
+}

@@ -1,0 +1,10 @@
+cost(basket, prices) {
+  var total = 0
+  for item in basket {
+    total = total + (prices[item] ?? 0)
+  }
+  total
+}
+
+let prices = ["tea": 3, "cake": 5, "jam": 4]
+print(cost(["tea", "cake"], prices))

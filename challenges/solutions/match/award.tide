@@ -1,0 +1,13 @@
+award(place) {
+  match place {
+    1 => "gold"
+    2 => "silver"
+    3 => "bronze"
+    4 to 10 => "finalist"
+    _ => "thank you"
+  }
+}
+
+print(award(1))
+print(award(7))
+print(award(25))

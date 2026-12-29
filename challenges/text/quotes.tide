@@ -1,0 +1,18 @@
+## Quotes and braces
+## Some characters need a backslash in front of them. Make `sign` say `Try our "fresh" bread`, quotes included. Then make `lesson` say `Write {name} in a string`, braces included.
+
+let sign = "Try our bread"
+let lesson = "Write a name in a string"
+
+print(sign)
+print(lesson)
+
+test "the sign has quotes in it" {
+  let sign_is_right = sign == "Try our \"fresh\" bread"
+  assert sign_is_right
+}
+
+test "the lesson has braces in it" {
+  let lesson_is_right = lesson == "Write \{name} in a string"
+  assert lesson_is_right
+}

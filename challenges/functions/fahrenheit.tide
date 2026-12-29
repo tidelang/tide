@@ -1,0 +1,24 @@
+## Celsius to Fahrenheit
+## Write a function called `to_fahrenheit` that takes a temperature in Celsius and gives it back in Fahrenheit: multiply by 9, divide by 5, then add 32.
+##
+## Until you write it, the last line stops with an error, because the function isn't there yet.
+
+# Write your function here
+
+print("20 degrees is {to_fahrenheit(20)} in Fahrenheit")
+
+test "water freezes at 32" {
+  assert to_fahrenheit(0) == 32
+}
+
+test "water boils at 212" {
+  assert to_fahrenheit(100) == 212
+}
+
+test "keeps the part after the point" {
+  assert to_fahrenheit(37) == 98.6
+}
+
+test "works below zero" {
+  assert to_fahrenheit(-40) == -40
+}

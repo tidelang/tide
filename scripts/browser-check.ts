@@ -9,7 +9,8 @@
 // example with its .out file. Then it tries what comes from the browser
 // itself: the clock, chance, waiting, web requests, and stopping a program.
 // Last, it opens every lesson of the Tour and runs each of its examples in
-// place, comparing what they print with the lesson's Output blocks.
+// place, comparing what they print with the lesson's Output blocks. It
+// solves every challenge there too, and checks that the page remembers it.
 //
 // It needs no package: Chrome takes orders over a WebSocket (the "Chrome
 // DevTools Protocol"), and Node has one built in. Chrome gets a new, empty
@@ -24,11 +25,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readChallenge } from "../src/challenge.js";
 import { EXAMPLES_DIR, listExamples } from "../tests/run.js";
 import { findSnippets, type Snippet } from "../tests/snippets.js";
 
 const SITE = fileURLToPath(new URL("../site/dist/", import.meta.url));
 const TOUR = fileURLToPath(new URL("../site/src/content/docs/tour/", import.meta.url));
+const CHALLENGES = fileURLToPath(new URL("../challenges/", import.meta.url));
 
 /** Where Chrome usually is. Set CHROME to use another one (Edge works too: it's built from the same code). */
 const BROWSERS = [
@@ -332,7 +335,7 @@ async function runExample(tab: Tab, example: string): Promise<void> {
 /** Runs every example in one lesson of the Tour, as a reader would: unchanged, right on the page. */
 async function runLesson(tab: Tab, page: string, snippets: Snippet[]): Promise<void> {
   await tab.visit(page, ".tour-runner");
-  same(await tab.run(`document.querySelectorAll(".tour-editor").length`), snippets.length);
+  same(await tab.run(`document.querySelectorAll(".tour-editor:not(.tour-challenge *)").length`), snippets.length);
   for (const [i, { code, output, answers, skip, line }] of snippets.entries()) {
     const editor = tourExample(i);
     same(await tab.run(`${editor.code}.value`), code);
@@ -344,6 +347,45 @@ async function runLesson(tab: Tab, page: string, snippets: Snippet[]): Promise<v
       same(said, `${output}\n`.replaceAll(UNREACHABLE, UNREACHABLE_HERE));
     }
   }
+}
+
+/** The parts of a challenge, found by its id, like "lists/playlist". Its `test` button is Check. */
+function challengeEditor(id: string): Editor {
+  const find = (selector: string) => `document.querySelector('[data-challenge="${id}"] ${selector}')`;
+  return {
+    code: find("textarea"),
+    run: find(".run"),
+    test: find(".check"),
+    stop: find(".stop"),
+    form: find("form"),
+    answer: find(".tp-question input"),
+    output: find(".tp-output"),
+  };
+}
+
+/** Solves a challenge as a learner would, leaves, and comes back. */
+async function solveChallenge(tab: Tab, page: string, id: string): Promise<void> {
+  const editor = challengeEditor(id);
+  const { starter } = readChallenge(await readFile(join(CHALLENGES, `${id}.tide`), "utf8"));
+  const solution = (await readFile(join(CHALLENGES, "solutions", `${id}.tide`), "utf8")).trimEnd();
+  const solved = () => tab.run<boolean>(`!document.querySelector('[data-challenge="${id}"] .solved').hidden`);
+  const code = () => tab.run<string>(`${editor.code}.value`);
+  const reset = `document.querySelector('[data-challenge="${id}"] .reset').click()`;
+
+  await tab.visit(page, ".tour-runner");
+  same(await code(), starter);
+  await tab.play(starter, { button: "test", editor });
+  same(await solved(), false);
+  has(await tab.play(solution, { button: "test", editor }), "✅");
+  same(await solved(), true);
+
+  await tab.visit(page, ".tour-runner");
+  same(await code(), solution);
+  same(await solved(), true);
+  await tab.run(reset);
+  await tab.visit(page, ".tour-runner");
+  same(await code(), starter);
+  same(await solved(), true); // solved stays solved
 }
 
 /** What a reader can do with an example in the Tour besides running it as it is. */
@@ -377,6 +419,16 @@ function tourChecks(tab: Tab, page: string): [string, () => Promise<void>][] {
         await tab.run(`${first.stop}.click()`);
         await running;
         same(await tab.output(first), "1\nStopped.\n");
+      },
+    ],
+    [
+      "a challenge works in a browser that refuses to store anything",
+      async () => {
+        await tab.visit(page, ".tour-runner");
+        await tab.run(`Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new Error("refused"); }`);
+        const editor = challengeEditor("hello/birthday_card");
+        const solution = await readFile(join(CHALLENGES, "solutions", "hello", "birthday_card.tide"), "utf8");
+        has(await tab.play(solution, { button: "test", editor }), "All 2 tests pass.");
       },
     ],
     [
@@ -522,6 +574,11 @@ async function runChecks(tab: Tab, page: string, other: string, browser: string)
 
   const examples = (await listExamples()).filter((example) => !BY_CHANCE.includes(example));
   const lessons = (await readdir(TOUR)).sort();
+  const challenges = (await readdir(CHALLENGES, { recursive: true }))
+    .map((path) => path.replaceAll("\\", "/"))
+    .filter((path) => path.endsWith(".tide") && !path.startsWith("solutions/"))
+    .map((path) => path.slice(0, -".tide".length))
+    .sort();
   const lessonPage = (lesson: string) => new URL(`../tour/${basename(lesson, ".md")}/`, page).href;
   const checks: [string, () => Promise<void>][] = [
     ...examples.map((example): [string, () => Promise<void>] => [example, () => runExample(tab, example)]),
@@ -537,6 +594,10 @@ async function runChecks(tab: Tab, page: string, other: string, browser: string)
     ...lessons.map((lesson): [string, () => Promise<void>] => [
       `every example in the Tour's ${lesson} runs in place`,
       async () => runLesson(tab, lessonPage(lesson), findSnippets(lesson, await readFile(join(TOUR, lesson), "utf8"))),
+    ]),
+    ...challenges.map((id): [string, () => Promise<void>] => [
+      `the challenge ${id} can be solved, and is remembered`,
+      () => solveChallenge(tab, lessonPage(`${id.split("/")[0]}.md`), id),
     ]),
     ...tourChecks(tab, lessonPage("hello.md")),
   ];

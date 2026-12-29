@@ -1,0 +1,34 @@
+## Not enough money
+## `withdraw(balance, amount)` gives what's left in an account. Make it fail with the message `Not enough money.` when the amount is more than the balance.
+##
+## The code below the function already handles the failure.
+
+withdraw(balance, amount) {
+  balance - amount
+}
+
+for amount in [20, 80] {
+  let left = withdraw(50, amount) else err {
+    print("Can't take out {amount}: {err}")
+    continue
+  }
+  print("Took out {amount}, {left} left")
+}
+
+test "takes money out" {
+  assert withdraw(50, 20) == 30
+}
+
+test "the last of the money can go" {
+  assert withdraw(50, 50) == 0
+}
+
+test "fails when there isn't enough" {
+  let result = withdraw(50, 51) else { "failed" }
+  assert result == "failed"
+}
+
+test "says why" {
+  let result = withdraw(50, 80) else err { "{err}" }
+  assert result == "Not enough money."
+}

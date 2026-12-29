@@ -1,0 +1,20 @@
+## Shout the long words
+## Change `shout_long(words, least)` so it keeps only the words with at least `least` letters, and gives them back in capitals.
+
+shout_long(words, least) {
+  words
+}
+
+print(shout_long(["sea", "seaweed", "fig", "coral"], 5))
+
+test "keeps the long words, in capitals" {
+  assert shout_long(["sea", "seaweed", "coral"], 5) == ["SEAWEED", "CORAL"]
+}
+
+test "a word with exactly that many letters counts" {
+  assert shout_long(["fig", "plum"], 4) == ["PLUM"]
+}
+
+test "gives an empty list when every word is short" {
+  assert shout_long(["a", "be"], 3) == []
+}

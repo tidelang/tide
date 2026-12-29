@@ -1,12 +1,19 @@
 ---
 // Wraps every page's text, in place of Starlight's own component (see
-// `components` in astro.config.mjs). It adds one thing: in the lessons of
-// the Tour, the examples can be edited and run.
+// `components` in astro.config.mjs). It adds two things to the lessons of
+// the Tour: their challenges, after the text, and a script that makes the
+// examples and challenges ones you can edit and run.
 import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+import { challengesFor } from "../challenges.js";
+import Challenges from "./Challenges.astro";
 import TourExamples from "./TourExamples.astro";
 
-const inTour = Astro.locals.starlightRoute.id.startsWith("tour/");
+const { id } = Astro.locals.starlightRoute;
+const challenges = challengesFor(id);
 ---
 
-<Default><slot /></Default>
-{inTour && <TourExamples />}
+<Default>
+  <slot />
+  {challenges.length > 0 && <Challenges challenges={challenges} />}
+</Default>
+{id.startsWith("tour/") && <TourExamples />}

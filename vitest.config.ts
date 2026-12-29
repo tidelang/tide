@@ -13,7 +13,7 @@ export default defineConfig({
     testTimeout: 30_000,
     coverage: {
       provider: "v8",
-      include: ["src/**/*.ts", "hosts/**/*.ts", "cli/**/*.ts"],
+      include: ["src/**/*.ts", "hosts/**/*.ts", "cli/**/*.ts", "site/src/tidepool/progress.ts"],
       exclude: [
         // Only types, no code that runs.
         "src/ast.ts",
