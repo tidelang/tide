@@ -1,12 +1,12 @@
 // The challenges at the end of Tour lessons: the ones in challenges/, the
 // code that reads and checks them (src/challenge.ts), and what the site
-// remembers about them (site/src/tidepool/progress.ts).
+// remembers about them (hosts/progress.ts).
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { WorkerHost, type ToPage } from "../hosts/browser.js";
-import { Progress, type Store } from "../site/src/tidepool/progress.js";
+import { Progress, type Store } from "../hosts/progress.js";
 import { checkChallenge, readChallenge } from "../src/challenge.js";
 import { format } from "../src/index.js";
 import { MemoryHost, runToText } from "./run.js";

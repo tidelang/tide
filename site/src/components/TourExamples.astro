@@ -11,7 +11,7 @@
 // changed program prints.
 //
 // A challenge (Challenges.astro) becomes an editor the same way. It also
-// gets a Check button, and keeps the learner's code (tidepool/progress.ts).
+// gets a Check button, and keeps the learner's code (hosts/progress.ts).
 import EditorStyles from "./EditorStyles.astro";
 ---
 
@@ -50,7 +50,7 @@ import EditorStyles from "./EditorStyles.astro";
 
 <script>
   import { Editor } from "../tidepool/editor.js";
-  import { Progress } from "../tidepool/progress.js";
+  import { Progress } from "../../../hosts/progress.js";
   import { Runner } from "../tidepool/runner.js";
 
   /** Makes one code block, the page's `number`th, an example or a challenge to edit and run. */

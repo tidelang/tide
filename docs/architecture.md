@@ -58,6 +58,7 @@ A program can `use` other files: `src/files.ts` finds and parses them all before
 | `hosts/terminal.ts` | Takes the hidden codes out of text shown in a terminal |
 | `hosts/disk.ts` | Where `NodeFiles` puts changes: on the disk, or for `tide test` in memory on top of it |
 | `hosts/memory-files.ts` | A pretend folder in memory, for Tidepool and the tests. Left out of the npm package |
+| `hosts/progress.ts` | What the browser remembers about a challenge: the learner's code, and whether it's solved. Left out of the npm package |
 | `hosts/clock.ts` | The clock and the world's time zones, from `Date.now` and `Intl`, shared by both hosts |
 | `hosts/web.ts` | Real waiting (`setTimeout`), chance and web requests (`fetch`, with a 30-second timeout), shared by both hosts |
 | `hosts/node.ts` | `Host` for the terminal, using Node's `readline`. Shared line reader for the REPL and `input()`. Takes streams as arguments so tests can drive it |

@@ -47,7 +47,7 @@ The first `##` line is the title and the rest is the task. The code up to the fi
 
 ## What the site remembers
 
-`site/src/tidepool/progress.ts` keeps the learner's code and whether they solved it in the browser's `localStorage`, one entry per challenge (`tide:challenge:lists/playlist`). Nothing is sent anywhere. Reset forgets the code and keeps the tick. In a browser that refuses to store anything, challenges still work and are forgotten when the page closes.
+`hosts/progress.ts` keeps the learner's code and whether they solved it in the browser's `localStorage`, one entry per challenge (`tide:challenge:lists/playlist`). Nothing is sent anywhere. Reset forgets the code and keeps the tick. In a browser that refuses to store anything, challenges still work and are forgotten when the page closes.
 
 ## The pieces on the site
 

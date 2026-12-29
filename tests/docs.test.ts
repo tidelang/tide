@@ -112,6 +112,15 @@ describe("docs stay in sync with the code", () => {
     expect(await read("CHANGELOG.md")).toContain(`## ${VERSION}`);
   });
 
+  // CI runs these tests without installing the site's packages, and a file in
+  // site/ can't be loaded without them (its tsconfig comes from Astro). It
+  // works on a computer that has them, so only CI would notice.
+  it("the tests don't import code from site/", async () => {
+    for (const name of (await readdir(new URL("tests/", root))).filter((file) => file.endsWith(".ts"))) {
+      expect(await read(`tests/${name}`), name).not.toMatch(/(from|import\()\s*"[^"]*\/site\//);
+    }
+  });
+
   it("src/ never imports Node or browser APIs (everything goes through Host)", async () => {
     for (const file of (await sourceFiles()).filter((f) => f.startsWith("src/"))) {
       const code = await read(file);
