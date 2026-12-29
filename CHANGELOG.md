@@ -4,6 +4,9 @@ What changed in each version, newest first. Add to **Unreleased** with every cha
 
 ## Unreleased
 
+- **Programs in several files:** `use "./shapes.tide"` runs another file and gives you what it makes as `shapes.area(2)`, types included: `shapes.Circle`. Names that start with `_` stay private to their file. A missing file stops the program before it starts, and errors say which file they're in (new codes `E127`, `E128` and `E235`). It works in the terminal, not yet in Tidepool.
+- **A `match` case can take a record apart:** `Circle(r) => r * r` fits a `Circle` and names its field. Fields can go by name, and patterns inside each other: `Line(Point(x, _), end)` (new code `E126`). **If a case compared with a new record made from a name, like `Point(x, 0)`, `x` is now a new name.** Compare in the case's block instead.
+- Hints for `import`, `from`, `require` and `export`.
 - `delete_file("draft.txt")` deletes a file for good. It takes one file at a time, and never a folder, a link, a file that's protected against changes, or a Tide program. In `tide test` it only pretends to.
 - A program can't rename a Tide program any more, as it already couldn't write one.
 - `tide fmt --check cart.tide` says whether a program is tidy without changing it, with exit code 1 if it isn't. `tide fmt` now stops at an option it doesn't know, before it changes anything.

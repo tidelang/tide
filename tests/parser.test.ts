@@ -200,7 +200,7 @@ describe("parser", () => {
 
   it("names features that aren't built yet, as statements or as values", () => {
     expect(parseError("let y = then").message).toBe("Expected a value here, but found 'then'.");
-    expect(parseError("let y = use").message).toBe("'use' isn't supported yet.");
+    expect(parseError("use math")).toMatchObject({ code: "E117", hint: expect.stringContaining('"./math.tide"') });
   });
 
   it("parses named values in calls, after the values given in order", () => {
@@ -444,6 +444,78 @@ describe("match", () => {
     const late = parseError("match x {\n  _ => 1\n  2 => 3\n}");
     expect(late.message).toBe("This case can never be reached: the _ case above it fits everything.");
     expect(late.span.line).toBe(3);
+  });
+});
+
+describe("match cases that take a record apart", () => {
+  const cases = (code: string) => {
+    const [stmt] = parseSource(`match x {\n  ${code}\n}`).statements;
+    return stmt.kind === "ExprStmt" && stmt.expr.kind === "Match" ? stmt.expr.cases : [];
+  };
+
+  it("reads new names, _, values, ranges and records inside", () => {
+    expect(cases("Line(Point(x: 0, y: a), _, limit + 1, 1 to 5, b,) => 1")).toMatchObject([
+      {
+        names: ["a", "b"],
+        patterns: [
+          {
+            kind: "TakeApart",
+            type: { name: "Line" },
+            inOrder: [
+              {
+                kind: "TakeApart",
+                type: { name: "Point" },
+                inOrder: [],
+                named: [
+                  { name: "x", pattern: { kind: "Int" } },
+                  { name: "y", pattern: { kind: "NewName", name: "a" } },
+                ],
+              },
+              { kind: "Wildcard" },
+              { kind: "Binary" },
+              { kind: "Range" },
+              { kind: "NewName", name: "b" },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(cases("Circle(r), Square(r) => 1")).toMatchObject([{ names: ["r"], patterns: [{}, {}] }]);
+  });
+
+  it("still compares with a call that isn't a type's, or is only part of something", () => {
+    for (const code of ["limit()", "Item(1).price", "Item(1) == y", "shop.limit(1)", "Circle"]) {
+      const [{ patterns, names }] = cases(`${code} => 1`);
+      expect(patterns[0].kind, code).not.toBe("TakeApart");
+      expect(names).toEqual([]);
+    }
+  });
+
+  it("explains mistakes", () => {
+    const error = (code: string) => {
+      const { code: number, message, hint, span } = parseError(`match x {\n  ${code}\n}`);
+      return { number, message, hint, column: span.column };
+    };
+    expect(error("Rect(a, a) => 1")).toMatchObject({
+      number: "E126",
+      message: "This case already names something 'a'.",
+      column: 11,
+    });
+    const missing = "This part of the case doesn't name 'b', but another part does.";
+    expect(error("Rect(a, b), Rect(a) => 1")).toMatchObject({ number: "E126", message: missing, column: 15 });
+    expect(error("Rect(a), Rect(a, b) => 1")).toMatchObject({ number: "E126", message: missing, column: 3 });
+    expect(error("5, Rect(b) => 1")).toMatchObject({ message: missing, column: 3 });
+    expect(error("Rect(Circle) => 1")).toMatchObject({
+      number: "E126",
+      message: "'Circle' looks like a type, but here it would be a new name.",
+      hint: "To check for any Circle, write Circle(). To name the field, use small letters.",
+    });
+    expect(error("Int(n) => 1")).toMatchObject({ number: "E126", message: "A case can't take an Int apart." });
+    expect(error("Rect(w: a, w: b) => 1")).toMatchObject({ number: "E113", message: "'w' is given twice." });
+    expect(error("Rect(w: a, b) => 1")).toMatchObject({ number: "E113", column: 14 });
+    expect(error("Rect(a if) => 1").message).toBe("Expected a comma or ) after this field.");
+    expect(error("Rect(a) if a > 1 => 1").hint).toContain("Put the if after the =>");
+    expect(parseError(`match x { ${"A(".repeat(201)}${")".repeat(201)} => 1 }`).code).toBe("E108");
   });
 });
 

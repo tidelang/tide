@@ -15,8 +15,8 @@ Tide grows in small versions. Each one ships when its goal works end to end.
 
 ## Later
 
-- **Pulling values out in a `match`:** a case like `Circle(r) => r * r` that checks a record and names its fields.
-- **Imports with `use`:** programs in more than one file.
+- **Libraries with `use math`:** today, [`use`](../reference/several-files/) works with your own files.
+- **Several files in Tidepool:** there, a program is one file for now.
 - **Installing without Node.js:** a download that needs nothing else.
 - **More browser testing:** the Chrome check of Tidepool on every change, not only before a release. Then, possibly, automatic checks of Tidepool in Firefox and Safari as well as Chrome, and in older versions of each.
 - **More time zone testing:** a guarantee that every change is compared with Temporal, JavaScript's newest date tools.

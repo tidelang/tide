@@ -12,12 +12,13 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check as checkProgram, parseSource, run, runTests, type Host } from "../src/index.js";
+import { check as checkProgram, readProgram, run, runTests, type Host } from "../src/index.js";
 import { systemClock } from "../hosts/clock.js";
 import { MemoryFiles } from "../hosts/memory-files.js";
-import type { Clock, NoAnswer, WebPage } from "../src/host.js";
+import { NodeFiles } from "../hosts/node-files.js";
+import type { Clock, NoAnswer, ProgramFile, WebPage } from "../src/host.js";
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../examples/", import.meta.url));
 
@@ -151,18 +152,41 @@ export async function runToText(
   answers: string[] = [],
   tests = false,
   check = false,
+  files = new MemoryFiles(),
 ): Promise<string> {
-  const host = new MemoryHost(answers);
+  const host = new MemoryHost(answers, {}, files);
   const options = { host, fileName, check };
   const result = tests ? await runTests(source, options) : await run(source, options);
   if (result.ok && !source.includes(NEVER_REACHED)) {
-    const alarms = checkProgram(parseSource(source)).map(({ error }) => error.message);
+    const alarms = checkProgram(await readProgram(source, { files, fileName })).map(({ error }) => error.message);
     if (alarms.length > 0) throw new Error(`This program runs, but the checker says: ${alarms.join(" ")}\n\n${source}`);
   }
   const lines = [...host.output];
   if (!result.ok) lines.push(result.message);
   else if ("report" in result) lines.push(result.report);
   return lines.length === 0 ? "" : lines.join("\n") + "\n";
+}
+
+/**
+ * A program in several files, written as one text: what's after a line like
+ * `# shapes.tide` is that file, and what's before the first is the program.
+ */
+export function splitFiles(text: string): { source: string; files: MemoryFiles } {
+  const [source, ...parts] = text.split(/^# (\S+\.tide)\n/m);
+  const files: Record<string, string> = {};
+  for (let i = 0; i < parts.length; i += 2) files[parts[i]] = parts[i + 1];
+  return { source, files: new MemoryFiles(files) };
+}
+
+/** Pretend files, except that `use` finds the real programs beside an example. */
+class ExampleFiles extends MemoryFiles {
+  constructor(private readonly folder: string) {
+    super();
+  }
+
+  override program(path: string, from: string | null): Promise<ProgramFile> {
+    return new NodeFiles(this.folder, [EXAMPLES_DIR]).program(path, from);
+  }
 }
 
 /** Every .tide file under examples/, as paths relative to it. */
@@ -177,7 +201,8 @@ export async function runExample(relativePath: string): Promise<string> {
     (text) => text.split(/\r?\n/).slice(0, -1),
     () => [],
   );
-  return runToText(source, basename(relativePath), answers, relativePath.split(/[\\/]/)[0] === "tests", true);
+  const files = new ExampleFiles(dirname(join(EXAMPLES_DIR, relativePath)));
+  return runToText(source, basename(relativePath), answers, relativePath.split(/[\\/]/)[0] === "tests", true, files);
 }
 
 // `tsx tests/run.ts` regenerates the .out files.

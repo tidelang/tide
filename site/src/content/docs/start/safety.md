@@ -57,7 +57,7 @@ The limits make accidents and tricks harder. They can't tell whether a program i
 - **Read it first.** `tide explain program.tide` says what each line does in plain English, without running it.
 - **Run it from an empty folder** if you don't fully trust it. Inside the folder, a program can change or delete any ordinary file, including scripts that other tools run. Don't use your home folder or a project.
 - **Ask why it needs a flag.** Be careful when someone tells you to add one, whether that's a website, a message or an AI. Allow the smallest folder that works.
-- **Mind what you give it.** A program can send away what you type into it, its arguments, and anything written in its own code.
+- **Mind what you give it.** A program can send away what you type into it, its arguments, and anything written in its own code. That includes other `.tide` files in the folder, which it can get with `use`. Never write a password in a program.
 - **Keep copies** of files that matter. `write_file` replaces what was there, and what `delete_file` deletes doesn't go to the trash.
 
 ### If you let an AI agent run commands

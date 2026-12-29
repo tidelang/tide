@@ -271,7 +271,13 @@ async function runExample(tab: Tab, example: string): Promise<void> {
     () => [],
   );
   const button = example.startsWith("tests") ? "test" : "run";
-  const output = await tab.play(await read(".tide"), { button, answers });
+  const source = await read(".tide");
+  const output = await tab.play(source, { button, answers });
+  if (/^use "/m.test(source)) {
+    // In Tidepool a program is one file, so there's nothing to use, and it says so.
+    if (!output.includes("Here, a program is only one file.")) throw new Error(`Got: ${output}`);
+    return;
+  }
   // Every program in Tidepool is called main.tide.
   const wanted = (await read(".out")).replaceAll(basename(example), "main.tide");
   same(output, wanted.replaceAll(UNREACHABLE, UNREACHABLE_HERE));

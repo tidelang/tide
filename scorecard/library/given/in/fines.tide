@@ -1,0 +1,8 @@
+# What a late book costs. Every desk in the library uses this file.
+let _first_week = 0.25
+let _after_that = 0.50
+
+fine_for(days_late: Int): Decimal {
+  let early = min([days_late, 7])
+  round(early * _first_week + (days_late - early) * _after_that, 2)
+}

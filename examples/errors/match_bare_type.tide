@@ -1,0 +1,7 @@
+type Circle { radius }
+
+let shape = Circle(2)
+print(match shape {
+  Circle => "round"
+  _ => "something else"
+})

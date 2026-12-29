@@ -1,0 +1,39 @@
+# A match case can take a record apart: it checks the type and names the fields.
+type Circle { radius }
+type Rect { width, height }
+
+area(shape) = match shape {
+  Circle(r) => 3.14 * r * r
+  Rect(w, h) => w * h
+}
+
+for shape in [Circle(2), Rect(3, 4)] {
+  print("{shape} has an area of {area(shape)}")
+}
+
+# A field can also have to be a value, or in a range. _ fits anything.
+describe(shape) = match shape {
+  Circle(0) => "a dot"
+  Circle(1 to 5) => "a small circle"
+  Rect(height: 0, width: w) => "a line {w} long"
+  Rect(_, 1 to 5) => "a low rectangle"
+  Circle(), Rect() => "a big shape"
+}
+
+for shape in [Circle(0), Circle(3), Rect(9, 0), Rect(9, 2), Rect(9, 9)] {
+  print(describe(shape))
+}
+
+# Records can hold records, and a case can look inside them too.
+type Address { city, country }
+type Person { name, address }
+
+greet(person) = match person {
+  Person(name, Address(country: "Portugal")) => "Olá, {name}!"
+  Person(name, Address(city)) => "Hello, {name} from {city}!"
+  Person(name, none) => "Hello, {name}!"
+}
+
+print(greet(Person("Ana", Address("Lisbon", "Portugal"))))
+print(greet(Person("Sam", Address("Leeds", "England"))))
+print(greet(Person("Kim", none)))

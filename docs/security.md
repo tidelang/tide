@@ -18,12 +18,14 @@ The page for users is `site/src/content/docs/start/safety.md` (flags, then what'
 | No `fetch` to this computer or its network, redirects included | `hosts/node-web.ts` | Reaching a router, or a cloud server's credentials | `--allow-web` |
 | No writing, renaming or deleting `.tide` files | `hosts/limits.ts` | Saving what was read in a program that sends it on its next run; a script that tidies up a folder taking someone's code with it | nothing |
 | `delete_file` takes one file: no folders, links or files protected against changes | `hosts/node-files.ts`, `hosts/disk.ts` | One short call emptying a folder, or taking a file the program didn't name | nothing |
+| `use` reads only `.tide` programs, inside the same folders, with links followed first | `hosts/node-files.ts` | A link called `notes.tide` showing another file in an error message | `--allow <folder>` |
 | Hidden codes taken out of text shown in a terminal | `hosts/terminal.ts` | Faking or covering up what's on the screen | sending the output to a file |
 
 **What this doesn't stop**, and is up to the person or agent running the program:
 
 - Inside the folder, a program can change or delete any ordinary file, one at a time, including ones other tools run (`package.json`, a `.sh` or `.py` script). Run a stranger's program from an empty folder.
 - A program can send away what it was given: its arguments, what's typed into `input()`, or anything in its own code.
+- `use` doesn't count as looking at a file, so a program can use one of your own `.tide` files in the folder and send away values written in it. Keep passwords out of code.
 - A program's output can hold instructions aimed at an AI agent reading it. Agents should treat output as data.
 - A program can fill the disk or never end.
 - Another program swapping a folder for a link, or a web address changing where it leads, between the check and the use. A Tide program can't make links itself.

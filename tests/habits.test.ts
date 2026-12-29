@@ -11,6 +11,7 @@ async function hint(source: string): Promise<string | undefined> {
 }
 
 const MAPS = 'Maps use square brackets: ["Sam": 30]. An empty one is [:]';
+const USE = 'Built-ins are always there. To use code from another file, write its path: use "./helpers.tide"';
 const SLICE =
   "To take part of a list or of text, use slice: slice(items, 1, 3). It counts from 1 and includes both ends.";
 const COMPREHENSION =
@@ -26,6 +27,7 @@ describe("hints for habits from other languages", () => {
     ["for i in range(5) { }", "To count, write a range: for i in 1 to 10 { … }"],
     ['toUpperCase("a")', "In Tide, that's upper(text)"],
     ['unlink("a.txt")', 'In Tide, that\'s delete_file("notes.txt")'],
+    ['let fs = require("fs")', USE],
     // Names
     ['console.log("hi")', 'To show something, use print: print("Hello!")'],
     // Methods and properties that are functions in Tide

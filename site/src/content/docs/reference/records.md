@@ -34,6 +34,37 @@ Item(name: "Tea", price: 3, qty: 1)
 - A type is a value too: it prints as `<type Item>`, and can be passed like a function: `map(names, Item)`.
 - A type can be used in an annotation: `let tea: Item = …`.
 
+## Taking a record apart
+
+A [`match`](../control-flow/#match) case can check a record's type and name its fields. The names last for that case only:
+
+```tide
+type Circle { radius }
+type Rect { width, height }
+
+describe(shape) = match shape {
+  Circle(0) => "a dot"
+  Circle(r) => "a circle {r * 2} wide"
+  Rect(_, 1 to 5) => "a low rectangle"
+  Rect(height: h) => "a rectangle {h} high"
+}
+print(describe(Circle(3)))
+print(describe(Rect(9, 2)))
+print(describe(Rect(4, 8)))
+```
+
+```text title="Output"
+a circle 6 wide
+a low rectangle
+a rectangle 8 high
+```
+
+- Fields go in order or by name, as when you make a record. You can leave out the ones you don't need: `Circle()` fits every `Circle`.
+- In the brackets, a name is a new one, `_` skips a field, and anything else has to fit: a value, a range, or another record, like `Person(name, Address(city))`.
+- To compare a field with a variable, name the field and use `if` in the case's block.
+- Patterns that share a case must make the same names: `Rect(side, _), Rect(_, side) => side`.
+- `Circle` without brackets is an error, since that's the type itself and not a record.
+
 ## Methods
 
 Methods are functions written inside the type. They reach the record they were called on through `self`, without listing it as a parameter:

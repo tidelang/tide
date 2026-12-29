@@ -20,6 +20,7 @@ Tide is a small, friendly programming language for learning to code and writing 
 - Throw a `TideFailure` for an expected failure a correct program can meet (bad text given to `int`, input that ended) and a plain `TideError` for a bug: `else err` catches only failures.
 - Never look up a Tide name in a plain object (`table[name]`, `name in table`): objects also answer to `constructor`, `toString` and `__proto__`. Use a `Map` (see `BUILTINS`).
 - What an operation needs, and its error, go in `src/rules.ts` (or a built-in's `check`), so the checker and the interpreter share them. The checker must never report something that could work, and only a mistake on a line that's sure to run (`maybe()` in `src/checker.ts` marks what isn't) may stop a program: `runToText` in the tests fails on a false alarm. If a test needs a mistake on a line that never runs, add `NEVER_REACHED`.
+- `parseSource` doesn't open the files a program `use`s; `readProgram` (`src/files.ts`) does, so use that to run or check one. A span without `file` is in the main program.
 - A new line ends a statement, except when the line ends with an operator, comma or open bracket, or the next line starts with `then`, `and`, `or` or `.`.
 
 ## Architecture

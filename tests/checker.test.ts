@@ -8,9 +8,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BUILTINS } from "../src/builtins.js";
-import { Interpreter, check, parseSource, run, type Finding } from "../src/index.js";
+import { Interpreter, check, parseSource, readProgram, run, type Finding } from "../src/index.js";
 import { typeName } from "../src/values.js";
 import { MemoryFiles } from "../hosts/memory-files.js";
+import { NodeFiles } from "../hosts/node-files.js";
 import { EXAMPLES_DIR, MemoryHost, listExamples } from "./run.js";
 
 const findings = (source: string, tests = false) => check(parseSource(source), { tests });
@@ -800,6 +801,57 @@ describe("matches with a missing case", () => {
     expect(stops('let x = "maybe"\nmatch x { "yes" => 1 }')).toEqual([2]);
     quiet("let x = 5\nf(n) = match x { n => 1 }");
   });
+
+  it("knows which records have a case", () => {
+    const types = "type A { x }\ntype B { x: Bool?, y = 1 }\n";
+    const from = (value: string, cases: string) => missing(`${types}match ${value} { ${cases} }`);
+    expect(from("A(1)", "A(5) => 1")).toBe("other As");
+    expect(from("A(1)", "A(1 to 5) => 1")).toBe("other As");
+    expect(from("pick([A(1), B(true)])", "A(n) => 1")).toBe("Bs");
+    expect(from("A(A(1))", "A(A(2)) => 1")).toBe("other As");
+    // Nothing is known of a parameter, so the cases show what it could be.
+    expect(missing(`${types}f(s) { match s { A(5) => 1 } }`)).toBe("other As");
+    expect(missing(`${types}f(s) { match s { A("x"), B(x: false, y: 5) => 1 } }`)).toBe("other As or other Bs");
+    expect(missing(`${types}f(s, t: A) { match s { t => 1 } }`)).toBe("other Records");
+    expect(missing(`${types}f(s: A, t: A) { match s { t => 1 } }`)).toBe("other As");
+
+    quiet(`${types}f(s) = match s {\n  A(5) => 1\n  A(n) => n\n  B(x) => x\n}`);
+    quiet(`${types}f(b: B) = match b {\n  B(true) => 1\n  B(false) => 2\n  B(none) => 3\n}`);
+    quiet(`${types}f(a: A) = match a {\n  A(A()) => 1\n  A(B()) => 2\n}`);
+    quiet(`${types}f(a: A, n) = match a { A(n.size) => 1 }`);
+  });
+});
+
+describe("matches that take a record apart", () => {
+  const types = "type A { n: Int }\ntype B { n: String, more: Int? }\n";
+
+  it("know what the names could be", () => {
+    expect(mistake(`${types}f(s) = match s { A(n) => upper(n) }`)).toContain("upper");
+    expect(mistake(`${types}f(s) = match s { B(n) => n + 1 }`)).toBe("Can't add a String and an Int.");
+    quiet(`${types}f(s) = match s { A(n), B(n) => n + 1 }`);
+    expect(mistake(`${types}f(s) = match s { A(n), B(n) => n + true }`)).toContain("Can't add");
+    expect(mistake("type A { x }\nmatch A(1) { A(x) => { x = 2 } }")).toContain("made by a case");
+    expect(mistake("type A { x }\nmatch A(1) { A(x) => { let x = 2 } }")).toContain("already exists");
+    expect(mistake("type A { x }\nmatch A(1) { A(x) => 1 }\nprint(x)")).toBe("Unknown name 'x'.");
+  });
+
+  it("warn about none, unless there's a case for it", () => {
+    const start = `${types}f(b: B) = match b {\n`;
+    expect(findings(`${start}  B(_, m) => m + 1\n}`).map(({ kind }) => kind)).toEqual(["warning"]);
+    quiet(`${start}  B(_, none) => 0\n  B(_, m) => m + 1\n}`);
+    quiet(`${types}type C { b: B }\nf(c: C) = match c {\n  C(B(_, none)) => 0\n  C(B(_, m)) => m + 1\n}`);
+  });
+
+  it("find cases that can't work", () => {
+    expect(mistake(`${types}f(s) = match s { A(a, b) => 1 }`)).toBe("A has 1 field, but this case has 2.");
+    expect(mistake(`${types}f(s) = match s { C(a) => a + "x" }`)).toBe("Unknown type 'C'.");
+    expect(mistake(`${types}match A(1) { A => 1 }`)).toContain("This case is the type A itself");
+    quiet(`${types}f(s) = match s {\n  A => 1\n  _ => 2\n}`);
+  });
+
+  it("are quiet when a type's name could mean two things", () => {
+    quiet(`${types}f(s) {\n  g() = match s { A(n, m) => n }\n  type A { n, m }\n  g()\n}`);
+  });
 });
 
 describe("where it fits in", () => {
@@ -957,10 +1009,11 @@ describe("where it fits in", () => {
 
   it("finds nothing in the examples, and the right mistake first in the ones with errors", async () => {
     for (const example of await listExamples()) {
-      const source = await readFile(join(EXAMPLES_DIR, example), "utf8");
+      const path = join(EXAMPLES_DIR, example);
+      const source = await readFile(path, "utf8");
       let program;
       try {
-        program = parseSource(source);
+        program = await readProgram(source, { files: new NodeFiles(EXAMPLES_DIR), fileName: path });
       } catch {
         continue; // a mistake in how it's written, which is found before this
       }

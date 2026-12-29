@@ -42,6 +42,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `??` fallbacks and optional types `Int?` | ✅ | `examples/maps.tide` |
 | Errors as values: `else err { … }`, `fail(message)`, `Error` values; `int`, `decimal` and `input` fail in expected ways | ✅ | `examples/failures.tide` |
 | `match` with values, ranges, several patterns per case and `_`; no case fitting is an error | ✅ | `examples/match.tide` |
+| `match` cases that take a record apart: `Circle(r) => r * r`, by field name, inside each other (`E126`) | ✅ | `examples/match_records.tide`, `examples/errors/match_bare_type.tide` |
 | `type` records with fields, defaults, methods and `self`; `with` copies; field changes in a `var`; types in annotations | ✅ | `examples/records.tide` |
 | `then` pipelines: `text then trim then split(" ")` | ✅ | `examples/pipelines.tide` |
 | Type checker, part 1: names, operators, conditions, calls, fields, annotations, `let`; `tide check` | ✅ | `tests/checker.test.ts`, `examples/errors/checked_first.tide` |
@@ -55,7 +56,8 @@ Where the implementation stands against the spec. Update this with every change 
 | `random(1 to 6)` and `pick(items)` | ✅ | `examples/random.tide`, `examples/guess.tide` |
 | `json(text)`: JSON into maps and lists, with exact numbers (`src/json.ts`) | ✅ | `examples/json.tide`, `tests/json.test.ts` |
 | Errors list the function calls that led to them | ✅ | `examples/errors/call_chain.tide` |
-| `use` imports | ❌ later | |
+| `use "./shapes.tide"`: programs in several files, with names and types through the file's name, `shapes.area(c)` (`src/files.ts`; `E127`, `E128`, `E235`) | ✅ | `examples/use/shop.tide`, `examples/errors/use_name_alone.tide`, `tests/use.test.ts` |
+| `use math`: libraries by name | ❌ later (`E117`) | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
 | `sort` with `by` and `largest_first`, `min`, `max`, `reverse`, `contains` (lists and text) | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
 | `replace`, `starts_with`, `ends_with`, `slice` (lists and text), `find`; `.insert_at` and `.remove_at` on lists | ✅ | `examples/parts.tide`, `tests/builtins.test.ts` |
@@ -80,7 +82,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `tide check --json file.tide …`: the same findings as JSON, in a versioned shape (`CheckReport` in `cli/main.ts`) | ✅ `tests/cli.test.ts` |
 | `tide fmt file.tide …`: tidies files in place, keeping their line breaks. `tide fmt --check` only says which aren't tidy | ✅ `tests/format.test.ts`, `tests/cli.test.ts` |
 | `tide explain file.tide:4` and `tide explain file.tide`: what lines of code do, in English; an Explain button in Tidepool | ✅ `tests/explain.test.ts` |
-| Error codes (`E101`–`E125` while reading, `E201`–`E232` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
+| Error codes (`E101`–`E128` while reading, `E201`–`E235` while running, `E301` only from `tide check`), `tide explain E201`, a docs page per code (`site/src/pages/errors/`), all from `src/explanations.ts` | ✅ `tests/explanations.test.ts` |
 | `tide agents`, `tide agents --global`: copies the guide for AI agents into a project or the home folder | ✅ `tests/agents.test.ts` |
 | For AI agents (`docs/agents.md`): the guide `skills/tide/SKILL.md`, and `llms.txt` and `llms-full.txt` on the site | ✅ `tests/skill.test.ts` |
 | Scorecard for AI agents (`/scorecard`, `scripts/scorecard.ts`): ten tasks for fresh agents that have only the guide, before each release | ✅ with Claude, `tests/scorecard.test.ts`; ❌ other models |
@@ -89,7 +91,7 @@ Where the implementation stands against the spec. Update this with every change 
 | Tests at 100% coverage, enforced by `npm run check`; CI on Linux and Windows, Node 24 and 26 | ✅ |
 | Security guardrails: pinned CI actions, Dependabot with a 7-day cooldown, no install scripts, `tests/security.test.ts` (see `docs/security.md`) | ✅ |
 | Release tags, automated npm publish | ❌ see the infrastructure roadmap below |
-| Docs site (`site/`): home, install, running programs safely, what Tide runs on, Why Tide?, 22-lesson Tour of Tide, 21-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
+| Docs site (`site/`): home, install, running programs safely, what Tide runs on, Why Tide?, 22-lesson Tour of Tide, 22-page language reference, a page per error code, roadmap, changelog; every Tide code block tested; deployed to GitHub Pages by `.github/workflows/site.yml` | ✅ `tests/site.test.ts`, `docs/site.md` |
 | Syntax highlighting: `syntax/tide.tmLanguage.json` with the Tide Light and Tide Dark themes, used by the docs site | ✅ `tests/site.test.ts` |
 | VS Code extension (`vscode/`, see `docs/vscode.md`): highlighting, comment toggling, bracket closing, indenting, the two Tide themes | ✅ works locally; not published yet (steps in `docs/vscode.md`). `tests/vscode.test.ts` |
 | Standard library page generated from `##` doc comments | ❌ waits for the standard library |
@@ -108,6 +110,9 @@ Where the implementation stands against the spec. Update this with every change 
 - Times stop at whole seconds, and dates are only in the everyday (Gregorian) calendar, with English names for months and weekdays.
 - `fetch` only gets pages; it can't send data. Text patterns (regular expressions) aren't built.
 - There's no way to delete a folder, make an empty one, or keep Tidepool's pretend files after a program ends.
+- A program run from another folder (`tide run ../shop/app.tide`) needs `--allow ../shop` for its `use`s, since files are limited to the folder `tide` is run from.
+- `tide check` has no `--allow`, so it only warns about a `use` outside the folder, and can't look inside that file. Tidepool runs one file, so `use` doesn't work there.
+- Only records can be taken apart in a `match` case, not lists or maps.
 - The CLI has no runaway-loop guard (Ctrl+C stops it). Tidepool's Stop button ends the program's Web Worker.
 - Tidepool's editor is a text box with colours behind it: no auto-indent or bracket matching.
 - In the REPL, an error inside a function made on an earlier line shows the current line's code, since each entry's lines are counted from 1.
@@ -130,4 +135,4 @@ In order; the first item is next.
    1. Tour examples to edit and run in place. Auto-indent would need a real editor (CodeMirror, as the spec suggests, needs the owner's OK as a dependency).
    2. Publishing the VS Code extension and adding it to the docs site. The steps are in `docs/vscode.md`, "Later: sharing it with everyone".
    3. Challenges in Tidepool.
-2. **Later:** pulling values out in a `match` case, `use` imports, and running the scorecard with other companies' models and a local one (`docs/agents.md`).
+2. **Later:** `use math` for libraries, and running the scorecard with other companies' models and a local one (`docs/agents.md`).

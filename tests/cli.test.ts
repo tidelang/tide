@@ -16,8 +16,13 @@ import { VERSION } from "../src/version.js";
 /** What a program gets when nothing is given to it. */
 const NOTHING: Given = { allow: [], allowWeb: false, args: [] };
 
-/** Fake terminal and files: records output, answers REPL lines and input() from a list. */
-function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = {}) {
+type Files = Record<string, string>;
+
+/**
+ * Fake terminal and files: records output, answers REPL lines and input()
+ * from a list. `used` are the files a program can reach.
+ */
+function fakeIO(options: { files?: Files; used?: Files; lines?: string[] } = {}) {
   const out: string[] = [];
   const err: string[] = [];
   const prompts: string[] = [];
@@ -44,7 +49,7 @@ function fakeIO(options: { files?: Record<string, string>; lines?: string[] } = 
     home: "home",
     guide: async () => "the guide",
     createHost: (from) => ({
-      files: new MemoryFiles(),
+      files: new MemoryFiles(options.used),
       args: (given.push(from), from.args),
       print: (text) => out.push(text),
       input: nextLine,
@@ -388,10 +393,28 @@ describe("tide command (in-process)", () => {
     expect(both.err.at(-1)).toBe("1 mistake found in b.tide (2 warnings).");
   });
 
+  it("shows mistakes in the files a program uses, and only warns about one that's off limits", async () => {
+    const used = { "b.tide": "f() = nope" };
+    const { io, err, closedCount } = fakeIO({ files: { "a.tide": 'use "./b.tide"\nprint(b.f)' }, used });
+    expect(await main(["check", "a.tide"], io)).toBe(1);
+    expect(err[0]).toContain("Error E201 on line 1, column 7 in b.tide");
+    expect(err.at(-1)).toBe("1 mistake found in a.tide.");
+    expect(closedCount()).toBe(1);
+
+    // `tide run --allow` might let the program use it, so it may well be fine.
+    const outside = fakeIO({ files: { "a.tide": 'use "../b.tide"\nprint(b.f)' }, used });
+    expect(await main(["check", "a.tide"], outside.io)).toBe(0);
+    expect(outside.err[0]).toContain("Warning E229 on line 1, column 5 in a.tide");
+    expect(outside.out).toEqual(["No mistakes found in a.tide (1 warning)."]);
+    const gone = fakeIO({ files: { "a.tide": 'use "./b.tide"' } });
+    expect(await main(["check", "a.tide"], gone.io)).toBe(1);
+    expect(gone.err[0]).toContain("Error E228 on line 1, column 5 in a.tide");
+  });
+
   describe("check --json", () => {
     /** Runs it, and reads what it printed. Nothing may go to stderr. */
-    async function report(files: Record<string, string>, ...args: string[]) {
-      const { io, out, err } = fakeIO({ files });
+    async function report(given: Files | { files: Files; used: Files }, ...args: string[]) {
+      const { io, out, err } = fakeIO(typeof given.files === "object" ? given : { files: given as Files });
       const code = await main(["check", ...args], io);
       expect(err).toEqual([]);
       expect(out).toHaveLength(1);
@@ -461,6 +484,16 @@ describe("tide command (in-process)", () => {
       expect(result).toMatchObject({ code: 1, report: { ok: false, unreadable: ["gone.tide"] } });
       expect(result.report.findings).toHaveLength(1);
       expect(await report({}, "--json", "gone.tide")).toMatchObject({ code: 1, report: { ok: false, findings: [] } });
+    });
+
+    it("gives each mistake once, with the file it's in, for files that use each other's code", async () => {
+      const used = { "b.tide": "f() = nope" };
+      const files = { "a.tide": 'use "./b.tide"\nprint(b.g())', ...used };
+      const { report: all } = await report({ files, used }, "--json", "a.tide", "b.tide");
+      expect(all.findings.map((f: Record<string, unknown>) => [f.file, f.line, f.message])).toEqual([
+        ["b.tide", 1, "Unknown name 'nope'."],
+        ["a.tide", 2, "Unknown name 'b.g'."],
+      ]);
     });
 
     it("still needs a file", async () => {
@@ -685,6 +718,12 @@ function tide(args: string[], stdin = "") {
 }
 
 describe("tide command (real process)", { timeout: 30_000 }, () => {
+  it("checks many files without a word from Node", () => {
+    // Node warns once 10 things listen for the same event, so each file mustn't make its own host.
+    const files = Array.from({ length: 12 }, () => "examples/hello.tide");
+    expect(tide(["check", ...files])).toMatchObject({ code: 0, stderr: "" });
+  });
+
   it("limits files to the folder it's run from, unless --allow names another", () => {
     const outside = mkdtempSync(join(tmpdir(), "tide-allow-"));
     try {

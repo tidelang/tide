@@ -75,7 +75,7 @@ describe("interpreter", () => {
   });
 
   it("explains unsupported features instead of failing strangely", async () => {
-    expect(await output("use math")).toContain("'use' isn't supported yet");
+    expect(await output("use math")).toContain("use can't get 'math' by its name yet");
   });
 
   it("makes a range used as a value into a List", async () => {
@@ -790,6 +790,84 @@ describe("match", () => {
     expect(text).toContain('No case in this match fits a String ("x").');
     expect(text).toContain("Hint: Add a last case with _ to catch everything else: _ => …");
     expect(await output("match 1 {\n  1.5 to 2 => 0\n}")).toContain("A range needs whole numbers (Int)");
+  });
+});
+
+describe("match cases that take a record apart", () => {
+  const types = "type Circle { radius }\ntype Rect { width, height }\n";
+
+  it("fits a record of that type, and names its fields in order or by name", async () => {
+    const area = "area(s) = match s {\n  Circle(r) => r * r\n  Rect(height: h, width: w) => w - h\n  _ => none\n}\n";
+    const source = `${types}${area}for s in [Circle(3), Rect(5, 2), 7, none, "Circle", Circle] { print(area(s)) }`;
+    expect(await output(source)).toBe("9\n3\nnone\nnone\nnone\nnone\n");
+  });
+
+  it("checks fields against values, ranges, _ and records inside", async () => {
+    const source = `${types}f(s) = match s {
+  Circle(0), Circle(-1) => "dot"
+  Circle(1 to 5) => "small"
+  Circle(Rect(_, 2)) => "holds a low one"
+  Circle(Circle(Circle(deep))) => "deep {deep}"
+  Circle() => "circle"
+  Rect(none) => "no width"
+  Rect(a, b) => "{a} by {b}"
+}
+let all = [Circle(0), Circle(-1), Circle(2.5), Circle(Rect(1, 2)), Circle(Rect(1, 3)), Circle(Circle(Circle("x"))), Rect(none, 1), Rect(1, none)]
+for s in all { print(f(s)) }`;
+    expect(await output(source)).toBe("dot\ndot\nsmall\nholds a low one\ncircle\ndeep x\nno width\n1 by none\n");
+  });
+
+  it("names a field even when a variable has that name already", async () => {
+    const source = `${types}let limit = 1\nmatch Circle(5) { Circle(limit) => print(limit) }\nprint(limit)`;
+    expect(await output(source)).toBe("5\n1\n");
+  });
+
+  it("gives copies that can't change", async () => {
+    const start = `${types}var c = Circle([1])\n`;
+    const kept = "match c {\n  Circle(items) => {\n    c.radius.add(2)\n    print(items)\n  }\n}";
+    expect(await output(start + kept)).toBe("[1]\n");
+    const changed = await output(`${start}match c { Circle(items) => { items.add(2) } }`);
+    expect(changed).toContain("Error E204");
+    expect(changed).toContain("'items' is a name made by a case, so it can't change.");
+    expect(changed).toContain("var my_items = items");
+    const again = await output(`${start}match c { Circle(items) => { let items = 2 } }`);
+    expect(again).toContain("Error E215");
+    expect(again).toContain("The case names it.");
+  });
+
+  it("starts afresh for each part of a case, so half a fit names nothing", async () => {
+    const source = `${types}match Rect(1, 2) { Rect(n, 9), Rect(9, n), Rect(_, n) => print(n) }`;
+    expect(await output(source)).toBe("2\n");
+  });
+
+  it("tells types with the same fields apart, and takes apart a Response", async () => {
+    const source = `${types}type Disc { radius }\nprint(match Disc(1) {\n  Circle(r) => "circle"\n  Disc(r) => "disc"\n})`;
+    expect(await output(source)).toBe("disc\n");
+    const page = 'match 5 {\n  Response(status: 200) => print("page")\n  _ => print("no page")\n}';
+    expect(await output(page)).toBe("no page\n");
+  });
+
+  it("explains a case that doesn't fit its type", async () => {
+    const error = async (pattern: string, type = types) =>
+      output(`${type}match Circle(1) {\n  ${pattern} => 1\n  _ => 2\n}`);
+    expect(await error("Circle(a, b)")).toContain("Error E208 on line 4, column 3");
+    expect(await error("Circle(a, b)")).toContain("Circle has 1 field, but this case has 2.");
+    expect(await error("Rect(a, b, c)")).toContain("Rect has 2 fields, but this case has 3.");
+    expect(await error("Rect(a, b, c)")).toContain("Its fields: width, height.");
+    const empty = await error("Empty(a)", "type Circle { radius }\ntype Empty { }\n");
+    expect(empty).toContain("Empty has no fields, but this case has 1.");
+    expect(empty).toContain("To check for any Empty, write Empty()");
+    expect(await error("Circle(radios: r)")).toContain("Did you mean 'radius'?");
+    expect(await error("Circle(a, radius: b)")).toContain("Error E209");
+    expect(await error("Circel(a)")).toContain("Unknown type 'Circel'.");
+    expect(await error("Circel(a)")).toContain("Did you mean 'Circle'?");
+    expect(await error("Circle")).toContain("To check for any Circle, add brackets: Circle() => …");
+  });
+
+  it("still compares with a type when that's what the value is", async () => {
+    expect(
+      await output(`${types}let t = Rect\nmatch t {\n  Circle => print("c")\n  Rect => print("r")\n  _ => none\n}`),
+    ).toBe("r\n");
   });
 });
 

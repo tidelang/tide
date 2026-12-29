@@ -60,6 +60,8 @@ Six!
 Roll again.
 ```
 
+Later in the Tour, a case also [names the fields of a record](../records/#records-in-a-match).
+
 ## When nothing fits
 
 If no case fits, Tide stops and tells you, instead of quietly carrying on. A forgotten case is usually a bug, and `tide check` [warns about it](../../reference/checking/) before you run anything:

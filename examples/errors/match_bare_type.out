@@ -1,0 +1,8 @@
+Error E211 on line 5, column 3 in match_bare_type.tide
+This case is the type Circle itself, which is never equal to a record.
+
+  5 |   Circle => "round"
+    |   ^^^^^^
+
+Hint: To check for any Circle, add brackets: Circle() => …
+More: tide explain E211

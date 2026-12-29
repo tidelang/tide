@@ -14,7 +14,7 @@ import type * as ast from "./ast.js";
 import { BUILTINS, PIPED_HINT } from "./builtins.js";
 import { DAY_SECONDS, UNIX_START, clockText, dayOf, offsetText, monthName, partsOfDay, weekday } from "./dates.js";
 import { Decimal } from "./decimal/decimal.js";
-import type { BindingKind } from "./environment.js";
+import { namesInFile, type BindingKind } from "./environment.js";
 import { TideError, countRange, didYouMean, type Span } from "./errors.js";
 import { functionHabit, methodHabit, nameHabit } from "./habits.js";
 import { NONE_HINT } from "./operators.js";
@@ -37,6 +37,7 @@ import {
   str,
   stringLength,
   typeName,
+  valuesEqual,
   withArticle,
   type Callable,
   date,
@@ -63,6 +64,12 @@ const LITERAL_WORDS = ["true", "false", "none"];
 /** Words from other languages that mean "nothing". Tide has only `none`. */
 const NULL_WORDS = new Set(["null", "nil", "undefined", "None", "NULL", "Nothing"]);
 
+/** For a name used without its file in front: `area`, when it's `shapes.area` that can be seen. */
+function inAnotherFile(name: string, names: string[]): string | undefined {
+  const full = names.find((other) => other.endsWith(`.${name}`));
+  return full && `It's in another file, so write its name in front: ${full}`;
+}
+
 /** The error for a name nothing has made. `names` are the ones that can be seen from here. */
 export function unknownName(expr: ast.NameExpr, names: string[]): TideError {
   let hint: string | undefined;
@@ -73,6 +80,7 @@ export function unknownName(expr: ast.NameExpr, names: string[]): TideError {
     hint = `${expr.name} is a built-in function, so it can't change. To make a variable, give it its own name: var my_${expr.name} = …`;
   } else {
     hint =
+      inAnotherFile(expr.name, names) ??
       didYouMean(expr.name, names) ??
       nameHabit(expr.name) ??
       didYouMean(expr.name, [...LITERAL_WORDS, ...BUILTINS.keys()]);
@@ -97,10 +105,63 @@ export function unknownFunction(callee: ast.NameExpr, names: string[]): TideErro
     callee.span,
     // The program's own names are the likeliest typo, then a word from
     // another language: `len` is far from `length`, but close to nothing.
-    didYouMean(callee.name, names) ??
+    inAnotherFile(callee.name, names) ??
+      didYouMean(callee.name, names) ??
       functionHabit(callee.name) ??
       didYouMean(callee.name, BUILTINS.keys()) ??
       "Tide reads from top to bottom: define a function, like greet(name) { … }, above the line that calls it.",
+  );
+}
+
+/**
+ * What `shapes.area` stands for: something the file `shapes` made at its top
+ * level. `find` looks a name up in that file, and `names` are all of them.
+ */
+export function fromFile<T extends { kind: BindingKind }>(
+  { target, name, nameSpan }: ast.MemberExpr,
+  find: (name: string) => T | undefined,
+  names: string[],
+): T {
+  const file = (target as ast.NameExpr).name;
+  const found = find(name);
+  // The files it uses are its own business: they can be used from here too.
+  if (!found || found.kind === "file") {
+    const shared = namesInFile(file, names);
+    throw new TideError(
+      "E201",
+      `Unknown name '${file}.${name}'.`,
+      nameSpan,
+      found
+        ? `${file} uses that file itself. To use it here too, add a use for it at the top of this one.`
+        : (didYouMean(`${file}.${name}`, shared) ??
+            (shared.length > 0 ? `Names in ${file}: ${shortList(shared)}` : `${file} doesn't make any names to use.`)),
+    );
+  }
+  if (name.startsWith("_")) {
+    throw new TideError(
+      "E235",
+      `'${name}' is private to ${file}, because its name starts with _.`,
+      nameSpan,
+      "Use one of the file's other names, or take the _ off if it's for other files too.",
+    );
+  }
+  return found;
+}
+
+/** The first few of some names: "a, b, c, …". */
+function shortList(names: string[]): string {
+  return names.slice(0, MOST_NAMES).join(", ") + (names.length > MOST_NAMES ? ", …" : "");
+}
+
+const MOST_NAMES = 6;
+
+/** A used file's name with nothing after it: `print(shapes)` or `shapes(2)`. */
+export function fileAlone({ name, span }: ast.NameExpr): TideError {
+  return new TideError(
+    "E211",
+    `'${name}' is a file this program uses, not a value.`,
+    span,
+    `Say what you need from it, like: ${name}.something`,
   );
 }
 
@@ -110,8 +171,10 @@ const REDECLARE_HINTS: Record<BindingKind, (name: string) => string> = {
   var: (name) => `To change it, leave out var: ${name} = …`,
   parameter: (name) => `It's a parameter. Give the new one its own name, like: var my_${name} = ${name}`,
   "loop variable": (name) => `It's the loop variable. Give the new one its own name, like: var my_${name} = ${name}`,
+  "case name": (name) => `The case names it. Give the new one its own name, like: var my_${name} = ${name}`,
   function: () => "It's a function. Give one of them a different name.",
   type: () => "It's a type. Give one of them a different name.",
+  file: () => "It's a file this program uses. Give one of them a different name.",
 };
 
 /**
@@ -156,6 +219,8 @@ export function requireMutable(name: string, kind: BindingKind, span: Span): voi
       );
     case "loop variable":
       throw new TideError("E204", `'${name}' is a loop variable, so it can't change.`, span, copyHint);
+    case "case name":
+      throw new TideError("E204", `'${name}' is a name made by a case, so it can't change.`, span, copyHint);
     case "function":
       throw new TideError(
         "E204",
@@ -165,6 +230,14 @@ export function requireMutable(name: string, kind: BindingKind, span: Span): voi
       );
     case "type":
       throw new TideError("E204", `'${name}' is a type, so it can't change.`, span, "Give the new value its own name.");
+    case "file":
+      // Then whatever a file holds, all the code that changes it is in that file.
+      throw new TideError(
+        "E204",
+        `'${name}' is another file, so it can't be changed from here.`,
+        span,
+        "Only the code in a file can change its vars. Add a function there that makes the change, and call it.",
+      );
   }
 }
 
@@ -224,6 +297,9 @@ export function requireType(value: Value, type: ast.TypeAnnotation, made: MadeTy
     hint = `To turn text into a whole number, use int: int(…)`;
   } else if (wrong.type.name === "String") {
     hint = 'To put a value inside text, use interpolation: "{…}"';
+  } else if (wrong.value.kind === "record" && wrong.value.type.name === wrong.type.name.split(".").at(-1)) {
+    // Or it would say "should be a Circle, but this is a Circle" and leave it there.
+    hint = `Two types are named ${wrong.value.type.name}, and this value was made by the other one.`;
   }
   throw new TideError(
     "E210",
@@ -279,8 +355,11 @@ function unknownType(type: ast.TypeAnnotation, made: MadeTypes): TideError {
     "E221",
     `Unknown type '${type.name}'.`,
     type.span,
-    didYouMean(type.name, [...BUILTIN_TYPES, ...made.names()]) ??
-      `Make it with type, like: type ${type.name} { … }, above the line that uses it.`,
+    inAnotherFile(type.name, made.names()) ??
+      didYouMean(type.name, [...BUILTIN_TYPES, ...made.names()]) ??
+      (type.name.includes(".")
+        ? `Check that ${type.name.split(".")[0]} is a file this one uses, and that it makes the type.`
+        : `Make it with type, like: type ${type.name} { … }, above the line that uses it.`),
   );
 }
 
@@ -336,6 +415,72 @@ export function fitsRange(value: Value, from: bigint, to: bigint, inclusive: boo
   const n = toDecimal(value);
   const toEnd = n.compare(Decimal.fromInt(to));
   return n.compare(Decimal.fromInt(from)) >= 0 && (inclusive ? toEnd <= 0 : toEnd < 0);
+}
+
+/** The patterns inside one like `Item(n, qty: 1)`, as they're written: in order, then by name. */
+export function partsOf({ inOrder, named }: ast.TakeApartPattern): ast.Pattern[] {
+  return [...inOrder, ...named.map(({ pattern }) => pattern)];
+}
+
+/** One field that a case like `Circle(r)` looks at, and what it has to fit. */
+export interface TakenField {
+  field: ast.Param;
+  pattern: ast.Pattern;
+}
+
+/**
+ * The type a case like `Item(n, qty: 1)` takes apart, and the fields it looks
+ * at, one for each of partsOf. They're matched up as when the record is made:
+ * in order, then by name. Fields it leaves out can hold anything.
+ */
+export function takeApart(
+  { type: written, inOrder, named: byName, span }: ast.TakeApartPattern,
+  made: MadeTypes,
+): { type: TypeValue; fields: TakenField[] } {
+  const type = made.find(written.name);
+  if (type?.kind !== "type") throw unknownType(written, made);
+  if (inOrder.length > type.fields.length) {
+    const has =
+      type.fields.length === 0 ? "no fields" : type.fields.length === 1 ? "1 field" : `${type.fields.length} fields`;
+    throw new TideError(
+      "E208",
+      `${type.name} has ${has}, but this case has ${inOrder.length}.`,
+      span,
+      type.fields.length === 0
+        ? `To check for any ${type.name}, write ${written.name}()`
+        : `Its fields: ${type.fields.map((field) => field.name).join(", ")}.`,
+    );
+  }
+  const fields = inOrder.map((pattern, i): TakenField => ({ field: type.fields[i], pattern }));
+  for (const { name, pattern, span } of byName) {
+    const field = fieldOf(type, name, span);
+    if (fields.some((other) => other.field === field)) {
+      throw new TideError(
+        "E209",
+        `'${name}' is given twice: once in order and once by name.`,
+        span,
+        "Give each field once.",
+      );
+    }
+    fields.push({ field, pattern });
+  }
+  return { type, fields };
+}
+
+/**
+ * Whether a value equals the one in a case. `Circle => …` compares with the
+ * type itself, which no record equals: it was meant to fit any Circle.
+ */
+export function equalsCase(value: Value, inCase: Value, span: Span): boolean {
+  if (value.kind === "record" && inCase.kind === "type") {
+    throw new TideError(
+      "E211",
+      `This case is the type ${inCase.name} itself, which is never equal to a record.`,
+      span,
+      `To check for any ${inCase.name}, add brackets: ${inCase.name}() => …`,
+    );
+  }
+  return valuesEqual(value, inCase);
 }
 
 /** What a match says when no case fits. */

@@ -5,7 +5,7 @@ description: Write, check and run programs in Tide, a small, friendly programmin
 
 # Writing Tide
 
-Tide looks like Python and JavaScript, but guesses based on them are often wrong. Let `tide check` settle doubt.
+Guesses from Python and JavaScript are often wrong. Let `tide check` settle doubt.
 
 ## Work in this order
 
@@ -17,7 +17,7 @@ Tide looks like Python and JavaScript, but guesses based on them are often wrong
 
 No `tide` command? Use `npx @tidelang/tide`. If you can't run commands, ask the person to run `tide check`.
 
-If `tide` doesn't know a function in this guide, it's too old. Ask before updating it: `npm install -g @tidelang/tide`, then `tide agents` to update this guide.
+If `tide` doesn't know something here, it's too old. Ask before updating it: `npm install -g @tidelang/tide`, then `tide agents` to update this guide.
 
 ## Safety rules
 
@@ -46,7 +46,6 @@ The left side is an error.
 | `function double(x) { return x * 2 }` | `double(x) = x * 2` |
 | `for i in range(3) { print(i) }` | `for i in 1 to 3 { print(i) }` |
 | `let ages = {"Sam": 30}` | `let ages = ["Sam": 30]` |
-| `let empty = {}` | `let empty = [:]` |
 | `print(ages.Sam)` | `print(ages["Sam"])` |
 | `items.push(4)` | `items.add(4)` |
 | `print([x * 2 for x in items])` | `print(map(items, x => x * 2))` |
@@ -59,7 +58,7 @@ The left side is an error.
 | `let n2 = int("x") else 0` | `let n2 = int("x") else { 0 }` |
 | `try { print(int("x")) } catch (e) { print(e) }` | `print(int("x") else e { e.message })` |
 
-These run, but may surprise you:
+These may surprise you:
 
 ```tide
 print(7 / 2)              # exact division
@@ -69,7 +68,7 @@ print(1 to 3)             # the end is included
 print(1 until 3)          # the end is left out
 for item, n in ["a", "b"] { print("{n}: {item}") }  # the item first, then its position
 for i in 3 to 1 { print("never") }  # ranges only go up: use reverse(1 to 3)
-let ages = ["Sam": 30]
+let ages = ["Sam": 30]    # an empty map is [:]
 print(ages["Kim"] ?? 0)   # a missing key is none
 var copy = ages
 copy["Kim"] = 9           # a copy never changes the original
@@ -131,19 +130,25 @@ let grade = match 84 {
 }
 print(grade)
 
+# Or it takes a record apart: names in the brackets are new, and _ skips a field.
+print(match tea {
+  Item(_, _, 1) => "just one"
+  Item(name, qty: n) => "{n} x {name}"
+})
+
 # then passes a value on as the next function's first value.
 let words = "  The quick fox " then trim then lower then split(" ")
 print(words)
 
-var left = 3
-while left > 0 { left = left - 1 }
-repeat 2 { left = left + 1 }
+repeat 2 { total = total + 1 }
+while total > 9 { total = total - 1 }
 ```
 
 ```text title="Output"
 Tea: 16.20
 Total: 16.50, a big order
 B
+3 x Tea
 ["the", "quick", "fox"]
 ```
 
@@ -151,11 +156,12 @@ B
 - A new line ends a statement. It carries on inside `( )` and `[ ]` (items still need commas), after an operator or comma, and before a line that starts with `then`, `and`, `or` or `.`.
 - Types: `Int`, `Decimal`, `String`, `Bool`, `List`, `Map`, `Function`, `Date`, `DateTime`, or your own, with `List[Int]`, `Map[String, Int]`, and a `?` for one that may be `none`: `Int?`, `Date?`. A `Decimal` accepts an `Int` too.
 - `==` compares what's inside lists, maps and records.
-- No value is `none`, not null. `var best = none` can hold any value later; test with `best == none`.
+- No value is `none`. `var best = none` can hold any value later; test with `best == none`.
 - Give back two values as a list. `return` outside a function ends the program. `break` and `continue` work in every loop.
 - Map keys are Strings or Ints. `for key, value in ages { … }` goes through a map. `shop["items"][1]["count"] = 2` changes a value deep inside a `var`.
 - Words that can't be names: `and assert break continue else false for if in let match none not or repeat return start test then to together true type until use var while with`.
-- Not in Tide: imports, classes, `async`, regular expressions, bit operations.
+- `use "./shapes.tide"`, at the top, gets code from another file. Its names go after the file's: `shapes.area(2)`, `shapes.Circle`. Those that start with `_` are private, and only that file can change its `var`s.
+- Not in Tide: libraries, classes, `async`, regular expressions.
 
 ## When something can go wrong
 
@@ -192,22 +198,17 @@ test "even and odd" {
   assert is_even(4)
   assert not is_even(7)
 }
-test "a word isn't a number" {
-  let message = int("ten") else err { err.message }
-  assert contains(message, "ten")
-}
 ```
 
 ```text title="Output"
 ✅ "even and odd"
-✅ "a word isn't a number"
 
-All 2 tests pass.
+The test passes.
 ```
 
 ## Built-ins
 
-These are functions, not methods. The value they work on comes first, they give back a new one, and you can name any value: `sort(items, largest_first: true)`. A `?` marks one you can leave out. Where a function is needed, its name will do: `map(parts, int)`.
+These are functions, not methods. The value they work on comes first, they give back a new one, and you can name any value: `sort(items, largest_first: true)`. A `?` marks one you can leave out. A name works as a function: `map(parts, int)`.
 
 **Basics:** `print(value)`, `input(prompt)`, `int(value)`, `decimal(value)`, `round(number, places?)`, `fail(message)`, `wait(seconds)`, `arguments()`
 
@@ -235,7 +236,7 @@ The only methods: `.add(item)`, `.insert_at(position, item)` and `.remove_at(pos
 - `list_folder` gives sorted names, not paths. A folder's ends in `/`.
 - Decimals keep their zeros, in `to_json` too: `round(5, 2)` is `5.00`.
 - `csv` takes text, not a path, and gives a list of maps. Every cell is a `String`: use `int` or `decimal`.
-- Dates are written `"2026-12-23"` and print the same. Times are written `"2026-12-23 14:30"`. Zones are like `"Asia/Tokyo"`. `days_between` is above 0 if the second is later. `add_hours` adds real hours, even when clocks change.
+- Dates are written `"2026-12-23"` and print the same. Times are written `"2026-12-23 14:30"`. Zones are like `"Asia/Tokyo"`. `days_between` is above 0 if the second is later.
 
 ```tide
 write_file("scores.txt", "Kim 9\nAna 7\nBen 9\n")
@@ -258,13 +259,11 @@ for city, sales in group_by(rows, row => row["city"]) {
   let total = sum(map(sales, sale => decimal(sale["amount"])))
   print("{align_left(city, 8)}{align_right("{total}", 6)}")
 }
-print(to_json(["ok": true, "items": [1, 2]]))
 ```
 
 ```text title="Output"
 Lisbon    6.75
 Porto     3.00
-{"ok": true, "items": [1, 2]}
 ```
 
 At the same time: `let task = start slow(1)` then `task.result`, or `together for url in urls { fetch(url).text }`, which gives a list in the same order. If one fails, the others finish: use `else` inside the loop, or after its `}` for all at once.

@@ -7,13 +7,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EXPLANATIONS, findExplanation, formatExplanation, plain } from "../src/explanations.js";
 import { check, parseSource, runTests } from "../src/index.js";
-import { MemoryHost } from "./run.js";
+import { MemoryHost, splitFiles } from "./run.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 /** Runs a program (and any tests in it) and gives back the code of the error it stops with, or null. */
-async function codeOf(source: string): Promise<string | null> {
-  const result = await runTests(source, { host: new MemoryHost() });
+async function codeOf(text: string): Promise<string | null> {
+  const { source, files } = splitFiles(text);
+  const result = await runTests(source, { host: new MemoryHost([], {}, files) });
   if (!result.ok) return result.error.code;
   // E3xx codes are for what runs without an error, so only the checker finds it.
   return check(parseSource(source))[0]?.error.code ?? null;
@@ -38,6 +39,7 @@ describe("error code explanations", () => {
       "builtins/dates",
       "lexer",
       "parser",
+      "files",
       "interpreter",
       "builtins",
       "operators",

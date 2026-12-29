@@ -60,7 +60,7 @@ import {
   type Builtin,
   type BuiltinSite,
 } from "./builtins.js";
-import type { BindingKind } from "./environment.js";
+import { namesInFile, type BindingKind } from "./environment.js";
 import { TideError, type Span } from "./errors.js";
 import { applyBinary } from "./operators.js";
 import {
@@ -69,6 +69,9 @@ import {
   byPosition,
   calledAs,
   fieldOf,
+  fileAlone,
+  fromFile,
+  equalsCase,
   fitsRange,
   noCase,
   NO_CASE_HINT,
@@ -98,6 +101,8 @@ import {
   requireStep,
   requireType,
   rootName,
+  partsOf,
+  takeApart,
   unknownFunction,
   unknownName,
   unknownTarget,
@@ -196,6 +201,8 @@ interface Known {
   type: ast.TypeAnnotation | null;
   /** The `var` it was made by, when it can change without a type to keep to. */
   loose: ast.LetStmt | null;
+  /** For a file the program uses: what's in it. */
+  file: Scope | null;
 }
 
 /**
@@ -233,9 +240,13 @@ class Scope {
   }
 
   allNames(): string[] {
-    return [...this.names.keys(), ...(this.parent?.allNames() ?? [])];
+    const inFiles = [...this.names].flatMap(([name, { file }]) => namesInFile(name, [...(file?.names.keys() ?? [])]));
+    return [...this.names.keys(), ...inFiles, ...(this.parent?.allNames() ?? [])];
   }
 }
+
+/** For a file that wasn't found, or not looked for: there's no telling what's in it. */
+const UNREAD = new Scope(null);
 
 export interface CheckOptions {
   /** Check inside `test` blocks too. `tide run` skips them, so by default they're left out. */
@@ -330,6 +341,8 @@ const NO_NAMES = new Scope(null);
 class Checker {
   private readonly found: Finding[] = [];
   private readonly annotations = new Map<ast.TypeAnnotation, Possible>();
+  /** The type that each `Circle(…)` in a match case takes apart. */
+  private readonly taken = new Map<ast.TakeApartPattern, TypeValue>();
   /** What each expression could be, for `changeInside`. */
   private readonly seen = new Map<ast.Expr, Possible>();
   /** Function bodies, checked once everything around them has been read. */
@@ -345,6 +358,8 @@ class Checker {
   private readonly trusted = new Set<string>();
   /** Statements that make a changed copy of a record, with the warning to give if nothing uses it. */
   private readonly copies = new Map<ast.Stmt, TideError>();
+  /** What's in each file the program uses, in the order they're finished. */
+  private readonly files = new Map<ast.UsedFile, Scope>();
 
   constructor(private readonly learned: Learned) {}
 
@@ -360,17 +375,33 @@ class Checker {
     for (let body = this.later.shift(); body; body = this.later.shift()) body();
   }
 
-  /** In the order they appear, without repeats. */
+  /** Checks a file the program uses, the first time something uses it, and gives the names in it. */
+  private usedFile(file: ast.UsedFile): Scope {
+    const before = this.files.get(file);
+    if (before) return before;
+    const names = new Scope(null);
+    const { maybes } = this;
+    this.statements(file.program.statements, names);
+    this.unused(file.program.statements.at(-1));
+    this.maybes = maybes; // a `return` in it ends only that file
+    this.files.set(file, names);
+    return names;
+  }
+
+  /** In the order they appear, without repeats. Files the program uses come first, since they run first. */
   findings(): Finding[] {
-    const inOrder = this.found.sort((a, b) => {
-      return a.error.span.line - b.error.span.line || a.error.span.column - b.error.span.column;
+    const paths = [...this.files.keys()].map((file) => file.path);
+    const place = ({ file }: Span) => (file ? paths.indexOf(file.path) : paths.length);
+    const inOrder = this.found.sort(({ error: { span: a } }, { error: { span: b } }) => {
+      return place(a) - place(b) || a.line - b.line || a.column - b.column;
     });
     // A misspelled name is one mistake however often it's used, so it's given
     // once: where it stops the program, or else where it's first used.
     const shown = new Map<string, Finding>();
     for (const finding of inOrder) {
       const { message, span } = finding.error;
-      const id = message.startsWith("Unknown") ? message : `${span.line}:${span.column} ${message}`;
+      const at = message.startsWith("Unknown") ? "" : `${span.line}:${span.column}`;
+      const id = `${place(span)}:${at} ${message}`;
       const before = shown.get(id);
       if (!before || (finding.kind === "stops" && before.kind !== "stops")) shown.set(id, finding);
     }
@@ -457,7 +488,35 @@ class Checker {
   }
 
   private set(scope: Scope, name: string, known: NewName): void {
-    scope.names.set(name, { type: null, loose: null, ...known, order: ++this.made });
+    scope.names.set(name, { type: null, loose: null, file: null, ...known, order: ++this.made });
+  }
+
+  /** The used file a name stands for, as `shapes` does in `shapes.area`, or null. */
+  private fileNamed(expr: ast.Expr, scope: Scope): Scope | null {
+    if (expr.kind !== "Name") return null;
+    const { all } = scope.find(expr.name);
+    const file = all.find((known) => known.file)?.file ?? null;
+    return file && all.length > 1 ? UNREAD : file;
+  }
+
+  /** What `shapes.area` could be, when `shapes` is a file. */
+  private inFile(expr: ast.MemberExpr, file: Scope): Possible {
+    this.seen.set(expr.target, []); // the file's name isn't a value
+    if (file === UNREAD) return ANYTHING;
+    return this.guard(() => fromFile(expr, (name) => file.names.get(name), [...file.names.keys()]).could());
+  }
+
+  /** Everything the name of a type could stand for: "Circle", or "shapes.Circle" in a used file. */
+  private typesNamed(name: string, scope: Scope): Known[] {
+    const [first, inside] = name.split(".");
+    const { all } = scope.find(first);
+    return inside === undefined ? all : all.flatMap(({ file }) => file?.names.get(inside) ?? []);
+  }
+
+  /** Whether there's no telling which type a name means: there are two in reach, or it's in a file that wasn't found. */
+  private isUnclear(name: string, scope: Scope): boolean {
+    const { all } = scope.find(name.split(".")[0]);
+    return all.length > 1 || all[0]?.file === UNREAD;
   }
 
   private name(expr: ast.NameExpr, scope: Scope, unknown = unknownName): Possible {
@@ -465,6 +524,10 @@ class Checker {
     const builtin = BUILTINS.get(expr.name);
     if (all.length === 0 && !builtin) {
       this.report(unknown(expr, scope.allNames()));
+      return ANYTHING;
+    }
+    if (this.fileNamed(expr, scope)) {
+      this.report(fileAlone(expr));
       return ANYTHING;
     }
     const could = all.map((known) => known.could());
@@ -475,17 +538,15 @@ class Checker {
   /** The record types that can be seen from `scope`. */
   private madeTypes(scope: Scope): MadeTypes {
     const typeNamed = (name: string) =>
-      scope
-        .find(name)
-        .all.flatMap((known) => known.could())
+      this.typesNamed(name, scope)
+        .flatMap((known) => known.could())
         .find((value) => value.kind === "type");
     return withResponse({ find: typeNamed, names: () => scope.allNames().filter(typeNamed) });
   }
 
   /** Checks a value against an annotation and gives what it could still be, or throws. */
   private fit(value: Possible, type: ast.TypeAnnotation, asked: Asked, scope: Scope): Possible {
-    // With two things of that name in reach, there's no telling which is meant.
-    if (namesIn(type).some((name) => scope.find(name).all.length > 1)) return value;
+    if (namesIn(type).some((name) => this.isUnclear(name, scope))) return value;
     const made = this.madeTypes(scope);
     return this.tryEach(value, (v) => {
       const itsType = made.find(type.name);
@@ -641,6 +702,12 @@ class Checker {
         this.declareType(stmt, scope);
         return [NONE];
 
+      case "Use": {
+        const file = stmt.file ? this.usedFile(stmt.file) : UNREAD;
+        this.declare(scope, stmt.name, { kind: "file", could: () => [NONE], file }, stmt.span);
+        return [NONE];
+      }
+
       case "Assign":
         this.assign(stmt, scope);
         return [NONE];
@@ -748,6 +815,7 @@ class Checker {
     }
 
     this.mutableRoot(target.target, scope);
+    if (this.fileNamed(target.target, scope)) return; // never right, and mutableRoot has said why
     const container = this.expr(target.target, scope);
     if (target.kind === "Member") {
       this.each(container, (record) => {
@@ -790,14 +858,17 @@ class Checker {
   /**
    * Warns about values a match has no case for. A case for everything else
    * (`_`) is needed unless every value it could be is known: true and
-   * false, or the ones written in the code (`var screen = "menu"`).
+   * false, the ones written in the code (`var screen = "menu"`), or a
+   * record whose type has a case.
    *
    * It's a warning, not a mistake, because the other values may never turn up.
    */
   private missingCases(expr: ast.MatchExpr, value: Possible): void {
     const patterns = expr.cases.flatMap((matchCase) => matchCase.patterns);
     if (patterns.some((pattern) => pattern.kind === "Wildcard")) return;
-    const cases = patterns.map((pattern) => this.caseFor(pattern as ast.Expr));
+    // A case with a mistake in it, or one there's no telling about, could be for anything.
+    if (patterns.some((pattern) => pattern.kind === "TakeApart" && !this.taken.has(pattern))) return;
+    const cases = patterns.map((pattern) => this.caseFor(pattern as ast.Expr | ast.TakeApartPattern));
 
     const [only, ...others] = value;
     if (only && others.length === 0 && !isStandIn(only) && writtenIn(only)) {
@@ -806,11 +877,22 @@ class Checker {
     }
     // When it could be anything, the cases show what the program expects.
     const expected = new Set(cases.flatMap(({ kinds }) => kinds));
-    const possible = value.includes(SOME.record) ? value.filter(({ kind }) => expected.has(kind)) : value;
+    const types = [...new Set(cases.flatMap(({ type }) => type ?? []))];
+    const possible = value.includes(SOME.record)
+      ? value
+          .filter(({ kind }) => expected.has(kind))
+          .flatMap((option) => (option === SOME.record && types.length > 0 ? types.map(someRecord) : [option]))
+      : value;
     const missing: string[] = [];
     const open = new Set<string>();
     for (const option of possible) {
       if (option === UNLIKELY_NONE) continue;
+      if (option.kind === "record") {
+        if (cases.some(({ type, mayFit }) => type && mayFit(option))) continue;
+        const some = cases.some(({ type, kinds }) => (type ? type === option.type : kinds.includes("record")));
+        open.add(`${some ? "other " : ""}${typeName(option)}s`);
+        continue;
+      }
       const written = option === NONE ? [NONE] : [...(writtenIn(option)?.values() ?? [])];
       for (const one of written) if (!cases.some(({ mayFit }) => mayFit(one))) missing.push(repr(one));
       // Any String, or any Int: no list of cases can have them all.
@@ -829,8 +911,17 @@ class Checker {
     this.found.push({ error, kind: "warning" });
   }
 
-  /** What one pattern of a match is for: the kinds of value, and whether it may fit one that's known. */
-  private caseFor(pattern: ast.Expr): { kinds: Value["kind"][]; mayFit: (value: Value) => boolean } {
+  /** What one pattern of a match is for: the kinds of value, the type it takes apart, and whether it may fit one that's known. */
+  private caseFor(pattern: ast.Expr | ast.TakeApartPattern): {
+    kinds: Value["kind"][];
+    type?: TypeValue;
+    mayFit: (value: Value) => boolean;
+  } {
+    if (pattern.kind === "TakeApart") {
+      const type = this.taken.get(pattern)!;
+      const fitsAll = this.mayFitAll(pattern);
+      return { kinds: ["record"], type, mayFit: (value) => fitsAll && value.kind === "record" && value.type === type };
+    }
     if (pattern.kind === "Range") {
       const from = this.exactInt(pattern.start);
       const to = this.exactInt(pattern.end);
@@ -1111,8 +1202,11 @@ class Checker {
       case "Index":
         return this.index(expr, scope);
 
-      case "Member":
+      case "Member": {
+        const file = this.fileNamed(expr.target, scope);
+        if (file) return this.inFile(expr, file);
         return this.each(this.expr(expr.target, scope), (target) => this.member(expr, target));
+      }
 
       case "Start":
         // A mistake in a task shows only when its result is read.
@@ -1139,14 +1233,22 @@ class Checker {
 
       case "Match": {
         const value = this.expr(expr.value, scope);
+        const asked = expr.cases.some(({ patterns }) => patterns.some(asksForNone));
         const given = this.maybe(() => {
           let could: Possible = [];
-          for (const { patterns, body } of expr.cases) {
+          for (const { patterns, names, body } of expr.cases) {
+            const named = new Map<string, Possible>(names.map((name) => [name, []]));
             for (const pattern of patterns) {
-              if (pattern.kind !== "Wildcard") this.expr(pattern, scope);
+              this.pattern(pattern, value, scope, named);
               if (pattern.kind === "None") this.trust(expr.value, scope);
             }
-            could = merge(could, this.block(body, scope));
+            const inside = new Scope(scope);
+            for (const [name, could] of named) {
+              // With `Order(none) => …` among the cases, a name for that field is for the rest.
+              const known = asked ? could.map((v) => (v === NONE ? UNLIKELY_NONE : v)) : could;
+              this.set(inside, name, { kind: "case name", could: () => known });
+            }
+            could = merge(could, this.statements(body.statements, inside));
           }
           return could;
         });
@@ -1192,6 +1294,51 @@ class Checker {
         return [fn];
       }
     }
+  }
+
+  /** Checks one pattern of a match case, and adds what its new names could be to `named`. */
+  private pattern(pattern: ast.Pattern, value: Possible, scope: Scope, named: Map<string, Possible>): void {
+    if (pattern.kind === "Wildcard") return;
+    if (pattern.kind === "NewName") {
+      named.set(pattern.name, merge(named.get(pattern.name)!, value));
+      return;
+    }
+    if (pattern.kind !== "TakeApart") {
+      const against = this.expr(pattern, scope);
+      if (pattern.kind === "Range") return;
+      this.each(against, (one) => this.tryEach(value, (v) => void equalsCase(v, one, pattern.span)));
+      return;
+    }
+    const taken = this.takenApart(pattern, scope);
+    for (const [i, inside] of partsOf(pattern).entries()) {
+      const field = taken?.fields[i].field;
+      this.pattern(inside, field ? this.annotated(field.type, this.homeOf(taken.type)) : ANYTHING, scope, named);
+    }
+  }
+
+  /** What a pattern like `Circle(r)` takes apart, or null when it can't work or there's no telling. */
+  private takenApart(pattern: ast.TakeApartPattern, scope: Scope): ReturnType<typeof takeApart> | null {
+    if (this.isUnclear(pattern.type.name, scope)) return null;
+    try {
+      const taken = takeApart(pattern, this.madeTypes(scope));
+      this.taken.set(pattern, taken.type);
+      return taken;
+    } catch (error) {
+      this.report(error);
+      return null;
+    }
+  }
+
+  /**
+   * Whether a pattern could fit every record of its type, or could together
+   * with other cases: `Door(true)` and `Door(false)` do. A number or some
+   * text never does, however many cases there are.
+   */
+  private mayFitAll(pattern: ast.Pattern): boolean {
+    if (pattern.kind === "Wildcard" || pattern.kind === "NewName") return true;
+    if (pattern.kind === "TakeApart") return partsOf(pattern).every((part) => this.mayFitAll(part));
+    if (pattern.kind === "Range") return false;
+    return this.seen.get(pattern)!.some(({ kind }) => kind === "bool" || kind === "none");
   }
 
   /** What the items of a range could be. A short one, like 1 to 6, has only a few. */
@@ -1311,7 +1458,7 @@ class Checker {
     const argSpans = [...(piped ? [piped.span] : []), ...call.args.map((arg) => arg.span)];
     const site = { span: call.span, argSpans, piped: piped !== undefined };
 
-    if (callee.kind === "Member") {
+    if (callee.kind === "Member" && !this.fileNamed(callee.target, scope)) {
       const target = this.expr(callee.target, scope);
       return this.each(target, (value) =>
         this.method(call, callee, value, given, scope, { ...site, who: `'${callee.name}'` }, target.length === 1),
@@ -1692,6 +1839,12 @@ function either(a: Value, b: Value): Value {
   if (!x || !y) return some(x ? b : a);
   const put = x.put && y.put && new Set([...x.put, ...y.put]);
   return holding(a.kind as "list" | "map" | "task", merge(x.items, y.items), merge(x.keys, y.keys), put);
+}
+
+/** Whether a case that takes a record apart asks if a field is none. */
+function asksForNone(pattern: ast.Pattern): boolean {
+  if (pattern.kind !== "TakeApart") return false;
+  return partsOf(pattern).some((part) => part.kind === "None" || asksForNone(part));
 }
 
 /** The blocks an expression gets its value from: those of an if or a match. */

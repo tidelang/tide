@@ -15,7 +15,7 @@
 
 import type * as ast from "./ast.js";
 import { BUILTINS } from "./builtins.js";
-import { repr, str } from "./values.js";
+import { repr, str, withArticle } from "./values.js";
 
 /** A clause of a pipeline: what one step does, and the line it's on. */
 export interface Step {
@@ -205,6 +205,8 @@ export class English {
   private readonly kinds = new Map<string, "List" | "Map">();
   private readonly types = new Map<string, ast.TypeStmt>();
   private readonly methods = new Set<string>();
+  /** The files it uses, by the names they go by. */
+  private readonly files = new Set<string>();
 
   constructor(
     private readonly sourceLines: string[],
@@ -221,6 +223,8 @@ export class English {
         this.note(node.item);
         if (node.position) this.note(node.position);
       } else if (node.kind === "Else" && node.name) this.note(node.name);
+      else if (node.kind === "Use") this.files.add(node.name);
+      else if (node.kind === "NewName") this.note(node.name);
       else if (node.kind === "Let") this.note(node.name, node.value);
       else if (node.kind === "Assign" && node.target.kind === "Name") this.note(node.target.name);
     }
@@ -310,6 +314,48 @@ export class English {
     }
   }
 
+  /** What a match case fits: "5", "from 1 to 9" or "a Circle, naming its radius r". */
+  pattern(pattern: ast.Pattern, oneOfMany: boolean): string {
+    if (pattern.kind !== "TakeApart") return this.fitted(pattern as ast.Expr);
+    const { is, names } = this.takenApart(pattern, "its");
+    const whose = is.length > 0 ? ` whose ${joinWords(is)}` : "";
+    const naming = names.length > 0 ? `naming ${joinWords(names)}` : "";
+    const kind = withArticle(pattern.type.name) + whose;
+    if (naming === "") return kind;
+    return oneOfMany ? `${kind} (${naming})` : `${kind}, ${naming}`;
+  }
+
+  /** A value to compare with, or a range to be in. */
+  private fitted(e: ast.Expr): string {
+    return e.kind === "Range" ? `from ${this.range(e)}` : this.nouns([e]);
+  }
+
+  /**
+   * What `Line(Point(0, y), end)` asks and names, however deep: "start's x
+   * is 0" and "its start's y y". `owner` is whose field it is.
+   */
+  private takenApart(pattern: ast.TakeApartPattern, owner: string): { is: string[]; names: string[] } {
+    const is: string[] = [];
+    const names: string[] = [];
+    const fields = this.types.get(pattern.type.name)?.fields;
+    const parts = [
+      // A type from another file, or a built-in one: only running tells what its fields are called.
+      ...pattern.inOrder.map((part, i) => ({ name: fields?.[i]?.name ?? `${nth(i + 1)} field`, part })),
+      ...pattern.named.map(({ name, pattern: part }) => ({ name, part })),
+    ];
+    for (const { name, part } of parts) {
+      const field = `${owner} ${name}`;
+      const asked = field.replace(/^its /, "");
+      if (part.kind === "NewName") names.push(`${field} ${part.name}`);
+      else if (part.kind === "TakeApart") {
+        const inside = this.takenApart(part, `${field}'s`);
+        is.push(`${asked} is ${withArticle(part.type.name)}`, ...inside.is);
+        names.push(...inside.names);
+      } else if (part.kind !== "Wildcard") is.push(`${asked} is ${this.fitted(part)}`);
+    }
+    return { is, names };
+  }
+
   /** Several values: "a, b and c". */
   nouns(items: ast.Expr[]): string {
     return items.length === 1 ? this.noun(items[0]) : joinWords(items.map((item) => this.part(item)));
@@ -377,12 +423,18 @@ export class English {
   }
 
   private member(e: ast.MemberExpr): string {
+    if (this.isInFile(e)) return `${e.name} from ${(e.target as ast.NameExpr).name}`;
     if (e.name === "is_empty") return this.whether(e);
     // "Sam's age", but "the keys of ages", since "ages's keys" is hard to read.
     // "the first of cart" fits a list, and a record with a field called first.
     if (e.target.kind === "Name" && !["length", "first", "last"].includes(e.name) && !e.target.name.endsWith("s"))
       return `${possessive(this.noun(e.target))} ${e.name}`;
     return `the ${e.name} of ${this.part(e.target)}`;
+  }
+
+  /** Whether this is something from another file, like `shapes.area`, not a part of a value. */
+  private isInFile({ target }: ast.MemberExpr): boolean {
+    return target.kind === "Name" && this.files.has(target.name) && !this.made.has(target.name);
   }
 
   /** `if` used as a value. */
@@ -473,7 +525,9 @@ export class English {
 
   /** The name of the built-in method called, like `add`, unless one of the program's own types has a method by that name. */
   private builtInMethod(e: ast.CallExpr): string | null {
-    return e.callee.kind === "Member" && !this.methods.has(e.callee.name) && e.args.length === 1 ? e.callee.name : null;
+    const { callee } = e;
+    const isMethod = callee.kind === "Member" && !this.methods.has(callee.name) && !this.isInFile(callee);
+    return isMethod && e.args.length === 1 ? callee.name : null;
   }
 
   /** A built-in's values in the order of its parameters, however they were given. */
@@ -528,7 +582,9 @@ export class English {
 
   /** What's called, and with what: `total with cart`, `area on small`. `first` is a value `then` puts in front. */
   private calling(e: ast.CallExpr, first?: string): string {
-    const what = e.callee.kind === "Member" ? `${e.callee.name} on ${this.part(e.callee.target)}` : this.part(e.callee);
+    const { callee } = e;
+    const isMethod = callee.kind === "Member" && !this.isInFile(callee);
+    const what = isMethod ? `${callee.name} on ${this.part(callee.target)}` : this.part(callee);
     const values = [
       ...(first === undefined ? [] : [first]),
       ...e.args.map((arg) => this.part(arg)),
@@ -547,7 +603,7 @@ export class English {
       return DOES.get(name)!(...this.inOrder(name, e).map((value) => this.builtinValue(name, value)));
     }
     if (e.callee.kind === "Name" && this.types.has(e.callee.name)) return null;
-    if (e.callee.kind === "Member") {
+    if (e.callee.kind === "Member" && !this.isInFile(e.callee)) {
       const target = this.part(e.callee.target);
       if (e.callee.name === "insert_at" && !this.methods.has("insert_at") && e.args.length === 2) {
         return `puts ${this.part(e.args[1])} into ${target} at position ${this.part(e.args[0])}`;
@@ -730,9 +786,9 @@ function isShortList(items: ast.Expr[]): boolean {
 }
 
 /** Every statement and expression in the tree, outermost first. */
-export function* everyNode(node: unknown): Generator<ast.Stmt | ast.Expr> {
+export function* everyNode(node: unknown): Generator<ast.Stmt | ast.Expr | ast.Pattern> {
   if (typeof node !== "object" || node === null) return;
-  if ("kind" in node) yield node as ast.Stmt | ast.Expr;
+  if ("kind" in node) yield node as ast.Stmt | ast.Expr | ast.Pattern;
   for (const child of Object.values(node)) yield* everyNode(child);
 }
 
@@ -740,6 +796,11 @@ export function* everyNode(node: unknown): Generator<ast.Stmt | ast.Expr> {
 export function onlyExpression(block: ast.Block): ast.Expr | null {
   const [first, ...rest] = block.statements;
   return first?.kind === "ExprStmt" && rest.length === 0 ? first.expr : null;
+}
+
+/** "first", "second", "third", then "4th" and on. */
+function nth(position: number): string {
+  return ["first", "second", "third"][position - 1] ?? `${position}th`;
 }
 
 /** "a", "a and b", "a, b and c" */

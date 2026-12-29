@@ -1,0 +1,8 @@
+Error E126 on line 5, column 14 in match_names_differ.tide
+This part of the case doesn't name 'r', but another part does.
+
+  5 |   Circle(r), Square(s) => r * r
+    |              ^^^^^^^^^
+
+Hint: Use the same names in every part, or make them separate cases.
+More: tide explain E126

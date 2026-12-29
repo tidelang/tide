@@ -1,4 +1,6 @@
 # Which books are out, who has them, and what's owed for late ones.
+use "./fines.tide"
+
 let today_is = date("2026-03-10")
 
 type Loan {
@@ -8,10 +10,7 @@ type Loan {
   days = 14
   due() = add_days(self.taken, self.days)
   days_late() = max([0, days_between(self.due(), today_is)])
-  fine() {
-    let first_week = min([self.days_late(), 7])
-    0.25 * first_week + 0.50 * (self.days_late() - first_week)
-  }
+  fine() = fines.fine_for(self.days_late())
 }
 
 read_loans(path) {

@@ -34,7 +34,10 @@ import {
   builtinSpans,
   byPosition,
   calledAs,
+  equalsCase,
   fieldOf,
+  fileAlone,
+  fromFile,
   mapKey,
   matchArgs,
   methodArgs,
@@ -62,6 +65,7 @@ import {
   requireStep,
   requireType,
   rootName,
+  takeApart,
   unknownFunction,
   unknownName,
   unknownTarget,
@@ -82,7 +86,6 @@ import {
   decimalFromText,
   isCallable,
   repr,
-  valuesEqual,
   type Callable,
   type FunctionValue,
   type ListValue,
@@ -154,6 +157,8 @@ export interface TestResult {
 
 export class Interpreter {
   private readonly globals = new Environment(null);
+  /** The names in each file the program has used so far. */
+  private readonly files = new Map<ast.UsedFile, Environment>();
   /** How many function calls are running right now, one inside another. */
   private callDepth = 0;
   /** The program's `test` blocks, kept for runTests. */
@@ -179,16 +184,43 @@ export class Interpreter {
     for (const stmt of program.statements) if (stmt.kind === "Test") this.tests.push(stmt);
     this.turns.reset();
     this.tasks = [];
-    let value: Value = NONE;
-    try {
-      value = await this.executeAll(program.statements, this.globals);
-    } catch (signal) {
-      // A `return` outside any function ends the program quietly. Its value,
-      // if it has one, goes nowhere: there's no caller to give it to.
-      if (!(signal instanceof ReturnSignal)) throw signal;
-    }
+    const value = await this.runFile(program, this.globals);
     await this.finishTasks();
     return value;
+  }
+
+  /** Runs one file from top to bottom, making its names in `scope`. */
+  private async runFile(program: ast.Program, scope: Environment): Promise<Value> {
+    try {
+      return await this.executeAll(program.statements, scope);
+    } catch (signal) {
+      // A `return` outside any function ends the file quietly. Its value,
+      // if it has one, goes nowhere: there's no caller to give it to.
+      if (!(signal instanceof ReturnSignal)) throw signal;
+      return NONE;
+    }
+  }
+
+  /**
+   * What's in a file the program uses, once it has run. It runs the first
+   * time something uses it, and only then: two files that use a third share
+   * its `var`s, as two functions in one file would.
+   *
+   * Its tests aren't collected. They check that file, and `tide test` runs
+   * them when it's given that file.
+   */
+  private async usedFile(file: ast.UsedFile): Promise<Environment> {
+    const before = this.files.get(file);
+    if (before) return before;
+    const scope = new Environment(null);
+    await this.runFile(file.program, scope);
+    this.files.set(file, scope);
+    return scope;
+  }
+
+  /** The used file a name stands for, as `shapes` does in `shapes.area`, or null. */
+  private fileNamed(expr: ast.Expr, env: Environment): Environment | null {
+    return expr.kind === "Name" ? (env.lookup(expr.name)?.file ?? null) : null;
   }
 
   /**
@@ -390,6 +422,13 @@ export class Interpreter {
         return NONE;
       }
 
+      case "Use": {
+        const names = await this.usedFile(stmt.file!); // readProgram has found it
+        this.requireNew(env, stmt.name, stmt.span);
+        env.declareFile(stmt.name, NONE, names);
+        return NONE;
+      }
+
       // Tests were collected by run, and only run when asked (runTests).
       case "Test":
         return NONE;
@@ -531,11 +570,15 @@ export class Interpreter {
     span: Span,
     type: ast.TypeAnnotation | null = null,
   ): void {
+    this.requireNew(env, name, span);
+    env.declare(name, value, kind, type);
+  }
+
+  private requireNew(env: Environment, name: string, span: Span): void {
     const existing = env.own(name);
     const redeclareOk = this.options.allowRedeclare && env === this.globals;
     // The REPL allows making a name again, so retyping a line stays pleasant.
     if (existing && !redeclareOk) throw alreadyExists(name, existing.kind, span);
-    env.declare(name, value, kind, type);
   }
 
   private async assign(stmt: ast.AssignStmt, env: Environment): Promise<void> {
@@ -633,6 +676,7 @@ export class Interpreter {
       }
 
       case "Name":
+        if (this.fileNamed(expr, env)) throw fileAlone(expr);
         // A program's own names come first; then the built-ins, which are
         // values too, so `map(words, upper)` passes the built-in upper.
         return env.lookup(expr.name)?.value ?? BUILTINS.get(expr.name) ?? this.lookupOrFail(expr, env).value;
@@ -674,6 +718,8 @@ export class Interpreter {
       }
 
       case "Member": {
+        const file = this.fileNamed(expr.target, env);
+        if (file) return fromFile(expr, (name) => file.own(name), file.ownNames()).value;
         const target = await this.evaluate(expr.target, env);
         // Reading a task's result may wait, so it can't be an ordinary
         // property (those are read straight away).
@@ -795,7 +841,7 @@ export class Interpreter {
   private async prepareCall(call: ast.CallExpr, env: Environment, piped?: Piped): Promise<() => Promise<Value>> {
     const callee = call.callee;
     const argSpans = [...(piped ? [piped.span] : []), ...call.args.map((arg) => arg.span)];
-    if (callee.kind === "Member") {
+    if (callee.kind === "Member" && !this.fileNamed(callee.target, env)) {
       const args = await this.evaluateArgs(call, env, piped);
       const target = await this.evaluate(callee.target, env);
       const site = { span: call.span, argSpans, who: `'${callee.name}'`, piped: !!piped };
@@ -844,26 +890,42 @@ export class Interpreter {
     const value = await this.evaluate(expr.value, env);
     for (const matchCase of expr.cases) {
       for (const pattern of matchCase.patterns) {
-        if (await this.fits(value, pattern, env)) return this.executeBlock(matchCase.body, env);
+        // Fresh for each pattern, since one that fits only halfway may have named something already.
+        const scope = new Environment(env);
+        if (await this.fits(value, pattern, env, scope)) return this.executeAll(matchCase.body.statements, scope);
       }
     }
     throw noCase(value, expr.value.span);
   }
 
   /**
-   * Whether a value fits one pattern of a match case.
+   * Whether a value fits one pattern of a match case. The new names it makes
+   * go in `scope`, the one the case's code runs in.
    *
-   * A name in a case is a value to compare with (`limit => …` fits when the
-   * value == limit), never a new variable, and a range of whole numbers also
-   * fits the decimals inside it.
+   * A name on its own is a value to compare with (`limit => …` fits when the
+   * value == limit), and a range of whole numbers also fits the decimals
+   * inside it. Only the names inside `Circle(…)` are new.
    */
-  private async fits(value: Value, pattern: ast.Pattern, env: Environment): Promise<boolean> {
+  private async fits(value: Value, pattern: ast.Pattern, env: Environment, scope: Environment): Promise<boolean> {
     if (pattern.kind === "Wildcard") return true;
+    if (pattern.kind === "NewName") {
+      // A copy, like every stored value: changing the record later doesn't change it.
+      scope.declare(pattern.name, copyValue(value), "case name");
+      return true;
+    }
+    if (pattern.kind === "TakeApart") {
+      const { type, fields } = takeApart(pattern, typesFrom(env));
+      if (value.kind !== "record" || value.type !== type) return false;
+      for (const { field, pattern: inside } of fields) {
+        if (!(await this.fits(value.fields.get(field.name)!, inside, env, scope))) return false;
+      }
+      return true;
+    }
     if (pattern.kind === "Range") {
       const { from, to } = await this.rangeBounds(pattern, env);
       return fitsRange(value, from, pattern.inclusive ? to : to + 1n, pattern.inclusive);
     }
-    return valuesEqual(value, await this.evaluate(pattern, env));
+    return equalsCase(value, await this.evaluate(pattern, env), pattern.span);
   }
 
   /** Calls any function value: one made in Tide, a built-in, or a type (which makes a record). */
@@ -909,6 +971,7 @@ export class Interpreter {
     // Names made in Tide come first, so a program may use a built-in's name
     // for its own things: `var sum = 0` is a common name for a running total.
     const binding = env.lookup(callee.name);
+    if (binding?.file) throw fileAlone(callee);
     if (binding) return requireCallable(binding.value, callee);
     const builtin = BUILTINS.get(callee.name);
     if (builtin) return builtin;
@@ -1190,7 +1253,7 @@ function insertPosition(list: ListValue, index: Value, span: Span): number {
 /** Adds a call to the ones an error shows it came through (see formatCalls in src/errors.ts). */
 function noteCall(error: unknown, { who, span }: CallSite): void {
   if (!(error instanceof TideError)) return;
-  error.calls.push({ who: who === "This function" ? "A function without a name" : who, line: span.line });
+  error.calls.push({ who: who === "This function" ? "A function without a name" : who, from: span });
 }
 
 /**
@@ -1246,7 +1309,7 @@ function isWrittenValue(expr: ast.Expr): boolean {
 /** The record types that can be seen from `env`. */
 function typesFrom(env: Environment): MadeTypes {
   return withResponse({
-    find: (name) => env.lookup(name)?.value,
-    names: () => env.allNames().filter((n) => env.lookup(n)?.value.kind === "type"),
+    find: (name) => env.lookupIn(name)?.value,
+    names: () => env.allNames().filter((n) => env.lookupIn(n)?.value.kind === "type"),
   });
 }

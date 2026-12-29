@@ -36,6 +36,10 @@ describe("spaces", () => {
     ["wait(){ }", "wait() {}"],
     ["let p=q with{x:5}", "let p = q with { x: 5 }"],
     ["print((1+2)*3)", "print((1 + 2) * 3)"],
+    ["match s{ Circle( _,radius:r )=>r }", "match s { Circle(_, radius: r) => r }"],
+    ["match s{ shapes . Circle( Point(x,0) )=>x }", "match s { shapes.Circle(Point(x, 0)) => x }"],
+    ['use   "./shapes.tide"', 'use "./shapes.tide"'],
+    ["f(c :shapes . Circle ?)=shapes . area( c )", "f(c: shapes.Circle?) = shapes.area(c)"],
   ]) {
     it(tidy, () => expect(format(messy)).toBe(tidy + "\n"));
   }

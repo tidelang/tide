@@ -74,9 +74,11 @@ Two kinds of files are off limits even inside the folder:
 - **Hidden files**, whose names start with a dot, like `.env`. They often hold passwords, or settings that other tools obey. `list_folder` leaves them out. To allow one, name it: `tide run --allow .env setup.tide`. The `Library` and `AppData` folders in your home folder count as hidden too.
 - **Changing Tide programs:** a program can read a `.tide` file, but not make, change, rename or delete one.
 
+Using code from another file is separate: see [Programs in several files](../several-files/).
+
 ## Files and the web
 
-A web address can carry text, so a program that has read your files could send them to anyone. That's why, once a program has looked at a file or a folder, [`fetch`](../tasks/#fetch) stops working ([E230](../../errors/e230/)). The other way round is always fine: fetch a page, then save it.
+A web address can carry text, so a program that has read your files could send them to anyone. That's why, once a program has looked at a file or a folder, [`fetch`](../tasks/#fetch) stops working ([E230](../../errors/e230/)). The other way round is always fine: fetch a page, then save it. Getting code with [`use`](../several-files/) doesn't count as looking at a file.
 
 If you trust a program with both, say so when you run it:
 

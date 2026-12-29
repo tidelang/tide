@@ -21,7 +21,7 @@ Feature: $ARGUMENTS
 | --- | --- | --- |
 | Lexer | `src/lexer.ts` | Keyword in `KEYWORDS`, operator in `OPERATORS` (longest first), newline-continuation sets |
 | Tree | `src/ast.ts` | New node interface with a `span`, added to the `Expr` or `Stmt` union |
-| Parser | `src/parser.ts` | A parse function at the right precedence level; remove the keyword from `NOT_YET`; friendly errors for likely mistakes |
+| Parser | `src/parser.ts` | A parse function at the right precedence level; friendly errors for likely mistakes |
 | Rules | `src/rules.ts` | What the operation needs and its error, shared by the next two |
 | Checker | `src/checker.ts` | What the new node could give; try the shared rule on each possible value. A built-in needs `check` and `gives` in `src/builtins.ts`. Code that may not run goes inside `maybe()`. Quiet unless certain |
 | Runtime | `src/interpreter.ts`, `src/operators.ts`, `src/values.ts` | New `case` in `execute` / `evaluate` (TypeScript flags any missing case) |

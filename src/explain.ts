@@ -208,6 +208,7 @@ class Explainer {
       case "Break":
       case "Continue":
       case "Assert":
+      case "Use":
         this.add(part.span.line, () => this.sentences(part, place));
         return this.visitChildren(part, value);
       default:
@@ -298,6 +299,11 @@ class Explainer {
       }
       case "Test":
         return [`Defines a test named "${statement.name}". tide test runs it, and tide run skips it.`];
+      case "Use":
+        return [
+          `Uses the code in another file, ${statement.path}.`,
+          `What it makes is written with ${statement.name}. in front, like ${statement.name}.something.`,
+        ];
       case "Assert":
         return say(`Checks that ${english.condition(statement.condition)}, and stops with an error if not.`);
     }
@@ -424,9 +430,7 @@ class Explainer {
     const { english } = this;
     const does = this.does(body, place);
     if (patterns.some((pattern) => pattern.kind === "Wildcard")) return `If no case above fits, ${does}.`;
-    const fits = (patterns as ast.Expr[]).map((pattern) =>
-      pattern.kind === "Range" ? `from ${english.range(pattern)}` : english.nouns([pattern]),
-    );
+    const fits = patterns.map((pattern) => english.pattern(pattern, patterns.length > 1));
     const either = fits.length < 2 ? fits[0] : `${fits.slice(0, -1).join(", ")} or ${fits.at(-1)}`;
     return `If ${english.noun(match.value)} is ${either}, ${does}.`;
   }

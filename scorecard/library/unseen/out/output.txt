@@ -1,4 +1,4 @@
-A: Lee, due 2026-01-17 (52 days late, fine 24.25)
-B: Lee, due 2026-02-03 (35 days late, fine 15.75)
+A: Lee, due 2026-01-17 (52 days late, fine 47.10)
+B: Lee, due 2026-02-03 (35 days late, fine 30.10)
 C: Max, due 2026-03-23
-Lee owes 40.00
+Lee owes 77.20

@@ -75,6 +75,29 @@ print(room.area())
 20
 ```
 
+## Records in a match
+
+A `match` case can check which type a record is, and give its fields names to use after the `=>`:
+
+```tide
+type Circle { radius }
+type Rect { width, height }
+
+area(shape) = match shape {
+  Circle(r) => 3.14 * r * r
+  Rect(w, h) => w * h
+}
+print(area(Circle(2)))
+print(area(Rect(4, 5)))
+```
+
+```text title="Output"
+12.56
+20
+```
+
+## A missing field
+
 Forget a field, and Tide tells you which one:
 
 ```tide

@@ -4,8 +4,11 @@
 // runs on both), but a program in a browser has no business with the files
 // on the visitor's computer, so these vanish when the program ends.
 
-import { FileProblem, type Files } from "../src/host.js";
+import { FileProblem, type Files, type ProgramFile } from "../src/host.js";
 import { isHidden, offLimits, refuseProgram } from "./limits.js";
+
+/** The same words as in hosts/disk.ts, which this can't import: it uses Node. */
+const MISSING = "there's nothing there with that name";
 
 export class MemoryFiles implements Files {
   /** What's in each file, by its path: "notes/today.txt". A folder is there if something is in it. */
@@ -36,11 +39,24 @@ export class MemoryFiles implements Files {
     return place === "" || [...this.files.keys()].some((file) => file.startsWith(place + "/"));
   }
 
+  async program(path: string, from: string | null): Promise<ProgramFile> {
+    // A program can't make another one here (see refuseProgram), so in Tidepool there's never one to find.
+    if (![...this.files.keys()].some((file) => file.endsWith(".tide"))) {
+      throw new FileProblem(MISSING, {
+        hint: "Here, a program is only one file. To use more, save them on your computer and use tide run in a terminal.",
+      });
+    }
+    const place = this.locate((from ?? "").replace(/[^/]*$/, path));
+    const text = this.files.get(place);
+    if (text === undefined) throw new FileProblem(MISSING);
+    return { id: place, path: place, text };
+  }
+
   async read(path: string): Promise<string> {
     const place = this.locate(path);
     const text = this.files.get(place);
     if (text !== undefined) return text;
-    throw new FileProblem(this.isFolder(place) ? "it's a folder, not a file" : "there's nothing there with that name");
+    throw new FileProblem(this.isFolder(place) ? "it's a folder, not a file" : MISSING);
   }
 
   async write(path: string, text: string): Promise<void> {
@@ -61,7 +77,7 @@ export class MemoryFiles implements Files {
   async list(path: string): Promise<string[]> {
     const place = this.locate(path);
     if (this.files.has(place)) throw new FileProblem("part of the path is a file, not a folder");
-    if (!this.isFolder(place)) throw new FileProblem("there's nothing there with that name");
+    if (!this.isFolder(place)) throw new FileProblem(MISSING);
     const start = place === "" ? "" : place + "/";
     const inside = [...this.files.keys()].filter((file) => file.startsWith(start));
     // "notes/today.txt" shows up in the main folder as "notes/".

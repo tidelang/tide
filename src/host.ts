@@ -69,6 +69,14 @@ export interface Clock {
  * with a `FileProblem`.
  */
 export interface Files {
+  /**
+   * The code in another file of the program, for `use`. `from` is the file
+   * with the `use` in it, which the path starts from, or null if the code
+   * isn't in a file. Unlike the rest, this doesn't count as looking at the
+   * person's files (see `fetch` in hosts/node.ts): it only gives code, and
+   * it's asked for before the program starts.
+   */
+  program(path: string, from: string | null): Promise<ProgramFile>;
   /** The text in a file. */
   read(path: string): Promise<string>;
   /** Makes a file, or replaces what's in it, along with any folder on the way that isn't there yet. */
@@ -81,6 +89,14 @@ export interface Files {
   rename(path: string, newPath: string): Promise<void>;
   /** Deletes one file for good. Never a folder, a link or a Tide program. */
   delete(path: string): Promise<void>;
+}
+
+export interface ProgramFile {
+  /** Where it really is: the same for every way to write the path. */
+  id: string;
+  /** Its path for errors, written like the path of the program. */
+  path: string;
+  text: string;
 }
 
 /** Why something couldn't be done with a file. The message is the reason, said so it fits in a sentence. */

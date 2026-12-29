@@ -14,6 +14,7 @@ import type { Value } from "./values.js";
 
 const LENGTH = "To count the items in a list, or the characters in text, read .length: items.length";
 const TO_TEXT = 'To turn a value into text, put it in a string: "{value}"';
+const USE = 'Built-ins are always there. To use code from another file, write its path: use "./helpers.tide"';
 const ADD = "To put an item at the end of a list made with var, use add: items.add(4)";
 
 /** Functions other languages have, by name. */
@@ -52,6 +53,7 @@ const FUNCTIONS = new Map([
     "For the seconds since 1970, use .unix: now().unix. To go back, use from_unix(seconds)",
   ),
   ...each(["fromtimestamp", "from_timestamp"], instead("from_unix(seconds)")),
+  ...each(["require", "import"], USE),
   ...each(["exists", "file_exists", "existsSync"], 'Read it, and handle a missing file: read_file(path) else { "" }'),
   ...each(["appendFile", "appendFileSync"], instead('append_file("log.txt", text)')),
   ...each(["reduce", "fold"], "To add items up, use sum(items). For anything else, use a loop with a var."),
@@ -122,6 +124,8 @@ const STATEMENTS = new Map([
   ...each(["throw", "raise"], 'To fail with a message, use fail: fail("The cart is empty.")'),
   ...each(["await", "async"], "Waiting just happens in Tide, so leave this word out."),
   ...each(["new"], "Leave out new: a type is called like a function, as in Point(1, 2)"),
+  ...each(["import", "from", "include"], USE),
+  ...each(["export", "public"], "Leave this out: other files can use every name, except those that start with _"),
   ...each(["del"], 'To take something out, use items.remove_at(2) or ages.remove("Sam")'),
   ...each(["print", "echo", "puts"], 'print needs brackets: print("Hello!")'),
 ]);

@@ -600,6 +600,54 @@ describe("match cases", () => {
   }
 });
 
+describe("match cases that take a record apart", () => {
+  const types = "type Rect { width, height }\ntype Dot { }\n";
+  for (const [pattern, english] of [
+    ["Dot()", "is a Dot,"],
+    ["Rect(w, h)", "is a Rect, naming its width w and its height h,"],
+    ["Rect(height: h)", "is a Rect, naming its height h,"],
+    ["Rect(0, _)", "is a Rect whose width is 0,"],
+    ["Rect(1 to 5, h)", "is a Rect whose width is from 1 to 5, naming its height h,"],
+    ["Rect(a), Rect(_, a)", "is a Rect (naming its width a) or a Rect (naming its height a),"],
+    ["Rect(Rect(0, h))", "is a Rect whose width is a Rect and width's width is 0, naming its width's height h,"],
+    [
+      "Order(a, b, c, d)",
+      "is an Order, naming its first field a, its second field b, its third field c and its 4th field d,",
+    ],
+    ["Rect(1, 2, x)", "is a Rect whose width is 1 and height is 2, naming its third field x,"],
+  ]) {
+    it(pattern, () => {
+      expect(says(`${types}match x {\n  ${pattern} => 1\n}`, 4)[0]).toContain(`If x ${english}`);
+    });
+  }
+
+  it("a name it makes hides a built-in", () => {
+    expect(says(`${types}match x {\n  Rect(min) => print(min(2))\n}`, 4)[0]).toContain("calling min with 2");
+  });
+});
+
+describe("code from another file", () => {
+  const use = 'use "./shapes.tide"\n';
+  it("the use itself, without opening the file", () => {
+    expect(says(use, 1)).toEqual([
+      "Uses the code in another file, ./shapes.tide.",
+      "What it makes is written with shapes. in front, like shapes.something.",
+    ]);
+  });
+
+  for (const [code, english] of [
+    ["print(shapes.count)", "count from shapes."],
+    ["print(shapes.area(2))", "the result of calling area from shapes with 2."],
+    ["start shapes.go()", "go from shapes"],
+    ["sides then map(shapes.area)", "area from shapes on each item"],
+    ["sides then shapes.total", "calls total from shapes with"],
+    // A parameter can hide the file's name. Then it's a value like any other.
+    ["f(shapes) = shapes.count", "the count of shapes."],
+  ]) {
+    it(code, () => expect(says(use + code, 2).join(" ")).toContain(english));
+  }
+});
+
 describe("lines that are part of something", () => {
   it("list items, map entries and fields", () => {
     const list = "let a = [\n  1, f(2),\n  3 +\n    4,\n]";

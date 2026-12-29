@@ -34,7 +34,7 @@ It's a general check that an agent can work in Tide from the guide, not a test o
 | `meetings` | time zones, across clock changes |
 | `stock` | JSON in and out, changing data inside data |
 | `repair` | fixing a program full of Python and JavaScript habits |
-| `library` | changing someone else's working program: a type, dates, money |
+| `library` | changing someone else's working program, with code from a second file: `use`, a type, dates, money |
 | `quiz` | asking a person questions, wrong answers, input that ends |
 | `folder` | listing a folder, reading several files, writing one |
 | `together` | doing things at the same time, when some fail |
@@ -43,11 +43,13 @@ It's a general check that an agent can work in Tide from the guide, not a test o
 
 **When to run it:** before every release (the `release` skill does), and after a big change to the language or the guide. It isn't in CI or `npm run check`, because each run uses the owner's Claude plan and can come out differently. To run it, type `/scorecard` in Claude Code. The parts that cost nothing are in `npm test`: `tests/scorecard.test.ts` checks that every task can still be solved and that the marking notices mistakes.
 
-**When to change it:** when Tide gains a big new *way of working*, like programs in several files, that no task touches, or when agents keep getting something wrong in real use. A new built-in doesn't need a task. Keep it to about a dozen, since each one costs a run: change a task or replace one before adding another. When a change to Tide breaks a task, `npm test` says so.
+**When to change it:** when Tide gains a big new *way of working*, as programs in several files were, that no task touches, or when agents keep getting something wrong in real use. A new built-in doesn't need a task. Keep it to about a dozen, since each one costs a run: change a task or replace one before adding another. When a change to Tide breaks a task, `npm test` says so.
 
 **To add a task,** make a folder in `scorecard/` (`scripts/scorecard.ts` says what goes in it) and a row above. Work out the answers without Tide, and say in TASK.md exactly what to print, so that a wrong answer is the agent's mistake and not the task's.
 
 ### Results
+
+`library` got its second file after these runs.
 
 | Date | Tide | Model | First drafts | Finished |
 | --- | --- | --- | --- | --- |

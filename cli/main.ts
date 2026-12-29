@@ -38,10 +38,11 @@ import {
   formatError,
   formatLine,
   formatProgram,
-  parseSource,
+  readProgram,
   repr,
   run,
   runTests,
+  type Files,
   type Host,
 } from "../src/index.js";
 import { DraftDisk, RealDisk } from "../hosts/disk.js";
@@ -166,10 +167,16 @@ async function dispatch(args: string[], io: CliIO): Promise<number> {
       io.err("Which file should Tide check?\nFor example: tide check cart.tide");
       return 1;
     }
-    if (paths.length < rest.length) return checkAsJson(paths, io);
-    let exitCode = 0;
-    for (const path of paths) exitCode = Math.max(exitCode, await checkFile(path, io));
-    return exitCode;
+    // One host for all of them: it's only here to find the files that programs use.
+    const host = io.createHost({ allow: [], allowWeb: false, args: [] });
+    try {
+      if (paths.length < rest.length) return await checkAsJson(paths, io, host.files);
+      let exitCode = 0;
+      for (const path of paths) exitCode = Math.max(exitCode, await checkFile(path, io, host.files));
+      return exitCode;
+    } finally {
+      host.close();
+    }
   }
   if (command === "fmt") {
     const paths = rest.filter((arg) => arg !== "--check");
@@ -307,10 +314,10 @@ async function testFile(path: string, given: Given, io: CliIO): Promise<number> 
  * for a mistake on a line that's sure to run.) Warnings alone still count as
  * passing: the program may be fine.
  */
-async function checkFile(path: string, io: CliIO): Promise<number> {
+async function checkFile(path: string, io: CliIO, files: Files): Promise<number> {
   const source = await readSource(path, io);
   if (source === null) return 1;
-  const findings = findMistakes(source);
+  const findings = await findMistakes(path, source, files);
   const warnings = findings.filter(({ kind }) => kind === "warning").length;
   const mistakes = findings.length - warnings;
   for (const { error, kind } of findings) {
@@ -326,10 +333,16 @@ async function checkFile(path: string, io: CliIO): Promise<number> {
   return 1;
 }
 
-/** Everything `tide check` finds in some code, in functions and test blocks too. */
-function findMistakes(source: string): Finding[] {
+/**
+ * Everything `tide check` finds in a program and the files it uses, in
+ * functions and its test blocks too.
+ */
+async function findMistakes(path: string, source: string, files: Files): Promise<Finding[]> {
+  const warnings: Finding[] = [];
+  const offLimits = (error: TideError) => void warnings.push({ error, kind: "warning" });
   try {
-    return check(parseSource(source), { tests: true });
+    const program = await readProgram(source, { files, fileName: path, offLimits });
+    return [...warnings, ...check(program, { tests: true })];
   } catch (error) {
     // Code that can't be read stops at the first mistake: what's after it
     // could mean anything.
@@ -367,7 +380,7 @@ export interface CheckReport {
  * output. A file that can't be opened is part of the answer too, so whoever
  * reads it never has to make sense of a message meant for people.
  */
-async function checkAsJson(paths: string[], io: CliIO): Promise<number> {
+async function checkAsJson(paths: string[], io: CliIO, files: Files): Promise<number> {
   const report: CheckReport = { version: 1, ok: true, findings: [], unreadable: [] };
   for (const file of paths) {
     const source = await openSource(file, io);
@@ -375,11 +388,14 @@ async function checkAsJson(paths: string[], io: CliIO): Promise<number> {
       report.unreadable.push(file);
       continue;
     }
-    for (const { error, kind } of findMistakes(source)) {
+    for (const { error, kind } of await findMistakes(file, source, files)) {
       const { code, message, hint = null, span } = error;
       const severity = kind === "warning" ? "warning" : "error";
       const { line, column, length } = span;
-      report.findings.push({ file, severity, code, message, hint, line, column, length });
+      const finding = { file: span.file?.path ?? file, severity, code, message, hint, line, column, length } as const;
+      // A file that several of these use is checked with each of them, but its mistakes are only worth giving once.
+      if (!report.findings.some((other) => JSON.stringify(other) === JSON.stringify(finding)))
+        report.findings.push(finding);
     }
   }
   report.ok = report.unreadable.length === 0 && report.findings.every(({ severity }) => severity === "warning");

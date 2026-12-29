@@ -18,8 +18,9 @@ import { statementHabit } from "./habits.js";
 import { RESPONSE } from "./builtins.js";
 import { TideError, didYouMean, type Span } from "./errors.js";
 import type { ErrorCode } from "./explanations.js";
-import { MAX_NESTING, tokenize, type Token } from "./lexer.js";
-import { BUILTIN_TYPES as TYPE_NAMES } from "./values.js";
+import { KEYWORDS, MAX_NESTING, tokenize, type Token } from "./lexer.js";
+import { partsOf } from "./rules.js";
+import { BUILTIN_TYPES as TYPE_NAMES, withArticle } from "./values.js";
 
 /** Convenience: source text → syntax tree. */
 export function parseSource(source: string): ast.Program {
@@ -29,11 +30,6 @@ export function parseSource(source: string): ast.Program {
 export function parse(tokens: Token[]): ast.Program {
   return new Parser(tokens).parseProgram();
 }
-
-/** Keywords the parser recognizes but that aren't built yet. */
-const NOT_YET: Record<string, string> = {
-  use: "Imports with use are planned for later.",
-};
 
 /** The hint for `items[1:3]`, which starts at 0 and leaves out the end in Python. */
 const SLICE =
@@ -90,9 +86,11 @@ class Parser {
     const testNames = new Set<string>();
     this.skipNewlines();
     while (!this.check("eof")) {
-      // Tests are only read here, at the top level: parseStatement (used
-      // inside blocks) turns them away.
-      statements.push(this.checkKeyword("test") ? this.parseTest(testNames) : this.parseStatement());
+      // Tests and other files are only read here, at the top level:
+      // parseStatement (used inside blocks) turns them away.
+      if (this.checkKeyword("test")) statements.push(this.parseTest(testNames));
+      else if (this.checkKeyword("use")) statements.push(this.parseUse());
+      else statements.push(this.parseStatement());
       this.endStatement();
       this.skipNewlines();
     }
@@ -145,9 +143,7 @@ class Parser {
         "Write: } else {",
       );
     }
-    if (token.kind === "keyword" && token.text in NOT_YET) {
-      throw this.error("E117", token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
-    }
+    if (this.checkKeyword("use")) throw this.misplacedUse();
     // Some languages put { on its own line. In Tide a new line ends the
     // statement before it, so the { would be cut off from its function.
     if (this.checkOp("{")) {
@@ -194,6 +190,72 @@ class Parser {
     }
 
     return { kind: "ExprStmt", expr, span: expr.span };
+  }
+
+  /**
+   * `use "./shapes.tide"`. The file's name is what its code goes by, as in
+   * `shapes.area(…)`, so whoever reads the program can tell where `area` is
+   * from. That means it has to be a name Tide can read.
+   */
+  private parseUse(): ast.UseStmt {
+    const keyword = this.advance();
+    const token = this.current();
+    if (token.kind === "name") {
+      throw this.error(
+        "E117",
+        token,
+        `use can't get '${token.text}' by its name yet: it only works with files.`,
+        `To use a file of your own, write its path: use "./${token.text}.tide"`,
+      );
+    }
+    const wrong = (message: string, hint: string) => this.error("E127", token, message, hint);
+    if (token.kind !== "string") {
+      throw wrong("Expected the path of a file, in quotes.", 'For example: use "./helpers.tide"');
+    }
+    this.advance();
+    const parts = this.parseStringParts(token);
+    const path = parts.join("");
+    if (parts.some((part) => typeof part !== "string")) {
+      throw wrong("The path after use can't have {…} in it.", "Tide finds every file before the program runs.");
+    }
+    if (!path.endsWith(".tide")) {
+      const full = /[A-Za-z0-9_]$/.test(path) && !/\.[^/]*$/.test(path) ? `${path}.tide` : "./helpers.tide";
+      throw wrong("use needs a Tide program, with a name that ends in .tide.", `For example: use "${full}"`);
+    }
+    if (!/^\.\.?\//.test(path)) {
+      throw wrong(
+        "The path after use has to start with ./ or ../",
+        './ is the folder this file is in, and ../ is the one around it. For example: use "./helpers.tide"',
+      );
+    }
+    const name = path.slice(path.lastIndexOf("/") + 1, -".tide".length);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || KEYWORDS.has(name)) {
+      const clean = name.replace(/[^A-Za-z0-9_]+/g, "_");
+      throw wrong(
+        KEYWORDS.has(name)
+          ? `'${name}' is a keyword, so code in ${name}.tide has no name to go by.`
+          : `'${name}' can't be a name in Tide, so code in ${name}.tide has no name to go by.`,
+        `Rename the file, like: ${/^[A-Za-z_]/.test(clean) && clean !== name ? clean : `my_${clean}`}.tide`,
+      );
+    }
+    if (this.check("name") && this.current().text === "as") {
+      throw this.error(
+        "E127",
+        this.current(),
+        `This file goes by its own name, ${name}.`,
+        `Write: ${name}.… for what's in it.`,
+      );
+    }
+    return { kind: "Use", path, name, file: null, span: join(spanOf(keyword), spanOf(token)), pathSpan: spanOf(token) };
+  }
+
+  private misplacedUse(): TideError {
+    return this.error(
+      "E127",
+      this.current(),
+      "use goes on a line of its own, outside any block.",
+      'At the top of the file, write: use "./helpers.tide". What\'s in it is then helpers.something.',
+    );
   }
 
   /** `test "adds numbers" { … }` */
@@ -540,12 +602,12 @@ class Parser {
     const token = this.current();
     const known = `Types you can use: ${TYPE_NAMES.join(", ")}, or one made with type.`;
     if (token.kind !== "name") throw this.error("E109", token, expected, known);
-    this.advance();
-    const other = OTHER_TYPE_WORDS.get(token.text.toLowerCase());
+    const name = this.madeTypeName();
+    const other = OTHER_TYPE_WORDS.get(name.toLowerCase());
     if (other && other !== token.text) {
       throw this.error("E116", token, `Unknown type '${token.text}'.`, `Tide calls it ${other}.`);
     }
-    if (!/^[A-Z]/.test(token.text)) {
+    if (!/^[A-Z]/.test(name) && !name.includes(".")) {
       throw this.error(
         "E116",
         token,
@@ -553,11 +615,11 @@ class Parser {
         didYouMean(token.text, [...TYPE_NAMES, RESPONSE.name]) ?? known,
       );
     }
-    const name = token.text;
-    let end = spanOf(token);
+    const start = spanOf(token);
+    let end = join(start, spanOf(this.tokens[this.pos - 1]));
     const of: ast.TypeAnnotation[] = [];
     if (this.checkOp("[")) {
-      end = this.nested(() => this.parseHeldTypes(token, of));
+      end = this.nested(() => this.parseHeldTypes(name, of));
     }
     // `Int?` means "an Int, or none": the value may be missing.
     let optional = false;
@@ -565,7 +627,7 @@ class Parser {
       end = spanOf(this.advance());
       optional = true;
     }
-    return { name, of, optional, span: join(spanOf(token), end) };
+    return { name, of, optional, span: join(start, end) };
   }
 
   /**
@@ -575,19 +637,19 @@ class Parser {
    * `Map[String, Int]` gives the key's type, then the value's. They're
    * optional, like every type: a plain `List` holds anything.
    */
-  private parseHeldTypes(owner: Token, of: ast.TypeAnnotation[]): Span {
-    const example = owner.text === "Map" ? "Map[String, Int]" : "List[Int]";
-    if (owner.text !== "List" && owner.text !== "Map") {
+  private parseHeldTypes(owner: string, of: ast.TypeAnnotation[]): Span {
+    const example = owner === "Map" ? "Map[String, Int]" : "List[Int]";
+    if (owner !== "List" && owner !== "Map") {
       throw this.error(
         "E109",
         this.current(),
-        `${owner.text} doesn't take types in [ ].`,
+        `${owner} doesn't take types in [ ].`,
         "Only a List and a Map say what they hold, like List[Int] or Map[String, Int].",
       );
     }
     this.advance(); // the [
-    of.push(this.parseTypeName(`Expected the type of what the ${owner.text} holds.`));
-    if (owner.text === "Map") {
+    of.push(this.parseTypeName(`Expected the type of what the ${owner} holds.`));
+    if (owner === "Map") {
       if (!this.checkOp(",")) {
         throw this.error(
           "E109",
@@ -1106,6 +1168,7 @@ class Parser {
           const loop = this.parseFor("together");
           return { kind: "Together", loop, span: join(span, loop.span) };
         }
+        if (token.text === "use") throw this.misplacedUse();
         if (token.text === "break" || token.text === "continue" || token.text === "return") {
           throw this.error(
             "E109",
@@ -1113,9 +1176,6 @@ class Parser {
             `'${token.text}' isn't a value, so it can't go here.`,
             `Put it in a block of its own: { ${token.text} }`,
           );
-        }
-        if (token.text in NOT_YET) {
-          throw this.error("E117", token, `'${token.text}' isn't supported yet.`, NOT_YET[token.text]);
         }
         break;
       case "op":
@@ -1282,7 +1342,7 @@ class Parser {
       } else {
         // Not parseExpression: `limit => …` would look like the start of
         // an arrow, but in a case it means "the value of limit".
-        patterns.push(this.parseOr());
+        patterns.push(this.takeApartFollows() ? this.parseTakeApart() : this.parseOr());
       }
       if (!this.checkOp(",")) break;
       this.advance();
@@ -1292,12 +1352,135 @@ class Parser {
         "E109",
         this.current(),
         "Expected => after this case.",
-        'For example: "Sat", "Sun" => "weekend"',
+        this.checkKeyword("if")
+          ? "A case can't have its own if. Put the if after the =>, like: Circle(r) => if r > 10 { … } else { … }"
+          : 'For example: "Sat", "Sun" => "weekend"',
       );
     }
     this.advance();
+    const names = this.namesOfCase(patterns);
     const body = this.checkOp("{") ? this.parseBlock("case") : this.expressionBody();
-    return { patterns, body, span: join(patterns[0].span, body.span) };
+    return { patterns, names, body, span: join(patterns[0].span, body.span) };
+  }
+
+  /**
+   * The new names a case makes. With several patterns, only the one that
+   * fits gives them a value, so each must make them all: in
+   * `Circle(size), Square(size) => size`, there's a size either way.
+   */
+  private namesOfCase(patterns: ast.Pattern[]): string[] {
+    const [first, ...others] = patterns.map((pattern) => newNames(pattern));
+    for (const [i, names] of [first, ...others].entries()) {
+      const twice = names.find(({ name }, at) => names.findIndex((other) => other.name === name) < at);
+      if (twice) {
+        throw new TideError(
+          "E126",
+          `This case already names something '${twice.name}'.`,
+          twice.span,
+          "Give each one its own name. To check that two are equal, compare them after the =>.",
+        );
+      }
+      const notIn = (those: ast.NewNamePattern[]) => (one: ast.NewNamePattern) =>
+        !those.some(({ name }) => name === one.name);
+      const missing = first.find(notIn(names)) ?? names.find(notIn(first));
+      if (missing) {
+        throw new TideError(
+          "E126",
+          `This part of the case doesn't name '${missing.name}', but another part does.`,
+          patterns[names.includes(missing) ? 0 : i].span,
+          "Use the same names in every part, or make them separate cases.",
+        );
+      }
+    }
+    return first.map(({ name }) => name);
+  }
+
+  /**
+   * Whether a pattern that takes a record apart starts here: `Circle(…)` or
+   * `shapes.Circle(…)`, with nothing after it that would make it part of
+   * something longer. Types start with a capital letter, so a call like
+   * `limit()` is still a value to compare with.
+   */
+  private takeApartFollows(): boolean {
+    let at = this.pos;
+    if (this.tokens[at].kind === "name" && this.isOpAt(at + 1, ".")) at += 2;
+    const { kind, text } = this.tokens[at];
+    if (kind !== "name" || !/^[A-Z]/.test(text) || !this.isOpAt(at + 1, "(")) return false;
+    return isOpToken(this.tokenAfterParens(at + 1), "=>", ",", ")");
+  }
+
+  /** `Circle(r)`, `Item(name: n, qty: 1)` or `Line(Point(0, 0), end)`. */
+  private parseTakeApart(): ast.TakeApartPattern {
+    const start = this.current();
+    const type: ast.TypeAnnotation = { name: this.madeTypeName(), of: [], optional: false, span: spanOf(start) };
+    type.span = join(type.span, spanOf(this.tokens[this.pos - 1]));
+    if (TYPE_NAMES.some((name) => name === type.name)) {
+      throw this.error(
+        "E126",
+        start,
+        `A case can't take ${withArticle(type.name)} apart.`,
+        "Only a record, made from a type like Circle, has fields to name.",
+      );
+    }
+    this.advance(); // the (
+    const inOrder: ast.Pattern[] = [];
+    const named: ast.TakeApartPattern["named"] = [];
+    this.nested(() => {
+      while (!this.checkOp(")")) {
+        const first = this.current();
+        if (first.kind === "name" && this.isOpAt(this.pos + 1, ":")) {
+          this.advance();
+          this.advance(); // the :
+          const pattern = this.parseFieldPattern();
+          if (named.some(({ name }) => name === first.text)) {
+            throw this.error("E113", first, `'${first.text}' is given twice.`, "Give each field once.");
+          }
+          named.push({ name: first.text, pattern, span: spanOf(first) });
+        } else {
+          const pattern = this.parseFieldPattern();
+          if (named.length > 0) {
+            throw this.error(
+              "E113",
+              first,
+              "Fields given in order must come before named ones.",
+              "For example: Item(name, qty: 1) => …",
+            );
+          }
+          inOrder.push(pattern);
+        }
+        this.commaOr(")", "field");
+      }
+    });
+    return { kind: "TakeApart", type, inOrder, named, span: join(spanOf(start), spanOf(this.advance())) };
+  }
+
+  /** What one field has to fit: a new name for it, `_`, another record to take apart, or a value. */
+  private parseFieldPattern(): ast.Pattern {
+    const token = this.current();
+    if (this.takeApartFollows()) return this.parseTakeApart();
+    if (token.kind !== "name" || !(this.isOpAt(this.pos + 1, ",") || this.isOpAt(this.pos + 1, ")"))) {
+      return this.parseOr();
+    }
+    this.advance();
+    if (token.text === "_") return { kind: "Wildcard", span: spanOf(token) };
+    if (/^[A-Z]/.test(token.text)) {
+      // It would fit anything, when it was surely meant to fit only a Circle.
+      throw this.error(
+        "E126",
+        token,
+        `'${token.text}' looks like a type, but here it would be a new name.`,
+        `To check for any ${token.text}, write ${token.text}(). To name the field, use small letters.`,
+      );
+    }
+    return { kind: "NewName", name: token.text, span: spanOf(token) };
+  }
+
+  /** Reads `Circle`, or `shapes.Circle` for a type from another file. */
+  private madeTypeName(): string {
+    const first = this.advance().text;
+    if (!this.checkOp(".") || this.tokens[this.pos + 1].kind !== "name") return first;
+    this.advance();
+    return `${first}.${this.advance().text}`;
   }
 
   /**
@@ -1493,6 +1676,13 @@ function join(a: Span, b: Span): Span {
     return { line: a.line, column: a.column, length: Number.MAX_SAFE_INTEGER };
   }
   return { line: a.line, column: a.column, length: b.column + b.length - a.column };
+}
+
+/** The new names a pattern makes, in the order they're written. */
+function newNames(pattern: ast.Pattern): ast.NewNamePattern[] {
+  if (pattern.kind === "NewName") return [pattern];
+  if (pattern.kind !== "TakeApart") return [];
+  return partsOf(pattern).flatMap(newNames);
 }
 
 /** Whether a token (if there is one) is one of these operators. */

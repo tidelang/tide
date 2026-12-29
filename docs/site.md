@@ -65,6 +65,8 @@ The Vite settings in `astro.config.mjs` let the site read files outside `site/`.
 - `<!-- tide: skip -->` on the line before a block doesn't run it. Use it only for syntax Tide doesn't support yet.
 - `<!-- tide: test -->` on the line before a block runs it the way `tide test` does: its Output block holds the program's output, then the test report.
 
+A line like `# shapes.tide` in a block starts another file, for showing `use`: what's after it is that file.
+
 Use ```` ```text ```` (no title) for output that isn't checked, and ```` ```sh ````, ```` ```js ```` or ```` ```python ```` for other languages. The same test checks that the grammar's keywords match the lexer's.
 
 ## Writing pages

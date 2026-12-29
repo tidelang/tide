@@ -34,7 +34,7 @@ Tide is a friendly language for learning to code and writing everyday scripts. O
 
 1. **Text and lists:** `split`, `join`, `trim`, `upper`, `lower`, `sort`, `filter`, `map`, `sum`. Both audiences need these first.
 2. **Random numbers and input:** enough for classic first programs like guess-the-number.
-3. **Files:** read and write text, list a folder, rename, delete. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`. A program that has looked at files can't use the web after that without `--allow-web`, so it can't send them away. Tidepool gets a small pretend folder in the browser so lessons can use files too.
+3. **Files:** read and write text, list a folder, rename, delete. In the CLI, a program can use the files in the folder `tide` is run from, and in any other folder named with `tide run --allow <folder>`. A program that has looked at files can't use the web after that without `--allow-web`, so it can't send them away. Code it gets with `use` doesn't count. Tidepool gets a small pretend folder in the browser so lessons can use files too.
 4. **CSV and JSON:** read and write rows and records.
 5. **Dates and times.**
 6. **Web requests:** `fetch`, arriving with async in v0.2.
@@ -196,7 +196,8 @@ type Rect {
 - **`and` and `or`** work out the right side only when it's needed: `false and …` is `false`, and `true or …` is `true`, whatever comes next.
 - **`??`** binds tighter than comparisons and looser than ranges and arithmetic: `count ?? 0 == 0` is `(count ?? 0) == 0`, and `a ?? b + 1` is `a ?? (b + 1)`. The right side is worked out only when the left is `none`.
 - **`items.first` and `items.last`** give a list's first and last items, or `none` for an empty list, so `scores.last ?? 0` works. `items[1]` on an empty list is still an error. To change one, use its position: `items[1] = …`.
-- **A `match` case** is `_`, a range, or a value compared with `==`. A name in a case is a value to compare with, never a new variable. A range of whole numbers also fits the decimals inside it (`89.5` fits `80 until 90`). Cases are tried from top to bottom, and only as needed. A case after `_` is an error, and so is a value no case fits.
+- **A `match` case** is `_`, a range, or a value compared with `==`. A name on its own in a case is a value to compare with, never a new variable. A range of whole numbers also fits the decimals inside it (`89.5` fits `80 until 90`). Cases are tried from top to bottom, and only as needed. A case after `_` is an error, and so is a value no case fits.
+- **Taking a record apart:** a case like `Circle(r) => r * r` fits a `Circle`, and `r` is a new name for its field. In the brackets, fields come in order or by name (`Rect(height: h)`), like the call that makes one, and the rest can be left out. A bare name there is always new, `_` skips a field, and anything else is a pattern of its own: `Rect(0, h)`, `Line(Point(x, _))`. The names last for that case only, and hold copies that can't change. Patterns that share a case must make the same names. `Circle()` fits any `Circle`; `Circle` alone is an error, since it would compare the value with the type. A type from another file works too: `shapes.Circle(r)`. Only types the program makes with `type` can be taken apart.
 - **`else err`** catches an expected failure anywhere in the value before it, even inside functions it calls. The block's last line becomes the value, and the name is optional: `int(text) else { 0 }`. `err` shows as its message, which is also `err.message`. Bugs, like `items[0]` or a wrong type, are never caught.
 - **`fail(message)`** makes a program's own expected failure, handled the same way as `int("abc")`. `fail(err)` passes a failure on.
 - **An error inside a function** lists the calls that led there, innermost first: `'average' was called from line 5.` The same call many times in a row is one line, and a list of more than 10 is cut in the middle.
@@ -228,7 +229,7 @@ Tide is garbage-collected and strongly typed with gradual checking, and every va
 | Types match by name | An `Item` and a `Product` with the same fields are different types | Clearer errors |
 | Two kinds of errors | Expected failures return errors for `else err`; bugs (index past the end, divide by zero, too-deep recursion: more than 10,000 calls inside each other) stop with a friendly message at the line. So does code nested more than 200 levels deep (brackets, blocks, `-`, `not`, strings inside `{…}`) or with more than 200 operators in a row, and anything too big for memory | Recoverable problems and real bugs never get mixed up |
 | Characters | `.length` counts characters as people see them (`Intl.Segmenter`) | `"👋🏽".length` is 1, not 4 |
-| Modules | One file is one module; every top-level name can be imported with `use`, except names starting with `_` | No export lists to maintain |
+| Modules | One file is one module; every top-level name can be used from another file with `use`, except names starting with `_`. See "Programs in several files" | No export lists to maintain |
 
 ```
 var a = [1, 2, 3]
@@ -281,8 +282,26 @@ These come after the core works; each is a small, satisfying feature to build.
 - **Challenges:** small exercises in Tidepool, checked by hidden `test` blocks. See "Challenges" below.
 - **Error codes:** every error has a short code, and `tide explain E201` tells its whole story. See "Error codes" below.
 - **Copy with changes:** `let moved = point with { x: 5 }` makes an updated copy without changing the original.
-- **One-word imports:** `use math` or `use "./helpers.tide"`. No paths to configure and no `import * from` variations.
+- **One way to import:** `use "./helpers.tide"`. No paths to configure and no `import * from` variations.
 - **One formatter:** `tide fmt` settles style debates for good, like Go's `gofmt`. One naming style too: `snake_case` for names, `PascalCase` for types. See "Formatting" below.
+
+## Programs in several files
+
+`use "./shapes.tide"` runs the code in another file and makes what it has available through the file's name:
+
+```
+use "./shapes.tide"
+let c: shapes.Circle = shapes.Circle(2)
+print(shapes.area(c))
+```
+
+- **The file's name goes in front**, always: whoever reads `shapes.area` can see where `area` is from, and two files can have the same names. The name isn't a value, so `shapes` alone is an error. The file needs a name Tide can read: not `my-shapes.tide` or `test.tide`.
+- **Where it goes:** at the top level of a file, not in a block. The path is plain text that starts with `./` or `../`, from the folder of the file it's written in, and ends in `.tide`.
+- **When it runs:** all the files are found and read before the program starts, so a missing one never stops it halfway. Each file runs once, at the first `use` that reaches it, however many files use it. A `return` at its top level ends only that file. Two files can't use each other, directly or through more files.
+- **What can be used:** every name made at the file's top level, except names that start with `_` and the files it uses itself. Only the code in a file can change its `var`s. From outside, `shapes.count` gives the value it has now.
+- **Tests** in a used file belong to that file: `tide test shapes.tide` runs them.
+- **Limits:** a program can use files in the folders it's allowed to use, and no hidden ones, like any file. Using code doesn't count as looking at a file, so `fetch` still works after it. The file has to be a `.tide` program, even when a link leads to it.
+- **Not built:** `use math`, for libraries, is kept free. In Tidepool, a program is one file.
 
 ## Tests
 
@@ -475,8 +494,7 @@ v0.1 is the goal for the first few weekends: enough to write real programs and f
 
 **Later**, in no fixed order:
 
-- **Pulling values out in a `match` case**, like `Circle(r) => r * r`, so a case can both check a record and name its fields.
-- **`use` imports**, for programs in more than one file.
+- **`use math`**, to get a library by its name.
 - **Installing without Node:** a download for each system, then package managers (see "Installing and running Tide").
 - **A bytecode VM**, if speed matters.
 

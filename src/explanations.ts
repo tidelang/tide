@@ -168,10 +168,10 @@ export const EXPLANATIONS = [
   {
     code: "E117",
     title: "Not supported yet",
-    what: "The code uses something Tide has planned but doesn't do yet, like `use` to import code.",
-    why: "These words are reserved now so programs written today keep working when the feature arrives. The roadmap on the docs site says when each is planned.",
-    broken: "use math",
-    fixed: 'print("math comes later")',
+    what: "The code uses something Tide doesn't do yet, like `use` with the name of a library instead of the path of a file.",
+    why: 'Only your own files can be used so far, by path: `use "./helpers.tide"`. A name on its own is kept for libraries, so programs written today keep working if those arrive.',
+    broken: "use math\nprint(math.sqrt(9))",
+    fixed: "print(sqrt(9))",
   },
   {
     code: "E118",
@@ -236,6 +236,33 @@ export const EXPLANATIONS = [
     why: "`break` leaves the loop it's in, and `continue` skips to the loop's next round, so there has to be a loop around them. A function inside a loop doesn't count: use `return` to leave a function. The rounds of a `together` loop all run at once, so there's no next one to skip to.",
     broken: 'let ready = true\nif ready {\n  break\n}\nprint("Done")',
     fixed: 'let ready = true\nwhile true {\n  if ready {\n    break\n  }\n}\nprint("Done")',
+  },
+  {
+    code: "E126",
+    title: "A case that can't take a record apart",
+    what: "A `match` case like `Circle(r) => …` doesn't fit together: it makes the same name twice, its parts (separated by commas) make different names, it has a type without brackets inside it, or it starts with a type that isn't a record's, like `Int(n)`.",
+    why: "Inside the brackets, a small name like `r` is a new name for that field. After the `=>`, every new name must stand for exactly one value, whichever part of the case fits.",
+    broken:
+      "type Rect { w, h }\nprint(match Rect(2, 2) {\n  Rect(size, size) => size * size\n  Rect(w, h) => w * h\n})",
+    fixed: "type Rect { w, h }\nprint(match Rect(2, 2) {\n  Rect(w, h) => w * h\n})",
+  },
+  {
+    code: "E127",
+    title: "A use that doesn't fit",
+    what: "A `use` isn't at the top level of its file, its path isn't written out in full like `\"./helpers.tide\"`, or the file has a name that Tide can't read, like `my-helpers.tide`.",
+    why: "Tide finds every file before a program starts, so a missing one never stops it halfway. What's in a file goes by the file's name, as in `helpers.greet()`, so that has to be a name.",
+    broken: 'use "./my-shapes.tide"\nprint(shapes.area(2))\n\n# my-shapes.tide\narea(side) = side * side',
+    fixed: 'use "./shapes.tide"\nprint(shapes.area(2))\n\n# shapes.tide\narea(side) = side * side',
+  },
+  {
+    code: "E128",
+    title: "Files that use each other",
+    what: "A file uses another one that, directly or through more files, uses the first one again.",
+    why: "A file runs from top to bottom before its names can be used. When two files each wait for the other, neither can go first. Move what both need into a third file.",
+    broken:
+      'use "./shapes.tide"\nprint(shapes.square(2))\n\n# shapes.tide\nuse "./math.tide"\nsquare(side) = math.times(side, side)\n\n# math.tide\nuse "./shapes.tide"\ntimes(a, b) = a * b',
+    fixed:
+      'use "./shapes.tide"\nprint(shapes.square(2))\n\n# shapes.tide\nuse "./math.tide"\nsquare(side) = math.times(side, side)\n\n# math.tide\ntimes(a, b) = a * b',
   },
 
   // ---------------------------------------------------------------------------
@@ -512,6 +539,16 @@ export const EXPLANATIONS = [
     why: 'Where clocks change for summer, one hour a year never happens, and another happens twice. Without `"reject"`, Tide picks the usual answer. `"earlier"` and `"later"` choose one yourself.',
     broken: 'print(datetime("2026-11-01 01:30", "America/New_York", disambiguation: "reject"))',
     fixed: 'print(datetime("2026-11-01 01:30", "America/New_York", disambiguation: "later"))',
+  },
+  {
+    code: "E235",
+    title: "A name that's private to its file",
+    what: "The code uses a name from another file that starts with `_`, like `shapes._double`.",
+    why: "Everything a file makes can be used from other files, except names that start with `_`. That marks what's only for the file itself, so it can change later without breaking programs that use the file.",
+    broken:
+      'use "./shapes.tide"\nprint(shapes._double(2))\n\n# shapes.tide\n_double(n) = n * 2\nedges(side) = _double(side) * 2',
+    fixed:
+      'use "./shapes.tide"\nprint(shapes.edges(2))\n\n# shapes.tide\n_double(n) = n * 2\nedges(side) = _double(side) * 2',
   },
 
   // ---------------------------------------------------------------------------

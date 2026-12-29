@@ -3,7 +3,7 @@
 
 import { expect } from "vitest";
 import { run } from "../src/index.js";
-import { MemoryHost, runToText } from "./run.js";
+import { MemoryHost, runToText, splitFiles } from "./run.js";
 
 export interface Snippet {
   page: string;
@@ -64,13 +64,17 @@ export function findSnippets(page: string, text: string): Snippet[] {
   return snippets;
 }
 
-/** Runs a block as a whole program, and compares what it prints with the page. */
+/**
+ * Runs a block as a whole program, and compares what it prints with the
+ * page. A line like `# shapes.tide` in it starts another file.
+ */
 export async function checkSnippet(snippet: Snippet): Promise<void> {
+  const { source, files } = splitFiles(snippet.code);
   if (snippet.output === undefined) {
-    const result = await run(snippet.code, { host: new MemoryHost(snippet.answers), fileName: "main.tide" });
+    const result = await run(source, { host: new MemoryHost(snippet.answers, {}, files), fileName: "main.tide" });
     expect(result.ok ? "" : result.message, "a block with no Output block must run without an error").toBe("");
   } else {
-    const printed = await runToText(snippet.code, "main.tide", snippet.answers, snippet.test, true);
+    const printed = await runToText(source, "main.tide", snippet.answers, snippet.test, true, files);
     expect(printed).toBe(snippet.output + "\n");
   }
 }

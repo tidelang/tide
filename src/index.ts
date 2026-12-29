@@ -1,21 +1,21 @@
 // The public face of the Tide core: everything a host program (the CLI,
 // Tidepool, the tests) needs, with the whole pipeline in one function.
 //
-//   source text → tokenize → parse → check → Interpreter.run → output via the Host
+//   source text → tokenize → parse → find the files it uses → check → Interpreter.run → output via the Host
 
 import { check } from "./checker.js";
 import { TideError, formatError } from "./errors.js";
 import type { Host } from "./host.js";
+import { readProgram } from "./files.js";
 import { Interpreter, type InterpreterOptions, type TestResult } from "./interpreter.js";
-import { tokenize } from "./lexer.js";
-import { parse } from "./parser.js";
 import type { Value } from "./values.js";
 
 export { check, type CheckOptions, type Finding } from "./checker.js";
 export { TideError, formatError } from "./errors.js";
 export { explain, explainLine, formatLine, formatProgram, type LineExplanation } from "./explain.js";
+export { readProgram } from "./files.js";
 export { format } from "./format.js";
-export type { Host } from "./host.js";
+export type { Files, Host } from "./host.js";
 export { Interpreter, type InterpreterOptions, type TestResult } from "./interpreter.js";
 export { tokenize, type Token } from "./lexer.js";
 export { parse, parseSource } from "./parser.js";
@@ -52,7 +52,7 @@ export type RunResult = { ok: true; value: Value } | { ok: false; error: TideErr
 export async function run(source: string, options: RunOptions): Promise<RunResult> {
   const interpreter = options.interpreter ?? new Interpreter(options.host, options.interpreterOptions);
   try {
-    const program = parse(tokenize(source));
+    const program = await readProgram(source, { files: options.host.files, fileName: options.fileName });
     if (options.check ?? !options.interpreter) {
       const mistake = check(program).find((finding) => finding.kind === "stops");
       if (mistake) throw mistake.error;

@@ -25,14 +25,22 @@ export interface Span {
   column: number;
   /** How many characters to underline. Always at least 1 when shown. */
   length: number;
+  /** The file it's in, for one the program uses. Left out for the program's own. */
+  file?: SourceFile;
+}
+
+/** A file that a program uses (see src/files.ts): its path, as errors show it, and its code. */
+export interface SourceFile {
+  path: string;
+  source: string;
 }
 
 /** One function call that was running when an error happened. */
 export interface CallStep {
   /** The function, as messages name it: "'average'", or "The function given to map". */
   who: string;
-  /** The line it was called from. */
-  line: number;
+  /** Where it was called from. */
+  from: Span;
 }
 
 export class TideError extends Error {
@@ -98,11 +106,12 @@ export class TideFailure extends TideError {
 
 /** Builds the full, human-friendly message for an error, or for a warning from the checker (its `label`). */
 export function formatError(error: TideError, source: string, fileName?: string, label = "Error"): string {
-  const { line, column, length } = error.span;
-  const where = `${label} ${error.code} on line ${line}, column ${column}` + (fileName ? ` in ${fileName}` : "");
+  const { line, column, length, file } = error.span;
+  const shownName = file?.path ?? fileName;
+  const where = `${label} ${error.code} on line ${line}, column ${column}` + (shownName ? ` in ${shownName}` : "");
   const lines = [where, error.message];
 
-  const sourceLine = source.split(/\r?\n/)[line - 1];
+  const sourceLine = (file?.source ?? source).split(/\r?\n/)[line - 1];
   if (sourceLine !== undefined) {
     const gutter = String(line);
     const pad = " ".repeat(gutter.length);
@@ -115,7 +124,7 @@ export function formatError(error: TideError, source: string, fileName?: string,
     lines.push("", `  ${gutter} | ${sourceLine}`, `  ${pad} | ${before}${carets}`);
   }
 
-  if (error.calls.length > 0) lines.push("", ...formatCalls(error.calls));
+  if (error.calls.length > 0) lines.push("", ...formatCalls(error, fileName));
   if (error.hint) lines.push("", `Hint: ${error.hint}`);
   // The code leads to the longer story: what went wrong, why, and a fix.
   lines.push(`More: tide explain ${error.code}`);
@@ -135,18 +144,21 @@ const LAST_CALLS = 3;
  * Inside a function, the place where the problem shows is often not the line
  * to fix, so the calls that led there follow the code. The same call many
  * times in a row (a function calling itself) is one line, and a long list is
- * cut in the middle.
+ * cut in the middle. A call from another file than the error's says which.
  */
-function formatCalls(calls: CallStep[]): string[] {
+function formatCalls({ calls, span }: TideError, fileName = "your code"): string[] {
   const runs: { step: CallStep; times: number }[] = [];
   for (const step of calls) {
-    const last = runs.at(-1);
-    if (last && last.step.who === step.who && last.step.line === step.line) last.times++;
+    const last = runs.at(-1)?.step;
+    const { line, file } = step.from;
+    if (last && last.who === step.who && last.from.line === line && last.from.file === file) runs.at(-1)!.times++;
     else runs.push({ step, times: 1 });
   }
   const lines = runs.map(({ step, times }) => {
     const often = times === 1 ? "" : `, ${times.toLocaleString("en-US")} times in a row`;
-    return `${step.who} was called from line ${step.line}${often}.`;
+    const { line, file } = step.from;
+    const where = file === span.file ? "" : ` of ${file?.path ?? fileName}`;
+    return `${step.who} was called from line ${line}${where}${often}.`;
   });
   const hidden = runs.slice(FIRST_CALLS, -LAST_CALLS);
   // Hiding a single line would only swap it for another.

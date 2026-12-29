@@ -9,7 +9,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { FileProblem, type Files } from "../src/host.js";
+import { FileProblem, type Files, type ProgramFile } from "../src/host.js";
 import { MISSING, NOT_FOLDER, RealDisk, type Disk } from "./disk.js";
 import { isHidden, offLimits, refuseProgram } from "./limits.js";
 
@@ -137,17 +137,34 @@ export class NodeFiles implements Files {
     return attempt(work);
   }
 
-  read(path: string): Promise<string> {
-    return this.look(async () => {
-      const place = await this.locate(path);
-      await this.requireFile(place);
-      const bytes = await this.disk.read(place);
-      try {
-        return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      } catch {
-        throw new FileProblem("it isn't text (Tide reads UTF-8)");
-      }
+  /**
+   * Not a `look`: code isn't the person's data, so a program in several
+   * files can still use the web. For that to hold, it has to be code, so a
+   * link called `notes.tide` that leads to something else is refused.
+   */
+  program(path: string, from: string | null): Promise<ProgramFile> {
+    return attempt(async () => {
+      const shown = join(dirname(from ?? ""), path);
+      const place = await this.locate(shown);
+      if (!/\.tide$/i.test(place)) throw offLimits("it's a link to something that isn't a Tide program");
+      // A byte order mark says how the file is stored, and isn't code (see openSource in cli/main.ts).
+      return { id: place, path: shown, text: (await this.text(place)).replace(/^\uFEFF/, "") };
     });
+  }
+
+  read(path: string): Promise<string> {
+    return this.look(async () => this.text(await this.locate(path)));
+  }
+
+  /** The text in the file at a place that `locate` has checked. */
+  private async text(place: string): Promise<string> {
+    await this.requireFile(place);
+    const bytes = await this.disk.read(place);
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new FileProblem("it isn't text (Tide reads UTF-8)");
+    }
   }
 
   write(path: string, text: string): Promise<void> {

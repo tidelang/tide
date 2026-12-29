@@ -1,0 +1,4 @@
+use "../use/prices.tide"
+
+let cart = [Item("Tea", 3.20)]
+print(prices.total(cart))

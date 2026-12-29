@@ -1,0 +1,8 @@
+Error E228 on line 1, column 5 in use_missing_file.tide
+Can't use "./pricse.tide": there's nothing there with that name.
+
+  1 | use "./pricse.tide"
+    |     ^^^^^^^^^^^^^^^
+
+Hint: Tide looks for it from the folder this file is in. Check the path, and that the file is saved.
+More: tide explain E228

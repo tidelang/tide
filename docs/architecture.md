@@ -9,7 +9,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
              src/lexer.ts         src/parser.ts   src/ast.ts   src/checker.ts   src/interpreter.ts
 ```
 
-`run()` in `src/index.ts` does all of it in one call and turns any `TideError` into a friendly message.
+A program can `use` other files: `src/files.ts` finds and parses them all before the checker starts. `run()` in `src/index.ts` does all of it in one call and turns any `TideError` into a friendly message.
 
 ## File map
 
@@ -20,13 +20,14 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/index.ts` | Public API: `run(source, { host })` plus re-exports. Everything a host program needs |
 | `src/highlight.ts` | Colours code for Tidepool's editor: a forgiving reader that shares the lexer's rules but never stops at a mistake, so half-typed code still gets colours. Also looks up each kind's colour in the theme files in `syntax/`. Like `hosts/browser.ts`, it's left out of the npm package |
 | `src/lexer.ts` | Text → tokens. Handles string interpolation, the newline/continuation rule, comments, and friendly errors for `&&`, `!`, `'`, `;` |
-| `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). Rejects not-yet-built features with a clear message |
+| `src/parser.ts` | Tokens → syntax tree, by recursive descent (one function per precedence level). |
 | `src/ast.ts` | The syntax tree's node types. Every node has a `kind` and a `span` |
+| `src/files.ts` | The files a program uses: asks the `Host` for each, parses it once, stops at a circle, and notes on every span which file it's from |
 | `src/checker.ts` | The type checker: walks the tree with *possible* values ("some Int") instead of real ones, and reports what can't work. `run()` calls it before the interpreter; `tide check` shows all it finds |
 | `src/rules.ts` | What each operation needs and the error when it gets something else, once, for both the checker and the interpreter |
 | `src/habits.ts` | Hints for habits from other languages (`len(items)`, `"sea".upper()`, `const`), by word. Used by the parser and `src/rules.ts`; they never change what is an error |
 | `src/interpreter.ts` | Walks the tree and runs it: statements, expressions, function calls, `return`, `break` and `continue`, and methods. Calls built-ins with each value in its parameter's place |
-| `src/builtins.ts` | The built-in functions: `print`, `input`, `int`, `decimal`, `round`, `json`, `wait`, `fetch`, `read_file`, `write_file`, `append_file`, `rename_file`, `delete_file`, `list_folder`, `arguments`, `fail`, `random` and `pick`, and the text and list functions (`split`, `join`, `trim`, `upper`, `lower`, `replace`, `starts_with`, `ends_with`, `slice`, `find`, `sort`, `reverse`, `min`, `max`, `sum`, `contains`, `map`, `filter`), and the list of all of them. Each is split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
+| `src/builtins.ts` | The everyday built-in functions (basics, files, the web, chance, text and lists), and the list of all of them. Each is split into `check` (what it was given) and `run`, so the checker can ask the first without the second |
 | `src/builtins/shared.ts` | What a built-in is (`Builtin`), and what they share: checking the values given, running a function on each item, using files |
 | `src/builtins/order.ts` | Putting values in order, for `sort`, `min` and `max` |
 | `src/builtins/data.ts` | `csv`, `to_csv`, `to_json`, `group_by` |
@@ -36,7 +37,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `src/csv.ts` | CSV text → a list of maps, and rows of cells → CSV text |
 | `src/dates.ts` | The calendar: dates as day numbers, so moving and comparing them is whole-number arithmetic. Our own, not JavaScript's `Date` |
 | `src/zones.ts` | Time zones: from a moment to what a clock shows and back, with the skipped and repeated hours when clocks change |
-| `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable or function) |
+| `src/environment.ts` | Scopes: `Environment` (the names made in one block, linked to the enclosing one) and `Binding` (a value plus how it was made: `let`, `var`, parameter, loop variable, name in a `match` case, function, type or used file) |
 | `src/operators.ts` | What `+ - * / // %` and comparisons do: the number rules and "no implicit conversions" |
 | `src/values.ts` | Runtime values (Int, Decimal, String, Bool, List, none, Function), display, equality, copying, grapheme-aware length and characters |
 | `src/decimal/decimal.ts` | Exact decimal numbers: reading, writing, arithmetic and comparing. The folder uses nothing else in the project |
@@ -64,7 +65,7 @@ source text ──► lexer ──► tokens ──► parser ──► syntax t
 | `cli/tide.ts` | The executable entry point: calls `main` with the real terminal and sets the exit code |
 | `scripts/browser-check.ts` | `npm run browser:check`: runs every example, and what comes from the browser, in Tidepool in real Chrome (`docs/maintenance.md`) |
 | `scripts/scorecard.ts` | `npm run scorecard`: sets up the tasks in `scorecard/` for AI agents, and scores what they write (`docs/agents.md`) |
-| `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints the tokens or the syntax tree for a snippet or a `.tide` file |
+| `scripts/inspect.ts` | Dev tool: `npm run inspect -- tokens "<code>"` (or `ast`) prints a snippet's or file's tokens or tree |
 
 ## Tests and tooling
 
@@ -76,6 +77,7 @@ Coverage is 100% of statements, branches, functions and lines, and `npm run chec
 | `tests/highlight.test.ts` | The highlighter: agrees with the lexer on every token of every example and docs block, half-typed code, theme colours |
 | `tests/lexer.test.ts` | Tokens, newline continuation, strings and interpolation, lexer errors; lexes every example |
 | `tests/parser.test.ts` | Tree shapes, precedence, parser errors, and hand-built token streams the lexer never produces |
+| `tests/use.test.ts` | Programs in several files: names, paths, circles, errors that say which file, and the checker across files |
 | `tests/interpreter.test.ts` | Scopes, `input()`, `int()`, REPL behavior, runtime errors and hints |
 | `tests/checker.test.ts` | What the type checker finds, and when it must stay quiet. The bigger test for false alarms is `runToText` (`tests/run.ts`): every program the tests run is checked too, and one that runs fine must have no mistakes or warnings |
 | `tests/decimal.test.ts` | `src/decimal/`: answers worked out by hand, and thousands of random sums compared with decimal.js (installed for this test only) |
@@ -151,6 +153,8 @@ What to do when one of these changes is in `docs/maintenance.md`. Everything els
 **Newlines are decided in the lexer.** The lexer holds a newline as "pending" and only emits it if the statement really ends (see `continuesAfter` / `continuesBefore`), so the parser only sees meaningful newlines.
 
 **Scopes.** Each block, each loop iteration and each function call gets a fresh `Environment`; lookups walk outward. `Binding.kind` records how a name was made; only `var` can change, and the kind picks the error message.
+
+**A used file is a scope, not a value.** `shapes` in `shapes.area` is a `Binding` with a `file` (an `Environment`), so no rule about values had to learn a new kind. Each file has its own top scope and runs once. Its spans carry its `SourceFile`; the main program's carry none. Files are found before anything runs, so the checker sees into them all.
 
 **Functions are closures.** A function value holds the `Environment` it was made in, and each call's scope is a child of that one, not of the caller's. So a function sees (and can change) the variables around its definition, even after the block that made them has finished. The parser spots a definition by looking past the matching `)` for `=` or `{` (`definitionFollows`), and an arrow by looking for `=>` after a name or a matching `)`.
 

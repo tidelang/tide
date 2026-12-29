@@ -300,6 +300,50 @@ describe("the limit on real files", () => {
     expect((await problem(files.write("door/new.txt", "x"))).outside).toBe(true);
   });
 
+  it("gives use the code of a program, and nothing else", async () => {
+    const files = new NodeFiles(home, ["../shared"]);
+    await mkdir(join(home, "lib"));
+    await mkdir(join(home, ".hidden"));
+    await mkdir(join(base, "shared"));
+    await writeFile(join(home, "lib", "a.tide"), "\uFEFFlet x = 1");
+    await writeFile(join(base, "shared", "b.tide"), "let y = 1");
+    await writeFile(join(home, "notes.txt"), "private");
+    await writeFile(join(home, ".hidden", "c.tide"), "hidden");
+    await writeFile(join(secret, "d.tide"), "secret");
+    await writeFile(join(home, "photo.tide"), Uint8Array.of(0xff, 0xd8, 0xff));
+
+    // The path starts from the file with the `use`, and is shown the way that one's is.
+    const id = join(home, "lib", "a.tide");
+    const path = join("lib", "a.tide");
+    expect(await files.program("./lib/a.tide", null)).toEqual({ id, path, text: "let x = 1" });
+    expect(await files.program("./a.tide", join("lib", "main.tide"))).toEqual({ id, path, text: "let x = 1" });
+    expect(await files.program("../lib/a.tide", join(home, "lib", "main.tide"))).toEqual({
+      id,
+      path: id,
+      text: "let x = 1",
+    });
+    expect((await files.program("../shared/b.tide", "main.tide")).text).toBe("let y = 1");
+
+    for (const [name, to] of [
+      ["note.tide", join(home, "notes.txt")],
+      ["key.tide", join(secret, "key.txt")],
+      ["d.tide", join(secret, "d.tide")],
+    ]) {
+      // Windows only lets some people make links to files; there, the test above of links to folders has to do.
+      if ((await symlink(to, join(home, name)).catch(() => "no links here")) === undefined) {
+        expect((await problem(files.program(`./${name}`, null))).outside, name).toBe(true);
+      }
+    }
+    await link(secret, "door");
+    for (const wrong of ["../secret/d.tide", "./door/d.tide", "./.hidden/c.tide"]) {
+      expect((await problem(files.program(wrong, null))).outside, wrong).toBe(true);
+    }
+    expect((await problem(files.program("./gone.tide", null))).message).toBe("there's nothing there with that name");
+    expect((await problem(files.program("./photo.tide", null))).message).toBe("it isn't text (Tide reads UTF-8)");
+    // None of this looked at the person's files, so the web stays open (see hosts/node.ts).
+    expect(files.looked).toBe(false);
+  });
+
   it("follows a link that stays inside", async () => {
     const files = new NodeFiles(home);
     await files.write("notes/a.txt", "a");

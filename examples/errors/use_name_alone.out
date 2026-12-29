@@ -1,0 +1,8 @@
+Error E201 on line 3, column 13 in use_name_alone.tide
+Unknown function 'Item'.
+
+  3 | let cart = [Item("Tea", 3.20)]
+    |             ^^^^
+
+Hint: It's in another file, so write its name in front: prices.Item
+More: tide explain E201

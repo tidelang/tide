@@ -12,7 +12,7 @@ for fruit, n in ["apple", "banana"] {
 }
 ```
 
-> **Status:** young, but ready to write real programs with: the core language, safety features (`match`, `else err`, records, `test` blocks), tasks with `start` and `together`, a checker that finds mistakes before a program runs, a formatter, and `tide explain`, which puts code into plain English. The docs site, with the Tour of Tide, the language reference and Tidepool (a playground that runs Tide in your browser), is at https://tidelang.github.io/tide/. See [docs/status.md](docs/status.md) for exactly what works.
+> **Status:** young, but ready to write real programs with: the core language, safety features (`match`, `else err`, records, `test` blocks), programs in several files, tasks with `start` and `together`, a checker that finds mistakes before a program runs, a formatter, and `tide explain`, which puts code into plain English. The docs site, with the Tour of Tide, the language reference and Tidepool (a playground that runs Tide in your browser), is at https://tidelang.github.io/tide/. See [docs/status.md](docs/status.md) for exactly what works.
 
 ## Install
 

@@ -171,6 +171,7 @@ describe("waiting and web requests (hosts/web.ts)", () => {
   async function inFolder(source: string, allowWeb = false): Promise<string> {
     const folder = await mkdtemp(join(tmpdir(), "tide-web-"));
     await writeFile(join(folder, "a.txt"), "private");
+    await writeFile(join(folder, "code.tide"), 'look() = read_file("a.txt")');
     const stdout = new PassThrough();
     let written = "";
     stdout.on("data", (chunk) => (written += chunk));
@@ -197,6 +198,13 @@ describe("waiting and web requests (hosts/web.ts)", () => {
       expect(output, look).toContain("tide run --allow-web <file.tide>");
       expect(output, look).not.toContain("sent");
     }
+  });
+
+  it("stays open to a program in several files, until one of them looks at a file", async () => {
+    // Past the check for files, only the private address of this test's server stops it.
+    const web = `fetch("${base}/hello")`;
+    expect(await inFolder(`use "./code.tide"\n${web}`)).toContain("it's on your own computer or network");
+    expect(await inFolder(`use "./code.tide"\ncode.look()\n${web}`)).toContain("this program has looked at your files");
   });
 
   it("allows both with --allow-web, and a web page saved to a file without it", async () => {

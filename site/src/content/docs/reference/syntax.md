@@ -59,7 +59,7 @@ These words have a special meaning and can't be used as names:
 
 `and` `assert` `break` `continue` `else` `false` `for` `if` `in` `let` `match` `none` `not` `or` `repeat` `return` `start` `test` `then` `to` `together` `true` `type` `until` `use` `var` `while` `with`
 
-`use` is reserved for a feature coming in a later version.
+[`use`](../several-files/) gets code from another file.
 
 ## Hidden characters
 

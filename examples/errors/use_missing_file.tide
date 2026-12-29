@@ -1,0 +1,3 @@
+use "./pricse.tide"
+
+print(prices.total([]))

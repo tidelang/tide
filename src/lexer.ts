@@ -50,8 +50,7 @@ export interface Token {
  * Words with special meaning. These are the keywords from the spec's syntax
  * highlighting table plus `in`, `to` and `until`, which the loops and ranges
  * need, `break` and `continue` to leave a loop or a round of it early, `with` for record copies, `assert` for tests, and `start` and
- * `together` for tasks. `use` is reserved now so it can't be used as a
- * name, even though the parser doesn't support it yet.
+ * `together` for tasks.
  */
 // prettier-ignore
 export const KEYWORDS = new Set([

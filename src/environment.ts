@@ -15,13 +15,13 @@
 // after the call has finished, because it still points at that scope.
 
 import type { TypeAnnotation } from "./ast.js";
-import type { Value } from "./values.js";
+import type { NoneValue, Value } from "./values.js";
 
 /**
  * How a name was made. Only `var` can change; the others exist so errors can
  * say *why* something can't change ("'n' is a parameter", not "made with let").
  */
-export type BindingKind = "let" | "var" | "parameter" | "loop variable" | "function" | "type";
+export type BindingKind = "let" | "var" | "parameter" | "loop variable" | "case name" | "function" | "type" | "file";
 
 /**
  * A variable: its current value, how it was made, and its type annotation
@@ -31,6 +31,13 @@ export interface Binding {
   value: Value;
   kind: BindingKind;
   type: TypeAnnotation | null;
+  /** For a file the program uses: everything it made. The name isn't a value, so `value` is only none. */
+  file: Environment | null;
+}
+
+/** How names in a used file are written from outside it: "shapes.area". Those that start with _ are the file's own. */
+export function namesInFile(file: string, names: string[]): string[] {
+  return names.filter((name) => !name.startsWith("_")).map((name) => `${file}.${name}`);
 }
 
 export class Environment {
@@ -48,11 +55,29 @@ export class Environment {
   }
 
   declare(name: string, value: Value, kind: BindingKind, type: TypeAnnotation | null = null): void {
-    this.vars.set(name, { value, kind, type });
+    this.vars.set(name, { value, kind, type, file: null });
   }
 
-  /** Every visible name, for "Did you mean …?" suggestions. */
+  /** Makes the name of a used file: `shapes`, for `shapes.area(…)`. `value` is only there because every binding has one. */
+  declareFile(name: string, value: NoneValue, file: Environment): void {
+    this.vars.set(name, { value, kind: "file", type: null, file });
+  }
+
+  /** Looks up a name that may be in a used file, like "shapes.Circle". */
+  lookupIn(name: string): Binding | undefined {
+    const [first, inside] = name.split(".");
+    const found = this.lookup(first);
+    return inside === undefined ? found : found?.file?.own(inside);
+  }
+
+  /** The names made in this very scope. */
+  ownNames(): string[] {
+    return [...this.vars.keys()];
+  }
+
+  /** Every visible name, and those in used files ("shapes.area"), for "Did you mean …?" suggestions. */
   allNames(): string[] {
-    return [...this.vars.keys(), ...(this.parent?.allNames() ?? [])];
+    const inFiles = [...this.vars].flatMap(([name, { file }]) => namesInFile(name, file?.ownNames() ?? []));
+    return [...this.vars.keys(), ...inFiles, ...(this.parent?.allNames() ?? [])];
   }
 }

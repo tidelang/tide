@@ -1,0 +1,7 @@
+type Circle { radius }
+type Square { side }
+
+area(shape) = match shape {
+  Circle(r), Square(s) => r * r
+}
+print(area(Square(2)))

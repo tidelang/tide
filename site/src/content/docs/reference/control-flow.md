@@ -43,7 +43,8 @@ B
 ```
 
 - The cases are tried top to bottom, and the first that fits gives the value. Each case is on its own line: patterns, `=>`, then an expression or a `{ }` block.
-- A pattern is `_` (fits anything), a range (`90 to 100` fits numbers inside it, decimals too), or a value compared with `==`. A name in a case is a value to compare with, not a new variable.
+- A pattern is `_` (fits anything), a range (`90 to 100` fits numbers inside it, decimals too), or a value compared with `==`. A name on its own is a value to compare with, not a new variable.
+- `Circle(r)` fits a record and names its fields: see [Taking a record apart](../records/#taking-a-record-apart).
 - Several patterns can share a case: `"Sat", "Sun" => "weekend"`.
 - If no case fits, the program stops with an error, so a forgotten case never slips by. Add `_ => …` last to catch everything else. A case after `_` is an error, since it could never run.
 - Like `if`, `match` is an expression, so its value can be stored or printed.

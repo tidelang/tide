@@ -15,7 +15,7 @@
 // Every node has a `kind` string so TypeScript can narrow the union in a
 // `switch`, and a `span` so errors can point at the right place.
 
-import type { Span } from "./errors.js";
+import type { SourceFile, Span } from "./errors.js";
 
 // ---------------------------------------------------------------------------
 // Expressions: things that produce a value
@@ -205,7 +205,7 @@ export interface NamedArg {
  * checker reads it before the program runs, and the interpreter while it runs.
  */
 export interface TypeAnnotation {
-  /** A built-in type (a TypeName) or one made with `type`, like `Item`. */
+  /** A built-in type (a TypeName) or one made with `type`, like "Item", or "shapes.Circle" for one from another file. */
   name: string;
   /** What it holds: the `Int` in `List[Int]`, or the key and value in `Map[String, Int]`. Empty when it isn't said. */
   of: TypeAnnotation[];
@@ -304,15 +304,39 @@ export interface MatchExpr {
 /** One case of a match: `"Sat", "Sun" => "weekend"`. Like any body, `=> expr` is stored as a one-line block. */
 export interface MatchCase {
   patterns: Pattern[];
+  /** The new names its patterns make, like the `r` of `Circle(r)`. Each pattern makes them all. */
+  names: string[];
   body: Block;
   span: Span;
 }
 
 /**
  * What a case checks for. `_` fits anything; a range (`90 to 100`) fits
- * numbers inside it; anything else is a value compared with `==`.
+ * numbers inside it; `Circle(r)` fits a Circle, and names its field; anything
+ * else is a value compared with `==`.
  */
-export type Pattern = { kind: "Wildcard"; span: Span } | Expr;
+export type Pattern = { kind: "Wildcard"; span: Span } | TakeApartPattern | NewNamePattern | Expr;
+
+/**
+ * `Circle(r)` or `Item(name: n, qty: 1)` in a case: fits a record of that
+ * type whose fields fit the patterns inside. It's written like the call that
+ * makes the record, values in order first and then by name.
+ */
+export interface TakeApartPattern {
+  kind: "TakeApart";
+  /** Looked up like the type in an annotation. */
+  type: TypeAnnotation;
+  inOrder: Pattern[];
+  named: { name: string; pattern: Pattern; span: Span }[];
+  span: Span;
+}
+
+/** The `r` in `Circle(r)`: fits anything, and gives it a name. Only found inside a TakeApartPattern. */
+export interface NewNamePattern {
+  kind: "NewName";
+  name: string;
+  span: Span;
+}
 
 // ---------------------------------------------------------------------------
 // Statements: things that do something
@@ -331,7 +355,28 @@ export type Stmt =
   | ContinueStmt
   | TypeStmt
   | TestStmt
-  | AssertStmt;
+  | AssertStmt
+  | UseStmt;
+
+/**
+ * `use "./shapes.tide"`: runs the code in another file, and makes what it
+ * has available as `shapes.area(…)`. Only at the top level of a file.
+ */
+export interface UseStmt {
+  kind: "Use";
+  path: string;
+  /** The file's name without `.tide`: what goes before the dot. */
+  name: string;
+  /** Null until readProgram (src/files.ts) has found it. */
+  file: UsedFile | null;
+  span: Span;
+  pathSpan: Span;
+}
+
+/** Another file of the program. */
+export interface UsedFile extends SourceFile {
+  program: Program;
+}
 
 /**
  * `test "adds numbers" { assert add(2, 3) == 5 }`: code that checks the

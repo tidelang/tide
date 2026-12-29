@@ -14,7 +14,9 @@ There are no open gaps right now: every one marked so far is settled in the spec
 ## Other choices worth knowing (inside the spec, but not obvious)
 
 - `else` must be on the same line as the `}` before it. This follows directly from "a new line ends a statement" and gets a friendly error.
-- `use` is a keyword already, though imports aren't built yet: using it gives "isn't supported yet". That way no program can use it as a name and break later.
+- `use math` gives "only works with files": a bare name is kept for libraries, so programs written today keep working if those arrive.
+- `use` gives code, not data, so it doesn't close the web to a program (the owner's choice). The other answer would have made every program in several files need `--allow-web` to `fetch`. What that leaves open is in `docs/security.md`.
+- In a `match` case, a bare name inside `Circle(…)` is new, and one on its own is a value to compare with. A name there can't mean "compare with this", so write the check in the case's block.
 - A program's own names come before built-ins: `input(q) = …` replaces `input`, and `let print = 5` makes `print(…)` an error that says the built-in is hidden. That matters for built-ins with common names like `sum`, which learners also use for variables.
 - `return` outside a function ends the program; in the REPL it ends only the code just entered, and the REPL keeps going.
 - Comparisons can't be chained (`a < b < c` is an error with a hint), since languages disagree on what it means.

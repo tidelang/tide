@@ -1,0 +1,14 @@
+# This file is used by shop.tide. Everything it makes can be used from there,
+# except names that start with _.
+type Item { name, price, qty = 1 }
+let tax_rate = 0.23
+
+total(items: List[Item]) = sum(map(items, _line_total))
+
+with_tax(amount) = round(amount * (1 + tax_rate), 2)
+
+_line_total(item) = item.price * item.qty
+
+test "total counts every item" {
+  assert total([Item("Tea", 3.20, 2), Item("Cake", 4.50)]) == 10.90
+}
