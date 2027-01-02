@@ -1,8 +1,9 @@
 // Built-in functions. The ones for data (CSV, JSON), dates and small jobs are
 // in src/builtins/; here are print, input, int, decimal, round, json, fail, wait,
 // fetch, and the first part of the standard library, for text (split, join,
-// trim, upper, lower, replace, starts_with, ends_with), lists (sort, reverse,
-// min, max, sum, contains, slice, find, map, filter) and chance (random, pick).
+// trim, upper, lower, capitalize, replace, starts_with, ends_with), lists
+// (sort, reverse, min, max, sum, contains, slice, find, map, filter) and
+// chance (random, pick).
 //
 // Every built-in is an ordinary function taking the value it works on
 // first: `upper(name)`, `split(text, ",")`, `map(items, x => x * 2)`. That
@@ -124,15 +125,15 @@ const INPUT_END_HINT = 'To handle it, add else: input("> ") else err { … }';
 // The built-ins
 // ---------------------------------------------------------------------------
 
-/** A built-in that takes one String and gives back a new one: trim, upper, lower. */
-function textBuiltin(name: string, change: (text: string) => string): BuiltinBody {
+/** A built-in that takes one String and gives back a new one: trim, upper, lower, capitalize. */
+function textBuiltin(name: string, change: (text: string) => string, example = "  Sea Glass  "): BuiltinBody {
   const params = ["text"];
   return {
     kind: "builtin",
     params,
     gives: ["string"],
     check(args, call) {
-      expectArgs(name, params, args, call, 1, `${name}("  Sea Glass  ")`);
+      expectArgs(name, params, args, call, 1, `${name}("${example}")`);
       need(name, params, args, 0, "string", call, TEXT_HINT);
     },
     async run([text]) {
@@ -715,6 +716,19 @@ export const BUILTINS = new Map<string, Builtin>(
     trim: textBuiltin("trim", (text) => text.trim()),
     upper: textBuiltin("upper", (text) => text.toUpperCase()),
     lower: textBuiltin("lower", (text) => text.toLowerCase()),
+
+    // SPEC-GAP: capitalize — the spec has no way to change only the first
+    // letter. The rest stays as it is, so "McKay" and "NASA" survive; for
+    // "ANA" to become "Ana", use lower first. The first character is the
+    // first one people see, which can be several of JavaScript's.
+    capitalize: textBuiltin(
+      "capitalize",
+      (text) => {
+        const [first = ""] = characters(text);
+        return first.toUpperCase() + text.slice(first.length);
+      },
+      "ana",
+    ),
 
     // replace changes every place `old` appears. `old` is plain text, never a
     // pattern, and so is `new`: the function keeps JavaScript from reading a

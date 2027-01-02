@@ -4,12 +4,9 @@ When the spec (`docs/tide-language-spec.md`) is silent, the code picks the simpl
 
 **When a gap is settled:** update the spec, change the code to match, remove the `SPEC-GAP` comment and delete its row here.
 
-There are no open gaps right now: every one marked so far is settled in the spec. For a new one, add a table here with a row for it:
-
-```
 | Key | Where | Decision | Why |
 | --- | --- | --- | --- |
-```
+| `capitalize` | `src/builtins.ts` | `capitalize(text)` makes the first character a capital and leaves the rest alone, so `"mcKay"` gives `"McKay"`. Text that starts with a space or a digit stays as it is | The spec only has `upper` and `lower`, for all of a text. Python's version also makes the rest small, which would spoil names like McKay and NASA; `lower` first does that when it's wanted |
 
 ## Other choices worth knowing (inside the spec, but not obvious)
 

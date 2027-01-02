@@ -3,6 +3,7 @@ let messy = "  Sea Glass  "
 print("[{trim(messy)}]")
 print(upper("tide"))
 print(lower("CODE THAT FLOWS"))
+print(capitalize("sea glass"))
 
 # split cuts text into a List; join puts a List back together.
 let fruits = split("apples,pears,plums", ",")
@@ -12,6 +13,9 @@ print(join(fruits, " and "))
 
 # With nothing to split by, split finds the words.
 print(split("  the quick   brown fox "))
+
+# To capitalize every word, split the text and join it again.
+print("the old harbor" then split then map(capitalize) then join(" "))
 
 # An empty separator splits text into its characters.
 print(split("tide", ""))

@@ -60,6 +60,7 @@ Where the implementation stands against the spec. Update this with every change 
 | `use math`: libraries by name | ❌ later (`E117`) | |
 | Standard library, text and lists: `split`, `join`, `trim`, `upper`, `lower`, `sort`, `sum`, `map`, `filter` (`src/builtins.ts`) | ✅ | `examples/text.tide`, `examples/list_functions.tide`, `tests/builtins.test.ts` |
 | `sort` with `by` and `largest_first`, `min`, `max`, `reverse`, `contains` (lists and text) | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |
+| `capitalize` for the first letter | ✅ | `examples/text.tide`, `tests/builtins.test.ts` |
 | `replace`, `starts_with`, `ends_with`, `slice` (lists and text), `find`; `.insert_at` and `.remove_at` on lists | ✅ | `examples/parts.tide`, `tests/builtins.test.ts` |
 | Hints for habits from other languages: `len(x)`, `"sea".upper()`, `n += 1`, `elif`, `const` (`src/habits.ts`), and for `{"a": 1}`, `items[1:3]`, `[x for x in items]`, `f"…"` and `{{…}}` (`src/parser.ts`) | ✅ | `tests/habits.test.ts`, `examples/errors/method_habit.tide` |
 | `round(number, places)`, halves away from zero | ✅ | `examples/list_helpers.tide`, `tests/builtins.test.ts` |

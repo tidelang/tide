@@ -78,6 +78,7 @@ print(with_commas(1234567.50))
 | `join(items, between)` | the strings in `items` joined into one, with `between` in between (nothing, if left out). Every item must be a `String` |
 | `trim(text)` | `text` without spaces, tabs or new lines at either end |
 | `upper(text)`, `lower(text)` | `text` in capitals or small letters |
+| `capitalize(text)` | `text` with its first letter as a capital. The rest stays as it is |
 | `replace(text, old, new)` | `text` with every `old` replaced by `new`. To take something out, replace it with `""` |
 | `starts_with(text, beginning)`, `ends_with(text, ending)` | `true` if `text` starts or ends that way. Capitals count |
 | `align_left(text, width)`, `align_right(text, width)` | `text` with spaces after or before it, so it fills `width` characters. Longer text isn't cut |
@@ -105,6 +106,8 @@ print(join(parts, "-"))
 print(split("  two   words "))
 print(split("hey", ""))
 print(upper(trim("  ok ")))
+print(capitalize("low tide"))
+print(split("low tide") then map(capitalize) then join(" "))
 ```
 
 ```text title="Output"
@@ -113,6 +116,8 @@ a-b--c
 ["two", "words"]
 ["h", "e", "y"]
 OK
+Low tide
+Low Tide
 ```
 
 ```tide

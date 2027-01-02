@@ -40,19 +40,21 @@ That last one is a single emoji built from two pieces. Many languages count it a
 
 ## Tidying text
 
-`trim` removes spaces from both ends, and `upper` and `lower` change the case. Each gives back new text and leaves the original alone:
+`trim` removes spaces from both ends, and `upper` and `lower` change the case. `capitalize` changes only the first letter. Each gives back new text and leaves the original alone:
 
 ```tide
 let name = "  Ada Lovelace "
 print("[{trim(name)}]")
 print(upper("tide"))
 print(lower("TIDE"))
+print(capitalize("low tide"))
 ```
 
 ```text title="Output"
 [Ada Lovelace]
 TIDE
 tide
+Low tide
 ```
 
 ## No silent conversions

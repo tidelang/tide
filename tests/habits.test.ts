@@ -26,12 +26,15 @@ describe("hints for habits from other languages", () => {
     ["print(str(5))", 'To turn a value into text, put it in a string: "{value}"'],
     ["for i in range(5) { }", "To count, write a range: for i in 1 to 10 { … }"],
     ['toUpperCase("a")', "In Tide, that's upper(text)"],
+    ['ucfirst("a")', "In Tide, that's capitalize(text)"],
+    ['title("sea glass")', 'To capitalize every word: split(text) then map(capitalize) then join(" ")'],
     ['unlink("a.txt")', 'In Tide, that\'s delete_file("notes.txt")'],
     ['let fs = require("fs")', USE],
     // Names
     ['console.log("hi")', 'To show something, use print: print("Hello!")'],
     // Methods and properties that are functions in Tide
     ['print("sea".upper())', "upper is a function in Tide: upper(text)"],
+    ['"ana".capitalize()', "capitalize is a function in Tide: capitalize(text)"],
     ["let xs = [1]\nxs.contains(1)", "contains is a function in Tide: contains(xs, item)"],
     ["[1, 2].map(n => n * 2)", "map is a function in Tide: map(items, fn)"],
     ["(1.5).round(1)", "round is a function in Tide: round(number, places)"],

@@ -70,6 +70,11 @@ const FUNCTIONS = new Map([
   ...each(["substring", "substr"], instead("slice(text, 1, 3)")),
   ...each(["uppercase", "to_upper", "toUpperCase"], instead("upper(text)")),
   ...each(["lowercase", "to_lower", "toLowerCase"], instead("lower(text)")),
+  ...each(["ucfirst", "upperFirst", "capitalise"], instead("capitalize(text)")),
+  ...each(
+    ["title", "title_case", "titlecase", "toTitleCase"],
+    'To capitalize every word: split(text) then map(capitalize) then join(" ")',
+  ),
   ...each(["strip"], instead("trim(text)")),
   ...each(["includes"], instead("contains(items, item)")),
   ...each(["startswith", "startsWith"], instead("starts_with(text, beginning)")),

@@ -214,7 +214,7 @@ These are functions, not methods. The value they work on comes first, they give 
 
 **Numbers:** `abs(number)`, `round_up(number)`, `round_down(number)`, `sum(items)`, `average(items)`, `min(items)`, `max(items)`, `power(number, exponent)`, `sqrt(number)`, `with_commas(number)`
 
-**Text:** `split(text, by?)`, `join(items, between?)`, `trim(text)`, `upper(text)`, `lower(text)`, `replace(text, old, new)`, `starts_with(text, beginning)`, `ends_with(text, ending)`, `align_left(text, width)`, `align_right(text, width)`, `repeat_text(text, times)`
+**Text:** `split(text, by?)`, `join(items, between?)`, `trim(text)`, `upper(text)`, `lower(text)`, `capitalize(text)`, `replace(text, old, new)`, `starts_with(text, beginning)`, `ends_with(text, ending)`, `align_left(text, width)`, `align_right(text, width)`, `repeat_text(text, times)`
 
 **Lists:** `map(items, fn)`, `filter(items, fn)`, `find(items, fn)`, `any(items, fn)`, `all(items, fn)`, `sort(items, by?, largest_first?)`, `reverse(items)`, `unique(items)`, `group_by(items, fn)`
 
@@ -236,7 +236,7 @@ The only methods: `.add(item)`, `.insert_at(position, item)` and `.remove_at(pos
 - `list_folder` gives sorted names, not paths. A folder's ends in `/`.
 - Decimals keep their zeros, in `to_json` too: `round(5, 2)` is `5.00`.
 - `csv` takes text, not a path, and gives a list of maps. Every cell is a `String`: use `int` or `decimal`.
-- Dates are written `"2026-12-23"` and print the same. Times are written `"2026-12-23 14:30"`. Zones are like `"Asia/Tokyo"`. `days_between` is above 0 if the second is later.
+- Dates are written `"2026-12-23"` and print the same, times `"2026-12-23 14:30"`, and zones `"Asia/Tokyo"`. `days_between` is above 0 if the second is later.
 
 ```tide
 write_file("scores.txt", "Kim 9\nAna 7\nBen 9\n")

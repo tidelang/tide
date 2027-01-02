@@ -88,6 +88,23 @@ describe("text", () => {
     expect(await output('print(lower("ÉCOLE"))')).toBe("école\n");
   });
 
+  it("capitalizes the first letter, and leaves the rest alone", async () => {
+    expect(await output('print(capitalize("ana"))')).toBe("Ana\n");
+    expect(await output('print(capitalize("low tide"))')).toBe("Low tide\n");
+    expect(await output('print(capitalize("mcKay"))')).toBe("McKay\n");
+    expect(await output('print(capitalize("ANA" then lower))')).toBe("Ana\n");
+    expect(await output('print(capitalize("élan"))\nprint(capitalize("e\u0301lan"))')).toBe("Élan\nE\u0301lan\n");
+    // A letter JavaScript stores as two: 𐐨 and its capital 𐐀.
+    expect(await output('print(capitalize("𐐨a"))')).toBe("𐐀a\n");
+    expect(await output('print("[{capitalize("")}]")')).toBe("[]\n");
+    for (const same of ["Ana", " ana", "3 cats", "👋🏽 hi", "東京"]) {
+      expect(await output(`print("[{capitalize("${same}")}]")`)).toBe(`[${same}]\n`);
+    }
+    expect(await output('print(split("sea glass") then map(capitalize) then join(" "))')).toBe("Sea Glass\n");
+    expect(await output("capitalize(5)")).toContain("capitalize needs a String for 'text', but this is an Int (5).");
+    expect(await output("capitalize()")).toContain('Hint: For example: capitalize("ana")');
+  });
+
   it("explains text built-ins given something else", async () => {
     const result = await output("upper(42)");
     expect(result).toContain("upper needs a String for 'text', but this is an Int (42).");

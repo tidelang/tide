@@ -940,6 +940,7 @@ describe("where it fits in", () => {
       ["trim", ['trim("a")']],
       ["upper", ['upper("a")']],
       ["lower", ['lower("a")']],
+      ["capitalize", ['capitalize("a")']],
       ["sort", ["sort([2, 1])"]],
       ["sum", ["sum([])", "sum([1.5])"]],
       ["reverse", ["reverse([1])"]],
